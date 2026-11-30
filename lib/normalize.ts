@@ -1,4 +1,5 @@
 import type { Role, WorkMode } from "./types";
+import { tidyCountry } from "./countries";
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " ", apos: "'" };
 
@@ -90,8 +91,10 @@ export function splitLocation(loc: string | undefined | null, mode: WorkMode): {
   const cleaned = raw.replace(/\(?\b(remote|hybrid|on-?site)\b\)?/gi, "").replace(/^[\s,\-–|/]+|[\s,\-–|/]+$/g, "").trim();
   if (!cleaned) return { city: "Remote", country: "Worldwide" };
   if (REGIONS.test(cleaned) && !cleaned.includes(",")) return { city: mode === "Remote" ? "Remote" : cleaned, country: cleaned };
+  // A lone known country ("India", "Remote - Canada") is a country, not a city.
+  if (!cleaned.includes(",") && tidyCountry(cleaned) !== cleaned) return { city: mode === "Remote" ? "Remote" : tidyCountry(cleaned), country: tidyCountry(cleaned) };
   const parts = cleaned.split(/\s*[,|]\s*/).filter(Boolean);
-  const country = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+  const country = tidyCountry(parts.length > 1 ? parts[parts.length - 1] : parts[0], parts.length > 1);
   const city = mode === "Remote" ? "Remote" : parts[0];
   return { city, country };
 }

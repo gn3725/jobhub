@@ -1,13 +1,54 @@
 {
   "_comment": "Company boards to import. Add a company by its public board token (Greenhouse) or site name (Lever). Only list companies whose boards are public.",
-  "remotive": { "enabled": true, "limit": 150 },
-  "arbeitnow": { "enabled": true, "pages": 2 },
+  "remotive": {
+    "enabled": true,
+    "limit": 150
+  },
+  "arbeitnow": {
+    "enabled": true,
+    "pages": 2
+  },
   "greenhouse": [
-    { "board": "gitlab", "company": "GitLab" },
-    { "board": "airbnb", "company": "Airbnb" }
+    {
+      "board": "gitlab",
+      "company": "GitLab"
+    },
+    {
+      "board": "airbnb",
+      "company": "Airbnb"
+    }
   ],
   "lever": [
-    { "site": "palantir", "company": "Palantir" }
+    {
+      "site": "palantir",
+      "company": "Palantir"
+    }
   ],
-  "adzuna": { "countries": ["in", "gb", "us"], "what": "developer OR designer OR analyst", "results": 50 }
+  "careerSites": [
+    {
+      "company": "Wipro",
+      "origin": "https://careers.wipro.com",
+      "jobUrlPattern": "/job/",
+      "maxJobs": 60
+    },
+    {
+      "company": "Adobe",
+      "origin": "https://careers.adobe.com",
+      "jobUrlPattern": "/job/R\\d+",
+      "maxJobs": 60
+    },
+    {
+      "company": "Accenture",
+      "origin": "https://www.accenture.com",
+      "jobUrlPattern": "/careers/jobdetails\\?id=",
+      "maxJobs": 60
+    },
+    {
+      "company": "IBM",
+      "origin": "https://careers.ibm.com",
+      "jobUrlPattern": "/(job|ShowJob)/",
+      "maxJobs": 60
+    }
+  ],
+  "_comment_careerSites": "Company career sites read through their sitemap and the JobPosting data on each job page, obeying robots.txt. Add a company with its site origin and a regex that matches its job page URLs. The ingest log shows how many jobs each site gave."
 }

@@ -15,6 +15,7 @@ import { fetchArbeitnow } from "../lib/sources/arbeitnow";
 import { fetchGreenhouse } from "../lib/sources/greenhouse";
 import { fetchLever } from "../lib/sources/lever";
 import { fetchAdzuna } from "../lib/sources/adzuna";
+import { fetchCareerSite, type CareerSite } from "../lib/sources/careersite";
 
 const root = path.resolve(__dirname, "..");
 
@@ -37,6 +38,7 @@ async function main() {
   if (cfg.arbeitnow?.enabled) tasks.push(run("Arbeitnow", () => fetchArbeitnow(cfg.arbeitnow.pages)));
   for (const g of cfg.greenhouse ?? []) tasks.push(run(`Greenhouse:${g.board}`, () => fetchGreenhouse(g.board, g.company)));
   for (const l of cfg.lever ?? []) tasks.push(run(`Lever:${l.site}`, () => fetchLever(l.site, l.company)));
+  for (const c of (cfg.careerSites ?? []) as CareerSite[]) tasks.push(run(`Site:${c.company}`, () => fetchCareerSite(c, (m) => console.log(`  ${m}`))));
   const { ADZUNA_APP_ID: id, ADZUNA_APP_KEY: key } = process.env;
   if (id && key && cfg.adzuna) for (const cc of cfg.adzuna.countries) tasks.push(run(`Adzuna:${cc}`, () => fetchAdzuna(cc, cfg.adzuna.what, id, key, cfg.adzuna.results)));
 

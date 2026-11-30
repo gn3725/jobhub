@@ -37,6 +37,9 @@ test("splitLocation", () => {
   assert.deepEqual(splitLocation("Bengaluru, Karnataka, India", "Onsite"), { city: "Bengaluru", country: "India" });
   assert.deepEqual(splitLocation("Remote - Europe", "Remote"), { city: "Remote", country: "Europe" });
   assert.deepEqual(splitLocation("", "Remote"), { city: "Remote", country: "Worldwide" });
+  assert.deepEqual(splitLocation("New York, NY", "Onsite"), { city: "New York", country: "United States" });
+  assert.deepEqual(splitLocation("Amsterdam, Nederland", "Onsite"), { city: "Amsterdam", country: "Netherlands" });
+  assert.deepEqual(splitLocation("Hyderabad, IN", "Onsite"), { city: "Hyderabad", country: "India" });
 });
 
 test("source mappers produce valid jobs", () => {

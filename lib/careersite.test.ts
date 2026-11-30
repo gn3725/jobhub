@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseRobots } from "./robots";
+import { findJobPosting, mapJobPosting, parseSitemap } from "./sources/careersite";
+
+test("robots.txt: our group wins over *, longest match, sitemaps and crawl-delay", () => {
+  const r = parseRobots("User-agent: *\nDisallow: /\n\nUser-agent: JobhubBot\nDisallow: /search\nAllow: /search/jobs\nCrawl-delay: 2\nSitemap: https://x.com/sm.xml");
+  assert.equal(r.allowed("/job/1"), true);
+  assert.equal(r.allowed("/search?q=a"), false);
+  assert.equal(r.allowed("/search/jobs/1"), true);
+  assert.equal(r.crawlDelayMs, 2000);
+  assert.deepEqual(r.sitemaps, ["https://x.com/sm.xml"]);
+  const star = parseRobots("User-agent: *\nDisallow: /careers/*?apply\nDisallow: /private");
+  assert.equal(star.allowed("/careers/job/1"), true);
+  assert.equal(star.allowed("/careers/job/1?apply=1"), false);
+  assert.equal(star.allowed("/private/x"), false);
+  assert.equal(parseRobots("").allowed("/anything"), true);
+});
+
+test("sitemap and sitemap index parsing", () => {
+  const idx = parseSitemap('<sitemapindex><sitemap><loc>https://x.com/jobs.xml</loc></sitemap></sitemapindex>');
+  assert.deepEqual(idx, [{ loc: "https://x.com/jobs.xml", lastmod: "", isIndex: true }]);
+  const set = parseSitemap("<urlset><url><loc><![CDATA[https://x.com/job/1?a=1&amp;b=2]]></loc><lastmod>2026-11-29</lastmod></url></urlset>");
+  assert.deepEqual(set, [{ loc: "https://x.com/job/1?a=1&b=2", lastmod: "2026-11-29", isIndex: false }]);
+});
+
+test("reads JobPosting JSON-LD (inside @graph) and maps it", () => {
+  const ld = { "@context": "https://schema.org", "@graph": [{ "@type": "WebPage" }, { "@type": "JobPosting", title: "Java Developer", datePosted: "2026-11-28", employmentType: "FULL_TIME", description: "&lt;p&gt;Java, Spring and AWS. Hybrid in Pune.&lt;/p&gt;", jobLocation: [{ "@type": "Place", address: { addressLocality: "Pune", addressCountry: "IN" } }] }] };
+  const html = `<html><script type="application/ld+json">{bad json</script><script type="application/ld+json">${JSON.stringify(ld)}</script></html>`;
+  const p = findJobPosting(html)!;
+  const job = mapJobPosting(p, "https://careers.wipro.com/job/Pune-Java-Developer/123", "Wipro")!;
+  assert.deepEqual([job.title, job.company, job.city, job.country, job.mode, job.type, job.role], ["Java Developer", "Wipro", "Pune", "India", "Hybrid", "Full Time", "Engineering"]);
+  assert.ok(job.skills.includes("Java") && job.skills.includes("AWS"));
+  assert.equal(job.url, "https://careers.wipro.com/job/Pune-Java-Developer/123");
+  assert.equal(findJobPosting("<html>no data</html>"), null);
+});
