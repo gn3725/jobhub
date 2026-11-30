@@ -248,6 +248,166 @@
       "company": "Shell",
       "origin": "https://www.shell.com",
       "maxJobs": 40
+    },
+    {
+      "company": "Emirates Group",
+      "origin": "https://www.emiratesgroupcareers.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Etihad Airways",
+      "origin": "https://careers.etihad.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "DP World",
+      "origin": "https://careers.dpworld.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Majid Al Futtaim",
+      "origin": "https://www.majidalfuttaim.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Al-Futtaim",
+      "origin": "https://careers.alfuttaim.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Chalhoub Group",
+      "origin": "https://careers.chalhoubgroup.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "ADNOC",
+      "origin": "https://www.adnoc.ae",
+      "maxJobs": 60
+    },
+    {
+      "company": "e&",
+      "origin": "https://www.eand.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Emirates NBD",
+      "origin": "https://www.emiratesnbd.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Mashreq",
+      "origin": "https://www.mashreq.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Aramex",
+      "origin": "https://www.aramex.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Landmark Group",
+      "origin": "https://www.landmarkgroup.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Emaar",
+      "origin": "https://www.emaar.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "G42",
+      "origin": "https://www.g42.ai",
+      "maxJobs": 60
+    },
+    {
+      "company": "Careem",
+      "origin": "https://www.careem.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "noon",
+      "origin": "https://www.noon.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Talabat",
+      "origin": "https://www.talabat.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Zoho",
+      "origin": "https://www.zoho.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Tata Motors",
+      "origin": "https://www.tatamotors.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Mahindra",
+      "origin": "https://www.mahindra.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Larsen & Toubro",
+      "origin": "https://www.larsentoubro.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Airtel",
+      "origin": "https://www.airtel.in",
+      "maxJobs": 60
+    },
+    {
+      "company": "ICICI Bank",
+      "origin": "https://www.icicicareers.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Paytm",
+      "origin": "https://paytm.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Zerodha",
+      "origin": "https://zerodha.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Myntra",
+      "origin": "https://careers.myntra.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Nykaa",
+      "origin": "https://www.nykaa.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Bajaj Finserv",
+      "origin": "https://www.bajajfinserv.in",
+      "maxJobs": 60
+    },
+    {
+      "company": "Mphasis",
+      "origin": "https://careers.mphasis.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Persistent Systems",
+      "origin": "https://www.persistent.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Hexaware",
+      "origin": "https://hexaware.com",
+      "maxJobs": 60
+    },
+    {
+      "company": "Ola",
+      "origin": "https://www.olacabs.com",
+      "maxJobs": 60
     }
   ],
   "_comment_careerSites": "Company career sites, read through their sitemap and the JobPosting data on each job page, obeying robots.txt. Add a company with just its careers site origin; jobUrlPattern is optional. Sites that block bots or publish no JobPosting data are skipped, and the ingest log says which.",

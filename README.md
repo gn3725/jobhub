@@ -51,6 +51,17 @@ scripts/ingest.ts    fetch, normalise, dedupe, write data/jobs.json
 data/sources.json    which sources and companies to import
 ```
 
+## Database (optional, recommended past ~12,000 jobs)
+
+Code lives in GitHub; jobs can live in a free Postgres database (Neon, added from Vercel → Storage).
+Both sides use one secret, `DATABASE_URL`:
+
+1. Vercel → jobhub → Storage → Create Database → Neon (free) → connect to the project. Vercel sets `DATABASE_URL` for the site.
+2. Copy that value into GitHub → Settings → Secrets and variables → Actions → `DATABASE_URL`, so the daily run can write jobs.
+
+The daily run creates the tables itself (`db/schema.sql`). To load the current `data/jobs.json` straight away: `DATABASE_URL=... npm run db:setup`.
+Without `DATABASE_URL` everything keeps working from `data/jobs.json`.
+
 ## Deploying
 
 Any Next.js host works. With Vercel, import the repo; every push (including the daily jobs commit) redeploys the site.

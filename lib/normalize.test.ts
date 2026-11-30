@@ -62,3 +62,11 @@ test("mergeJobs drops duplicates, stale and non-https jobs", () => {
   const out = mergeJobs([[base, { ...base, id: "2", postedAt: "2026-11-29T00:00:00Z" }, { ...base, id: "3", title: "Old", postedAt: "2026-01-01T00:00:00Z" }, { ...base, id: "4", title: "Bad", url: "javascript:x" }]], 45, now);
   assert.deepEqual(out.map((j) => j.id), ["2"]);
 });
+
+test("splitLocation knows UAE and Indian cities without a country", () => {
+  assert.deepEqual(splitLocation("Dubai", "Onsite"), { city: "Dubai", country: "UAE" });
+  assert.deepEqual(splitLocation("Abu Dhabi", "Onsite"), { city: "Abu Dhabi", country: "UAE" });
+  assert.deepEqual(splitLocation("Bengaluru, Karnataka", "Hybrid"), { city: "Bengaluru", country: "India" });
+  assert.deepEqual(splitLocation("Gurugram", "Onsite"), { city: "Gurugram", country: "India" });
+  assert.deepEqual(splitLocation("Berlin, Germany", "Onsite"), { city: "Berlin", country: "Germany" });
+});

@@ -23,6 +23,8 @@ jobs:
         env:
           ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          # Optional: when set, jobs are stored in Postgres and the site reads from there.
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
       - name: Commit if changed
         run: |
           git config user.name "jobhub-bot"
