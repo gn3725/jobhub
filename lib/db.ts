@@ -4,12 +4,22 @@ import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import type { Job, Role, WorkMode } from "./types";
 import type { LiteJob } from "./lite";
 
-export const hasDb = () => !!process.env.DATABASE_URL || runner !== null;
+/**
+ * Accept the connection string the way people tend to copy it: with `DATABASE_URL=` in front,
+ * inside quotes, or as a `psql '...'` command. Returns "" if there's no postgres URL in it.
+ */
+export function cleanDbUrl(raw: string | undefined): string {
+  const m = (raw || "").match(/postgres(?:ql)?:\/\/[^\s'"`]+/);
+  return m ? m[0] : "";
+}
+
+export const hasDb = () => !!cleanDbUrl(process.env.DATABASE_URL) || runner !== null;
 
 let client: NeonQueryFunction<false, false> | null = null;
 export function db() {
-  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set");
-  return (client ??= neon(process.env.DATABASE_URL));
+  const url = cleanDbUrl(process.env.DATABASE_URL);
+  if (!url) throw new Error("DATABASE_URL is not set");
+  return (client ??= neon(url));
 }
 type Runner = (text: string, params: unknown[]) => Promise<unknown[]>;
 let runner: Runner | null = null;

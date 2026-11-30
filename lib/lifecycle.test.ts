@@ -67,3 +67,13 @@ test("redirectedAway spots closed postings on hosted boards", () => {
   assert.equal(redirectedAway("https://careers.acme.com/us/en/job/R1", "https://careers.acme.com/us/en/job/R1/apply"), false);
   assert.equal(redirectedAway("https://acme.com/jobs/1", "https://acme.com/jobs/1"), false);
 });
+
+test("cleanDbUrl accepts the connection string however it was copied", async () => {
+  const { cleanDbUrl } = await import("./db");
+  const u = "postgresql://user:pw@ep-x.neon.tech/neondb?sslmode=require";
+  assert.equal(cleanDbUrl(u), u);
+  assert.equal(cleanDbUrl(`DATABASE_URL="${u}"`), u);
+  assert.equal(cleanDbUrl(`psql '${u}'`), u);
+  assert.equal(cleanDbUrl(` ${u}\n`), u);
+  assert.equal(cleanDbUrl("not a url"), "");
+});

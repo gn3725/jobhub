@@ -4,6 +4,17 @@ import { toLite, type LiteJob } from "./lite";
 import { getJobData } from "./jobs";
 import { hasDb, LITE_COLS, q, fromRow, toLiteRow } from "./db";
 
+let dbBroken = false;
+/** Use the database when it's configured and working; otherwise fall back to data/jobs.json (e.g. before the first run creates the tables). */
+function dbOn() {
+  return hasDb() && !dbBroken;
+}
+function dbFailed(e: unknown) {
+  dbBroken = true;
+  console.error("Database query failed; using data/jobs.json:", e instanceof Error ? e.message.replace(/postgres\S+/g, "postgres://…") : e);
+  setTimeout(() => (dbBroken = false), 60000).unref?.();
+}
+
 export interface Filters {
   q?: string;
   mode?: string;
@@ -59,22 +70,26 @@ export function matches(j: Job | LiteJob, f: Filters): boolean {
 }
 
 export async function getOverview(): Promise<Overview> {
-  if (hasDb()) {
-    const [s] = await q<{ open: number; expired: number; remote: number; updated: string | null }>(
-      "select count(*) filter (where expired_at is null)::int as open, count(*) filter (where expired_at is not null)::int as expired, count(*) filter (where expired_at is null and mode = 'Remote')::int as remote, max(last_seen) as updated from jobs",
-    );
-    const countries = (await q<{ country: string }>("select country from jobs where expired_at is null group by country order by country")).map((r) => r.country);
-    const roles = (await q<{ role: string }>("select role from jobs where expired_at is null group by role order by role")).map((r) => r.role);
-    return {
-      updatedAt: s.updated ? new Date(s.updated).toISOString() : null,
-      isSample: false,
-      open: s.open,
-      expired: s.expired,
-      remotePct: s.open ? Math.round((100 * s.remote) / s.open) : 0,
-      countries: countries.filter((c) => c !== "—"),
-      countryCount: countries.filter((c) => !REGIONS.includes(c)).length,
-      roles,
-    };
+  if (dbOn()) {
+    try {
+      const [s] = await q<{ open: number; expired: number; remote: number; updated: string | null }>(
+        "select count(*) filter (where expired_at is null)::int as open, count(*) filter (where expired_at is not null)::int as expired, count(*) filter (where expired_at is null and mode = 'Remote')::int as remote, max(last_seen) as updated from jobs",
+      );
+      const countries = (await q<{ country: string }>("select country from jobs where expired_at is null group by country order by country")).map((r) => r.country);
+      const roles = (await q<{ role: string }>("select role from jobs where expired_at is null group by role order by role")).map((r) => r.role);
+      return {
+        updatedAt: s.updated ? new Date(s.updated).toISOString() : null,
+        isSample: false,
+        open: s.open,
+        expired: s.expired,
+        remotePct: s.open ? Math.round((100 * s.remote) / s.open) : 0,
+        countries: countries.filter((c) => c !== "—"),
+        countryCount: countries.filter((c) => !REGIONS.includes(c)).length,
+        roles,
+      };
+    } catch (e) {
+      dbFailed(e);
+    }
   }
   const { jobs, updatedAt, isSample } = getJobData();
   const open = jobs.filter((j) => !j.expiredAt);
@@ -94,24 +109,28 @@ export async function getOverview(): Promise<Overview> {
 export async function searchJobs(f: Filters): Promise<SearchResult> {
   const offset = f.offset ?? 0;
   const limit = f.limit ?? 60;
-  if (hasDb()) {
-    const where: string[] = [];
-    const params: unknown[] = [];
-    const add = (sql: string, v: unknown) => {
-      params.push(v);
-      where.push(sql.replace("?", `$${params.length}`));
-    };
-    if (!f.closed) where.push("expired_at is null");
-    if (f.mode && f.mode !== "All") add("mode = ?", f.mode);
-    if (f.role && f.role !== "All") add("role = ?", f.role);
-    if (f.country && f.country !== "All") add("country = ?", f.country);
-    const term = (f.q || "").trim().toLowerCase();
-    if (term) add("search like ?", `%${term.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
-    const w = where.length ? `where ${where.join(" and ")}` : "";
-    const order = f.sort === "az" ? "title asc" : "posted_at desc";
-    const [{ total }] = await q<{ total: number }>(`select count(*)::int as total from jobs ${w}`, params);
-    const rows = await q(`select ${LITE_COLS} from jobs ${w} order by ${order}, id limit ${limit} offset ${offset}`, params);
-    return { total, jobs: rows.map((r) => toLiteRow(r as never)) };
+  if (dbOn()) {
+    try {
+      const where: string[] = [];
+      const params: unknown[] = [];
+      const add = (sql: string, v: unknown) => {
+        params.push(v);
+        where.push(sql.replace("?", `$${params.length}`));
+      };
+      if (!f.closed) where.push("expired_at is null");
+      if (f.mode && f.mode !== "All") add("mode = ?", f.mode);
+      if (f.role && f.role !== "All") add("role = ?", f.role);
+      if (f.country && f.country !== "All") add("country = ?", f.country);
+      const term = (f.q || "").trim().toLowerCase();
+      if (term) add("search like ?", `%${term.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
+      const w = where.length ? `where ${where.join(" and ")}` : "";
+      const order = f.sort === "az" ? "title asc" : "posted_at desc";
+      const [{ total }] = await q<{ total: number }>(`select count(*)::int as total from jobs ${w}`, params);
+      const rows = await q(`select ${LITE_COLS} from jobs ${w} order by ${order}, id limit ${limit} offset ${offset}`, params);
+      return { total, jobs: rows.map((r) => toLiteRow(r as never)) };
+    } catch (e) {
+      dbFailed(e);
+    }
   }
   const all = getJobData().jobs.filter((j) => matches(j, f));
   const sorted = f.sort === "az" ? [...all].sort((a, b) => a.title.localeCompare(b.title)) : all;
@@ -119,20 +138,28 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
 }
 
 export async function getJob(id: string): Promise<Job | undefined> {
-  if (hasDb()) {
-    const [r] = await q("select * from jobs where id = $1", [id]);
-    return r ? fromRow(r as never) : undefined;
+  if (dbOn()) {
+    try {
+      const [r] = await q("select * from jobs where id = $1", [id]);
+      return r ? fromRow(r as never) : undefined;
+    } catch (e) {
+      dbFailed(e);
+    }
   }
   return getJobData().jobs.find((j) => j.id === id);
 }
 
 export async function similarJobs(job: Job, n = 3): Promise<LiteJob[]> {
-  if (hasDb()) {
-    const rows = await q(
-      `select ${LITE_COLS} from jobs where expired_at is null and id <> $1 and (role = $2 or skills && $3::text[]) order by posted_at desc limit ${n}`,
-      [job.id, job.role, job.skills],
-    );
-    return rows.map((r) => toLiteRow(r as never));
+  if (dbOn()) {
+    try {
+      const rows = await q(
+        `select ${LITE_COLS} from jobs where expired_at is null and id <> $1 and (role = $2 or skills && $3::text[]) order by posted_at desc limit ${n}`,
+        [job.id, job.role, job.skills],
+      );
+      return rows.map((r) => toLiteRow(r as never));
+    } catch (e) {
+      dbFailed(e);
+    }
   }
   return getJobData()
     .jobs.filter((x) => x.id !== job.id && !x.expiredAt && (x.role === job.role || x.skills.some((s) => job.skills.includes(s))))
@@ -142,12 +169,16 @@ export async function similarJobs(job: Job, n = 3): Promise<LiteJob[]> {
 
 /** How many open jobs mention any skill in each group. */
 export async function skillCounts(groups: string[][]): Promise<{ counts: number[]; total: number }> {
-  if (hasDb()) {
-    const [{ total }] = await q<{ total: number }>("select count(*)::int as total from jobs where expired_at is null");
-    const counts = await Promise.all(
-      groups.map(async (g) => (await q<{ n: number }>("select count(*)::int as n from jobs where expired_at is null and skills && $1::text[]", [g]))[0].n),
-    );
-    return { counts, total };
+  if (dbOn()) {
+    try {
+      const [{ total }] = await q<{ total: number }>("select count(*)::int as total from jobs where expired_at is null");
+      const counts = await Promise.all(
+        groups.map(async (g) => (await q<{ n: number }>("select count(*)::int as n from jobs where expired_at is null and skills && $1::text[]", [g]))[0].n),
+      );
+      return { counts, total };
+    } catch (e) {
+      dbFailed(e);
+    }
   }
   const open = getJobData().jobs.filter((j) => !j.expiredAt);
   return { counts: groups.map((g) => open.filter((j) => j.skills.some((x) => g.includes(x))).length), total: open.length };

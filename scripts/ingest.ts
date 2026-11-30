@@ -127,9 +127,17 @@ async function main() {
   // Files written before expiry tracking have no lastSeen: count them as seen on that file's date.
   let prev: Job[] = (old.jobs ?? []).map((j: Job) => (j.lastSeen ? j : { ...j, lastSeen: old.updatedAt ?? now }));
   // With a database, yesterday's jobs come from there (the file only holds a short backup list).
-  const useDb = hasDb();
+  let useDb = hasDb();
   if (useDb) {
-    await setupSchema(await readFile(path.join(root, "db/schema.sql"), "utf8"));
+    // If the database can't be reached, carry on with data/jobs.json rather than lose the run.
+    try {
+      await setupSchema(await readFile(path.join(root, "db/schema.sql"), "utf8"));
+    } catch (e) {
+      console.error(`✗ Database unavailable, using data/jobs.json only: ${e instanceof Error ? e.message.replace(/postgres\S+/g, "postgres://…") : e}`);
+      useDb = false;
+    }
+  }
+  if (useDb) {
     // Read in pages so a big table never needs one huge response.
     const rows: Job[] = [];
     for (let last = ""; ; ) {
