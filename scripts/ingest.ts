@@ -25,9 +25,9 @@ import { fetchAdzuna } from "../lib/sources/adzuna";
 import { fetchCareerSite, type CareerSite } from "../lib/sources/careersite";
 import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
 import { fetchHimalayas, fetchJobicy, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
-import { fetchAshby, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
+import { fetchAshby, fetchBamboo, fetchBreezy, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
 import { discoveredBoards } from "../lib/sources/discover";
-import { addDiscovered, boardKey, pickBatch, recordResult, type BoardEntry } from "../lib/boards";
+import { addDiscovered, boardKey, pickBatch, recordResult, serializeBoards, type BoardEntry } from "../lib/boards";
 
 const root = path.resolve(__dirname, "..");
 const now = new Date().toISOString();
@@ -64,6 +64,9 @@ const BOARD_FETCH: Record<BoardKind, (id: string, company?: string) => Promise<J
   workable: fetchWorkable,
   recruitee: fetchRecruitee,
   smartrecruiters: (id, c) => fetchSmartRecruiters(id, c || id, 500),
+  personio: fetchPersonio,
+  breezy: fetchBreezy,
+  bamboohr: fetchBamboo,
 };
 
 async function main() {
@@ -99,12 +102,12 @@ async function main() {
   console.log(`• Boards: ${seeds.length} seeds, ${registry.length} discovered (${add.added} new this run)`);
 
   const perBoard = cfg.boardLimits?.jobsPerBoard ?? 25;
-  const batch = pickBatch(registry, cfg.boardLimits?.discoveredPerRun ?? 300);
+  const batch = pickBatch(registry, cfg.boardLimits?.discoveredPerRun ?? 300, now);
   const toFetch = [...seeds.map((s) => ({ ...s, seed: true })), ...batch.map((b) => ({ ...b, seed: false }))];
   let boardJobs = 0, boardsWithJobs = 0;
   // A board read in full lets us mark its missing jobs as expired straight away.
   const feeds = new Map<string, FeedStatus>();
-  const boardResults = await pool(toFetch, 6, async (b) => {
+  const boardResults = await pool(toFetch, cfg.boardLimits?.parallel ?? 10, async (b) => {
     const r = await run(`${b.kind}:${b.id}`, () => BOARD_FETCH[b.kind](b.id, b.company), !b.seed);
     const limit = b.seed ? (cfg.boardLimits?.jobsPerSeed ?? 300) : perBoard;
     feeds.set(r.source, { ok: !r.error, complete: !r.error && r.jobs.length <= limit });
@@ -148,7 +151,7 @@ async function main() {
   console.log(`• Open: ${jobs.length - expiredCount} (${newCount} new today), expired: ${expiredCount}`);
   const summary = results.filter((r) => r.jobs.length || r.error).map((r) => ({ source: r.source, count: r.jobs.length, ...(r.error ? { error: r.error.slice(0, 120) } : {}) }));
   await writeFile(jobsFile, JSON.stringify({ updatedAt: now, sources: summary, jobs }) + "\n");
-  await writeFile(boardsFile, JSON.stringify({ updatedAt: now, boards: registry }, null, 1) + "\n");
+  await writeFile(boardsFile, serializeBoards(now, registry));
   console.log(`Wrote ${jobs.length} jobs (${expiredCount} expired) to data/jobs.json and ${registry.length} boards to data/boards.json`);
 }
 

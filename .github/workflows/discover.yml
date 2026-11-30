@@ -1,0 +1,28 @@
+name: Discover companies
+# Weekly: find company job boards across the web via the Common Crawl index and add them
+# to data/boards.json. The daily "Update jobs" run then reads them in rotating batches.
+on:
+  schedule:
+    - cron: "0 20 * * 6" # Sunday 01:30 India time, before the daily jobs update
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: ingest
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run discover
+      - name: Commit if changed
+        run: |
+          git config user.name "jobhub-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/boards.json
+          git diff --cached --quiet || (git commit -m "Discover companies $(date -u +%F)" && git pull --rebase && git push)

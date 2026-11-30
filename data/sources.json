@@ -289,11 +289,8 @@
       "mongodb",
       "elastic",
       "grafanalabs",
-      "postman",
-      "hashicorp",
       "twilio",
       "squarespace",
-      "hubspot",
       "contentful",
       "pinterest",
       "lyft",
@@ -326,10 +323,7 @@
     ],
     "lever": [
       "spotify",
-      "plaid",
-      "netlify",
       "toptal",
-      "mistral",
       "outreach",
       "highspot",
       "netflix",
@@ -383,12 +377,19 @@
   },
   "boardLimits": {
     "jobsPerBoard": 60,
-    "discoveredPerRun": 700,
-    "jobsPerSeed": 300
+    "discoveredPerRun": 1500,
+    "jobsPerSeed": 300,
+    "parallel": 10
   },
   "maxJobs": 12000,
   "maxAgeDays": 90,
   "staleDays": 21,
   "keepExpiredDays": 30,
-  "verifyPerRun": 600
+  "verifyPerRun": 600,
+  "discovery": {
+    "collections": 1,
+    "maxPagesPerPattern": 40,
+    "budgetMinutes": 150,
+    "maxBoards": 50000
+  }
 }
