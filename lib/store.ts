@@ -3,6 +3,7 @@ import type { Job } from "./types";
 import { toLite, type LiteJob } from "./lite";
 import { getJobData } from "./jobs";
 import { hasDb, LITE_COLS, q, fromRow, toLiteRow } from "./db";
+import { AREAS, COUNTRIES } from "./places";
 
 let dbBroken = false;
 /** Use the database when it's configured and working; otherwise fall back to data/jobs.json (e.g. before the first run creates the tables). */
@@ -20,6 +21,8 @@ export interface Filters {
   mode?: string;
   role?: string;
   country?: string;
+  /** A state/province or city inside the chosen country. */
+  place?: string;
   closed?: boolean;
   sort?: "new" | "az";
   offset?: number;
@@ -36,11 +39,22 @@ export interface Overview {
   expired: number;
   countryCount: number;
   remotePct: number;
-  countries: string[];
+  /** Real countries first (most jobs first), then multi-country areas like "Worldwide" or "Europe". */
+  countries: { name: string; count: number }[];
   roles: string[];
 }
+export interface Places {
+  regions: { name: string; count: number }[];
+  cities: { name: string; count: number }[];
+}
 
-const REGIONS = ["Worldwide", "Europe", "Asia", "Americas", "EMEA", "APAC", "LATAM", "—"];
+/** Keep the country list to real countries and a few areas, ordered by how many jobs they have. */
+function countryList(counts: Map<string, number>): { name: string; count: number }[] {
+  const rows = [...counts].map(([name, count]) => ({ name, count }));
+  const by = (a: { name: string; count: number }, b: { name: string; count: number }) => b.count - a.count || a.name.localeCompare(b.name);
+  return [...rows.filter((r) => COUNTRIES.has(r.name)).sort(by), ...rows.filter((r) => AREAS.has(r.name)).sort(by)];
+}
+
 const clamp = (n: number, lo: number, hi: number, d: number) => (Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.floor(n))) : d);
 
 export function parseFilters(p: URLSearchParams): Filters {
@@ -50,6 +64,7 @@ export function parseFilters(p: URLSearchParams): Filters {
     mode: v("mode") || "All",
     role: v("role") || "All",
     country: v("country") || "All",
+    place: v("place"),
     closed: p.get("closed") === "1",
     sort: p.get("sort") === "az" ? "az" : "new",
     offset: clamp(Number(p.get("offset") ?? 0), 0, 100000, 0),
@@ -65,7 +80,8 @@ export function matches(j: Job | LiteJob, f: Filters): boolean {
     (!f.mode || f.mode === "All" || j.mode === f.mode) &&
     (!f.role || f.role === "All" || j.role === f.role) &&
     (!f.country || f.country === "All" || j.country === f.country) &&
-    (!term || [j.title, j.company, j.city, j.country, j.role, ...j.skills].join(" ").toLowerCase().includes(term))
+    (!f.place || j.region === f.place || j.city === f.place) &&
+    (!term || [j.title, j.company, j.city, j.region ?? "", j.country, j.role, ...j.skills].join(" ").toLowerCase().includes(term))
   );
 }
 
@@ -75,7 +91,7 @@ export async function getOverview(): Promise<Overview> {
       const [s] = await q<{ open: number; expired: number; remote: number; updated: string | null }>(
         "select count(*) filter (where expired_at is null)::int as open, count(*) filter (where expired_at is not null)::int as expired, count(*) filter (where expired_at is null and mode = 'Remote')::int as remote, max(last_seen) as updated from jobs",
       );
-      const countries = (await q<{ country: string }>("select country from jobs where expired_at is null group by country order by country")).map((r) => r.country);
+      const countries = countryList(new Map((await q<{ country: string; n: number }>("select country, count(*)::int as n from jobs where expired_at is null group by country")).map((r) => [r.country, r.n])));
       const roles = (await q<{ role: string }>("select role from jobs where expired_at is null group by role order by role")).map((r) => r.role);
       return {
         updatedAt: s.updated ? new Date(s.updated).toISOString() : null,
@@ -83,8 +99,8 @@ export async function getOverview(): Promise<Overview> {
         open: s.open,
         expired: s.expired,
         remotePct: s.open ? Math.round((100 * s.remote) / s.open) : 0,
-        countries: countries.filter((c) => c !== "—"),
-        countryCount: countries.filter((c) => !REGIONS.includes(c)).length,
+        countries,
+        countryCount: countries.filter((c) => COUNTRIES.has(c.name)).length,
         roles,
       };
     } catch (e) {
@@ -93,15 +109,17 @@ export async function getOverview(): Promise<Overview> {
   }
   const { jobs, updatedAt, isSample } = getJobData();
   const open = jobs.filter((j) => !j.expiredAt);
-  const countries = [...new Set(open.map((j) => j.country))].sort();
+  const counts = new Map<string, number>();
+  for (const j of open) counts.set(j.country, (counts.get(j.country) ?? 0) + 1);
+  const countries = countryList(counts);
   return {
     updatedAt,
     isSample,
     open: open.length,
     expired: jobs.length - open.length,
     remotePct: open.length ? Math.round((100 * open.filter((j) => j.mode === "Remote").length) / open.length) : 0,
-    countries: countries.filter((c) => c !== "—"),
-    countryCount: countries.filter((c) => !REGIONS.includes(c)).length,
+    countries,
+    countryCount: countries.filter((c) => COUNTRIES.has(c.name)).length,
     roles: [...new Set(open.map((j) => j.role))].sort(),
   };
 }
@@ -121,6 +139,7 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
       if (f.mode && f.mode !== "All") add("mode = ?", f.mode);
       if (f.role && f.role !== "All") add("role = ?", f.role);
       if (f.country && f.country !== "All") add("country = ?", f.country);
+      if (f.place) add("(region = ? or city = $" + (params.length + 1) + ")", f.place);
       const term = (f.q || "").trim().toLowerCase();
       if (term) add("search like ?", `%${term.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
       const w = where.length ? `where ${where.join(" and ")}` : "";
@@ -188,4 +207,29 @@ export async function skillCounts(groups: string[][]): Promise<{ counts: number[
 export async function prerenderIds(n = 300): Promise<string[]> {
   if (hasDb()) return [];
   return getJobData().jobs.slice(0, n).map((j) => j.id);
+}
+
+/** States/provinces and cities inside one country, with open-job counts, for the second location filter. */
+export async function getPlaces(country: string): Promise<Places> {
+  const skip = (name: string | null | undefined) => !name || name === "—" || name === "Remote" || name === country;
+  const top = (m: Map<string, number>, n: number) => [...m].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, n);
+  const alpha = (m: Map<string, number>) => [...m].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
+  const regions = new Map<string, number>(), cities = new Map<string, number>();
+  if (dbOn()) {
+    try {
+      for (const r of await q<{ region: string | null; city: string; n: number }>("select region, city, count(*)::int as n from jobs where expired_at is null and country = $1 group by region, city", [country])) {
+        if (!skip(r.region)) regions.set(r.region!, (regions.get(r.region!) ?? 0) + r.n);
+        if (!skip(r.city) && r.city !== r.region) cities.set(r.city, (cities.get(r.city) ?? 0) + r.n);
+      }
+      return { regions: alpha(regions), cities: top(cities, 150) };
+    } catch (e) {
+      dbFailed(e);
+    }
+  }
+  for (const j of getJobData().jobs) {
+    if (j.expiredAt || j.country !== country) continue;
+    if (!skip(j.region)) regions.set(j.region!, (regions.get(j.region!) ?? 0) + 1);
+    if (!skip(j.city) && j.city !== j.region) cities.set(j.city, (cities.get(j.city) ?? 0) + 1);
+  }
+  return { regions: alpha(regions), cities: top(cities, 150) };
 }

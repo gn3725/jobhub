@@ -17,6 +17,7 @@ import type { Job, SourceResult } from "../lib/types";
 import { mergeJobs } from "../lib/dedupe";
 import { expire, reconcile, type FeedStatus } from "../lib/lifecycle";
 import { isGone } from "../lib/sources/verify";
+import { tidyPlace } from "../lib/places";
 import { deleteJobs, fromRow, hasDb, q, setupSchema, upsertJobs } from "../lib/db";
 import { fetchRemotive } from "../lib/sources/remotive";
 import { fetchArbeitnow } from "../lib/sources/arbeitnow";
@@ -96,7 +97,10 @@ async function main() {
     ...(cfg.smartrecruiters ?? []).map((s: { id: string; company: string }) => ({ kind: "smartrecruiters", id: s.id, company: s.company })),
     ...Object.entries((cfg.boards ?? {}) as Record<string, string[]>).flatMap(([kind, ids]) => (kind.startsWith("_") ? [] : ids.map((id) => ({ kind: kind as BoardKind, id })))),
   ];
-  const found = discoveredBoards();
+  // Boards found in links today, plus the web-wide list from the weekly company search.
+  const discoveredFile = path.join(root, "data/discovered.json");
+  const webWide: { kind: BoardKind; id: string }[] = existsSync(discoveredFile) ? JSON.parse(await readFile(discoveredFile, "utf8")).boards ?? [] : [];
+  const found = [...discoveredBoards(), ...webWide];
   const seedKeys = new Set(seeds.map(boardKey));
   const add = addDiscovered(registry, found.filter((b) => !seedKeys.has(boardKey(b))), now);
   registry = add.reg;
@@ -150,7 +154,9 @@ async function main() {
     if (rows.length) prev = rows;
   }
   for (const r of results) if (!feeds.has(r.source)) feeds.set(r.source, { ok: !r.error, complete: false });
-  const fresh = mergeJobs(results.map((r) => r.jobs), cfg.maxAgeDays ?? 90, Date.now());
+  // One clean country / state / city for every job, including ones saved before this existed.
+  prev = prev.map(tidyPlace);
+  const fresh = mergeJobs(results.map((r) => r.jobs.map(tidyPlace)), cfg.maxAgeDays ?? 90, Date.now());
   if (fresh.length === 0) {
     console.error("No jobs fetched from any source; keeping the previous data/jobs.json.");
     process.exit(1);

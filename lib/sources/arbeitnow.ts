@@ -21,14 +21,15 @@ export function mapArbeitnow(a: ArbeitnowJob): Job {
   noteBoards(a.description, a.url);
   const text = htmlToText(a.description || "");
   const mode = a.remote ? "Remote" : detectMode(a.title, a.location, a.job_types.join(" "));
-  const { city, country } = splitLocation(a.location, mode);
+  const { city, country, region } = splitLocation(a.location, mode);
   return {
     id: `arbeitnow-${a.slug}`,
     title: a.title.trim(),
     company: a.company_name.trim(),
     city,
+    ...(region ? { region } : {}),
     // Arbeitnow locations are usually a bare German city; default the country when it is missing.
-    country: country === city && mode !== "Remote" ? "Germany" : country,
+    country: country === "—" && city !== "—" && mode !== "Remote" ? "Germany" : country,
     mode,
     role: classifyRole(a.title, a.tags.join(" ")),
     type: a.job_types[0] || "Full Time",

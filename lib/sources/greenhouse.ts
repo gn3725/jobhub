@@ -19,12 +19,13 @@ interface GreenhouseJob {
 export function mapGreenhouse(g: GreenhouseJob, company: string): Job {
   const text = htmlToText(g.content || "");
   const mode = detectMode(g.title, g.location?.name);
-  const { city, country } = splitLocation(g.location?.name, mode);
+  const { city, country, region } = splitLocation(g.location?.name, mode);
   return {
     id: `greenhouse-${g.id}`,
     title: g.title.trim(),
     company,
     city,
+    ...(region ? { region } : {}),
     country,
     mode,
     role: classifyRole(g.title, g.departments?.map((d) => d.name).join(" ")),
