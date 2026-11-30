@@ -34,3 +34,12 @@ test("reads JobPosting JSON-LD (inside @graph) and maps it", () => {
   assert.equal(job.url, "https://careers.wipro.com/job/Pune-Java-Developer/123");
   assert.equal(findJobPosting("<html>no data</html>"), null);
 });
+
+test("default job-page pattern picks job pages and skips listing pages", async () => {
+  const { DEFAULT_JOB_URL } = await import("./sources/careersite");
+  const re = new RegExp(DEFAULT_JOB_URL, "i");
+  for (const u of ["https://careers.wipro.com/job/Bengaluru-Java-Developer/1163937955", "https://www.accenture.com/in-en/careers/jobdetails?id=R00358284_en", "https://careers.adobe.com/us/en/job/R153959/Sr-Experience-Designer", "https://jobs.sap.com/job/Walldorf-Developer/1234567/", "https://careers.ibm.com/ShowJob/Id/713014"])
+    assert.ok(re.test(u), u);
+  for (const u of ["https://careers.wipro.com/", "https://www.accenture.com/in-en/careers/explore-careers", "https://jobs.sap.com/search/"])
+    assert.ok(!re.test(u), u);
+});

@@ -26,29 +26,243 @@
   ],
   "careerSites": [
     {
+      "company": "Accenture",
+      "origin": "https://www.accenture.com",
+      "jobUrlPattern": "/careers/jobdetails\\?id=",
+      "maxJobs": 40
+    },
+    {
       "company": "Wipro",
       "origin": "https://careers.wipro.com",
       "jobUrlPattern": "/job/",
-      "maxJobs": 60
+      "maxJobs": 40
+    },
+    {
+      "company": "Infosys",
+      "origin": "https://career.infosys.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "TCS",
+      "origin": "https://ibegin.tcs.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "HCLTech",
+      "origin": "https://www.hcltech.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Tech Mahindra",
+      "origin": "https://careers.techmahindra.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Cognizant",
+      "origin": "https://careers.cognizant.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Capgemini",
+      "origin": "https://www.capgemini.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "LTIMindtree",
+      "origin": "https://www.ltimindtree.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Deloitte",
+      "origin": "https://apply.deloitte.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "EY",
+      "origin": "https://careers.ey.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "KPMG",
+      "origin": "https://kpmg.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "PwC",
+      "origin": "https://jobs.pwc.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Flipkart",
+      "origin": "https://www.flipkartcareers.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Reliance",
+      "origin": "https://careers.ril.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "HDFC Bank",
+      "origin": "https://www.hdfcbank.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Swiggy",
+      "origin": "https://careers.swiggy.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Zomato",
+      "origin": "https://www.zomato.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "IBM",
+      "origin": "https://careers.ibm.com",
+      "maxJobs": 40
     },
     {
       "company": "Adobe",
       "origin": "https://careers.adobe.com",
       "jobUrlPattern": "/job/R\\d+",
-      "maxJobs": 60
+      "maxJobs": 40
     },
     {
-      "company": "Accenture",
-      "origin": "https://www.accenture.com",
-      "jobUrlPattern": "/careers/jobdetails\\?id=",
-      "maxJobs": 60
+      "company": "Amazon",
+      "origin": "https://www.amazon.jobs",
+      "maxJobs": 40
     },
     {
-      "company": "IBM",
-      "origin": "https://careers.ibm.com",
-      "jobUrlPattern": "/(job|ShowJob)/",
-      "maxJobs": 60
+      "company": "Microsoft",
+      "origin": "https://jobs.careers.microsoft.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Google",
+      "origin": "https://www.google.com",
+      "jobUrlPattern": "/about/careers/applications/jobs/results/\\d+",
+      "maxJobs": 40
+    },
+    {
+      "company": "Apple",
+      "origin": "https://jobs.apple.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Meta",
+      "origin": "https://www.metacareers.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Oracle",
+      "origin": "https://careers.oracle.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "SAP",
+      "origin": "https://jobs.sap.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Salesforce",
+      "origin": "https://careers.salesforce.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Cisco",
+      "origin": "https://jobs.cisco.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Intel",
+      "origin": "https://jobs.intel.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Dell",
+      "origin": "https://jobs.dell.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "HP",
+      "origin": "https://jobs.hp.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Siemens",
+      "origin": "https://jobs.siemens.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Uber",
+      "origin": "https://www.uber.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Atlassian",
+      "origin": "https://www.atlassian.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Shopify",
+      "origin": "https://www.shopify.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Unilever",
+      "origin": "https://careers.unilever.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "P&G",
+      "origin": "https://www.pgcareers.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Nestlé",
+      "origin": "https://www.nestle.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Walmart",
+      "origin": "https://careers.walmart.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "JPMorgan Chase",
+      "origin": "https://careers.jpmorgan.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Goldman Sachs",
+      "origin": "https://higher.gs.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "American Express",
+      "origin": "https://aexp.eightfold.ai",
+      "maxJobs": 40
+    },
+    {
+      "company": "Shell",
+      "origin": "https://www.shell.com",
+      "maxJobs": 40
     }
   ],
-  "_comment_careerSites": "Company career sites read through their sitemap and the JobPosting data on each job page, obeying robots.txt. Add a company with its site origin and a regex that matches its job page URLs. The ingest log shows how many jobs each site gave."
+  "_comment_careerSites": "Company career sites, read through their sitemap and the JobPosting data on each job page, obeying robots.txt. Add a company with just its careers site origin; jobUrlPattern is optional. Sites that block bots or publish no JobPosting data are skipped, and the ingest log says which.",
+  "smartrecruiters": [
+    {
+      "id": "Visa",
+      "company": "Visa"
+    },
+    {
+      "id": "BoschGroup",
+      "company": "Bosch"
+    },
+    {
+      "id": "Ubisoft2",
+      "company": "Ubisoft"
+    }
+  ]
 }

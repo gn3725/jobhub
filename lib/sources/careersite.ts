@@ -13,13 +13,18 @@ export interface CareerSite {
   company: string;
   /** Site origin, e.g. "https://careers.wipro.com" */
   origin: string;
-  /** Regex (as a string) a job page URL must match */
-  jobUrlPattern: string;
+  /** Regex (as a string) a job page URL must match. Defaults to common job-page shapes. */
+  jobUrlPattern?: string;
   /** Optional sitemap URL; otherwise taken from robots.txt, then /sitemap.xml */
   sitemap?: string;
   /** Most job pages to read per run (default 60) */
   maxJobs?: number;
 }
+
+/** URLs that usually are single job pages: /job/…, /jobs/123, jobdetails?id=, /position/…, /requisition… */
+export const DEFAULT_JOB_URL = "(/jobs?/[^?#]*[\\w-]{3,}|jobdetails|showjob|/positions?/|/openings?/|/requisitions?/|/vacanc(y|ies)/[^?#]+|/careers?/[^?#]*\\d{4,})";
+/** Stop reading one site after this long, so one slow site can't hold up the daily update. */
+const SITE_BUDGET_MS = 6 * 60 * 1000;
 
 const UA = `${BOT_NAME}/0.1 (+https://jobhub-rho-eight.vercel.app; lists openings and links back to the original posting)`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -127,18 +132,20 @@ export async function fetchCareerSite(site: CareerSite, log: (m: string) => void
   };
 
   // Collect job URLs from the sitemap(s).
-  const pattern = new RegExp(site.jobUrlPattern, "i");
+  const started = Date.now();
+  const overBudget = () => Date.now() - started > SITE_BUDGET_MS;
+  const pattern = new RegExp(site.jobUrlPattern || DEFAULT_JOB_URL, "i");
   const queue = site.sitemap ? [site.sitemap] : robots.sitemaps.length ? robots.sitemaps.filter((s) => s.startsWith(origin)) : [`${origin}/sitemap.xml`];
   const jobs: { loc: string; lastmod: string }[] = [];
   let sitemapsRead = 0;
-  while (queue.length && sitemapsRead < 15) {
+  while (queue.length && sitemapsRead < 15 && !overBudget()) {
     const sm = queue.shift()!;
     if (!allowedUrl(sm)) continue;
     sitemapsRead++;
     const r = await get(sm);
     if (r.status !== 200) continue;
     for (const e of parseSitemap(r.body)) {
-      if (e.isIndex) queue.push(e.loc);
+      if (e.isIndex) (/job|career|position|vacanc|requisition/i.test(e.loc) ? queue.unshift(e.loc) : queue.push(e.loc));
       else if (pattern.test(e.loc) && allowedUrl(e.loc)) jobs.push(e);
     }
     await sleep(delay);
@@ -150,6 +157,10 @@ export async function fetchCareerSite(site: CareerSite, log: (m: string) => void
   const out: Job[] = [];
   let misses = 0;
   for (const { loc } of pick) {
+    if (overBudget()) {
+      log(`${site.company}: time budget used, keeping ${out.length}`);
+      break;
+    }
     const r = await get(loc).catch(() => ({ status: 0, body: "" }));
     if (r.status === 403 || r.status === 429) {
       log(`${site.company}: site answered ${r.status}, stopping`);
