@@ -15,6 +15,9 @@ import { fetchArbeitnow } from "../lib/sources/arbeitnow";
 import { fetchGreenhouse } from "../lib/sources/greenhouse";
 import { fetchLever } from "../lib/sources/lever";
 import { fetchAdzuna } from "../lib/sources/adzuna";
+import { fetchCareerSite, type CareerSite } from "../lib/sources/careersite";
+import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
+import { fetchHimalayas, fetchJobicy, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
 
 const root = path.resolve(__dirname, "..");
 
@@ -35,8 +38,15 @@ async function main() {
   const tasks: Promise<SourceResult>[] = [];
   if (cfg.remotive?.enabled) tasks.push(run("Remotive", () => fetchRemotive(cfg.remotive.limit)));
   if (cfg.arbeitnow?.enabled) tasks.push(run("Arbeitnow", () => fetchArbeitnow(cfg.arbeitnow.pages)));
+  const portals = cfg.portals ?? {};
+  if (portals.remoteok) tasks.push(run("Remote OK", fetchRemoteOK));
+  if (portals.jobicy) tasks.push(run("Jobicy", () => fetchJobicy()));
+  if (portals.himalayas) tasks.push(run("Himalayas", () => fetchHimalayas()));
+  if (portals.weworkremotely) tasks.push(run("We Work Remotely", fetchWWR));
   for (const g of cfg.greenhouse ?? []) tasks.push(run(`Greenhouse:${g.board}`, () => fetchGreenhouse(g.board, g.company)));
   for (const l of cfg.lever ?? []) tasks.push(run(`Lever:${l.site}`, () => fetchLever(l.site, l.company)));
+  for (const s of cfg.smartrecruiters ?? []) tasks.push(run(`SmartRecruiters:${s.id}`, () => fetchSmartRecruiters(s.id, s.company)));
+  for (const c of (cfg.careerSites ?? []) as CareerSite[]) tasks.push(run(`Site:${c.company}`, () => fetchCareerSite(c, (m) => console.log(`  ${m}`))));
   const { ADZUNA_APP_ID: id, ADZUNA_APP_KEY: key } = process.env;
   if (id && key && cfg.adzuna) for (const cc of cfg.adzuna.countries) tasks.push(run(`Adzuna:${cc}`, () => fetchAdzuna(cc, cfg.adzuna.what, id, key, cfg.adzuna.results)));
 
