@@ -35,6 +35,13 @@ export interface Job {
   skills: string[];
   /** Plain-text summary, at most ~400 characters */
   summary: string;
+  /** Which fetch produced it (e.g. "greenhouse:stripe", "Site:Adobe"); used to tell when it was removed. */
+  feed?: string;
+  /** ISO time Jobhub first and last saw it listed at the source. */
+  firstSeen?: string;
+  lastSeen?: string;
+  /** ISO time it was found removed from the source. Expired jobs stay on the site for a while, marked as closed. */
+  expiredAt?: string;
 }
 
 export interface SourceResult {

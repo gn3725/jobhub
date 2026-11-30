@@ -7,12 +7,16 @@
  * One failing source never stops the others. Runs daily from .github/workflows/ingest.yml.
  * Company job boards found in links along the way are saved to data/boards.json and
  * fetched in rotating batches, so small and medium companies get added automatically.
+ *
+ * Jobs that disappear from their source stay on the site marked expired (see lib/lifecycle.ts).
  */
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Job, SourceResult } from "../lib/types";
 import { mergeJobs } from "../lib/dedupe";
+import { expire, reconcile, type FeedStatus } from "../lib/lifecycle";
+import { isGone } from "../lib/sources/verify";
 import { fetchRemotive } from "../lib/sources/remotive";
 import { fetchArbeitnow } from "../lib/sources/arbeitnow";
 import { fetchGreenhouse } from "../lib/sources/greenhouse";
@@ -21,16 +25,16 @@ import { fetchAdzuna } from "../lib/sources/adzuna";
 import { fetchCareerSite, type CareerSite } from "../lib/sources/careersite";
 import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
 import { fetchHimalayas, fetchJobicy, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
-import { fetchAshby, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
+import { fetchAshby, fetchBamboo, fetchBreezy, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
 import { discoveredBoards } from "../lib/sources/discover";
-import { addDiscovered, boardKey, pickBatch, recordResult, type BoardEntry } from "../lib/boards";
+import { addDiscovered, boardKey, pickBatch, recordResult, serializeBoards, type BoardEntry } from "../lib/boards";
 
 const root = path.resolve(__dirname, "..");
 const now = new Date().toISOString();
 
 async function run(source: string, fn: () => Promise<Job[]>, quiet = false): Promise<SourceResult> {
   try {
-    const jobs = await fn();
+    const jobs = (await fn()).map((j) => ({ ...j, feed: source }));
     if (!quiet) console.log(`✓ ${source}: ${jobs.length}`);
     return { source, jobs };
   } catch (e) {
@@ -59,7 +63,10 @@ const BOARD_FETCH: Record<BoardKind, (id: string, company?: string) => Promise<J
   ashby: fetchAshby,
   workable: fetchWorkable,
   recruitee: fetchRecruitee,
-  smartrecruiters: (id, c) => fetchSmartRecruiters(id, c || id, 100),
+  smartrecruiters: (id, c) => fetchSmartRecruiters(id, c || id, 500),
+  personio: fetchPersonio,
+  breezy: fetchBreezy,
+  bamboohr: fetchBamboo,
 };
 
 async function main() {
@@ -95,12 +102,16 @@ async function main() {
   console.log(`• Boards: ${seeds.length} seeds, ${registry.length} discovered (${add.added} new this run)`);
 
   const perBoard = cfg.boardLimits?.jobsPerBoard ?? 25;
-  const batch = pickBatch(registry, cfg.boardLimits?.discoveredPerRun ?? 300);
+  const batch = pickBatch(registry, cfg.boardLimits?.discoveredPerRun ?? 300, now);
   const toFetch = [...seeds.map((s) => ({ ...s, seed: true })), ...batch.map((b) => ({ ...b, seed: false }))];
   let boardJobs = 0, boardsWithJobs = 0;
-  const boardResults = await pool(toFetch, 6, async (b) => {
+  // A board read in full lets us mark its missing jobs as expired straight away.
+  const feeds = new Map<string, FeedStatus>();
+  const boardResults = await pool(toFetch, cfg.boardLimits?.parallel ?? 10, async (b) => {
     const r = await run(`${b.kind}:${b.id}`, () => BOARD_FETCH[b.kind](b.id, b.company), !b.seed);
-    r.jobs = [...r.jobs].sort((x, y) => y.postedAt.localeCompare(x.postedAt)).slice(0, b.seed ? 200 : perBoard);
+    const limit = b.seed ? (cfg.boardLimits?.jobsPerSeed ?? 300) : perBoard;
+    feeds.set(r.source, { ok: !r.error, complete: !r.error && r.jobs.length <= limit });
+    r.jobs = [...r.jobs].sort((x, y) => y.postedAt.localeCompare(x.postedAt)).slice(0, limit);
     if (!b.seed) registry = recordResult(registry, boardKey(b), !r.error, r.jobs.length, now);
     boardJobs += r.jobs.length;
     if (r.jobs.length) boardsWithJobs++;
@@ -109,16 +120,39 @@ async function main() {
   console.log(`• Company boards: ${boardJobs} jobs from ${boardsWithJobs} of ${toFetch.length} boards`);
   results.push(...boardResults);
 
-  // 3. Merge and write.
-  const jobs = mergeJobs(results.map((r) => r.jobs), 45, Date.now(), cfg.maxJobs ?? 6000);
-  if (jobs.length === 0) {
+  // 3. Merge with yesterday's jobs: keep what is still listed, mark what was removed as expired.
+  const jobsFile = path.join(root, "data/jobs.json");
+  const old = existsSync(jobsFile) ? JSON.parse(await readFile(jobsFile, "utf8")) : { jobs: [] };
+  // Files written before expiry tracking have no lastSeen: count them as seen on that file's date.
+  const prev: Job[] = (old.jobs ?? []).map((j: Job) => (j.lastSeen ? j : { ...j, lastSeen: old.updatedAt ?? now }));
+  for (const r of results) if (!feeds.has(r.source)) feeds.set(r.source, { ok: !r.error, complete: false });
+  const fresh = mergeJobs(results.map((r) => r.jobs), cfg.maxAgeDays ?? 90, Date.now());
+  if (fresh.length === 0) {
     console.error("No jobs fetched from any source; keeping the previous data/jobs.json.");
     process.exit(1);
   }
+  const rec = reconcile(prev, fresh, feeds, now, { staleDays: cfg.staleDays ?? 21, keepExpiredDays: cfg.keepExpiredDays ?? 30 });
+
+  // Jobs we couldn't confirm today (their feed only lists the newest few): check the link itself.
+  const checkLimit = cfg.verifyPerRun ?? 600;
+  const check = rec.toVerify.sort((a, b) => (a.lastSeen ?? "").localeCompare(b.lastSeen ?? "")).slice(0, checkLimit);
+  const gone = new Set<string>();
+  let unknown = 0;
+  await pool(check, 8, async (j) => {
+    const g = await isGone(j.url);
+    if (g) gone.add(j.id);
+    else if (g === null) unknown++;
+  });
+  console.log(`• Links checked: ${check.length} of ${rec.toVerify.length} unconfirmed, ${gone.size} removed, ${unknown} couldn't tell`);
+
+  const jobs = mergeJobs([expire(rec.jobs, gone, now)], cfg.maxAgeDays ?? 90, Date.now(), cfg.maxJobs ?? 12000);
+  const expiredCount = jobs.filter((j) => j.expiredAt).length;
+  const newCount = jobs.filter((j) => j.firstSeen === now).length;
+  console.log(`• Open: ${jobs.length - expiredCount} (${newCount} new today), expired: ${expiredCount}`);
   const summary = results.filter((r) => r.jobs.length || r.error).map((r) => ({ source: r.source, count: r.jobs.length, ...(r.error ? { error: r.error.slice(0, 120) } : {}) }));
-  await writeFile(path.join(root, "data/jobs.json"), JSON.stringify({ updatedAt: now, sources: summary, jobs }) + "\n");
-  await writeFile(boardsFile, JSON.stringify({ updatedAt: now, boards: registry }, null, 1) + "\n");
-  console.log(`Wrote ${jobs.length} jobs to data/jobs.json and ${registry.length} boards to data/boards.json`);
+  await writeFile(jobsFile, JSON.stringify({ updatedAt: now, sources: summary, jobs }) + "\n");
+  await writeFile(boardsFile, serializeBoards(now, registry));
+  console.log(`Wrote ${jobs.length} jobs (${expiredCount} expired) to data/jobs.json and ${registry.length} boards to data/boards.json`);
 }
 
 main();

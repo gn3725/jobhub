@@ -220,7 +220,7 @@
       "maxJobs": 40
     },
     {
-      "company": "Nestlé",
+      "company": "Nestl\u00e9",
       "origin": "https://www.nestle.com",
       "maxJobs": 40
     },
@@ -289,21 +289,53 @@
       "mongodb",
       "elastic",
       "grafanalabs",
-      "postman",
-      "hashicorp",
       "twilio",
       "squarespace",
-      "hubspot",
-      "contentful"
+      "contentful",
+      "pinterest",
+      "lyft",
+      "coinbase",
+      "robinhood",
+      "asana",
+      "gusto",
+      "brex",
+      "samsara",
+      "affirm",
+      "chime",
+      "okta",
+      "databricks",
+      "anthropic",
+      "airbnb",
+      "instacart",
+      "doordash",
+      "yext",
+      "semrush",
+      "similarweb",
+      "braze",
+      "sprinklr",
+      "freshworks",
+      "razorpay",
+      "browserstack",
+      "phonepe",
+      "groww",
+      "meesho",
+      "cred"
     ],
     "lever": [
       "spotify",
-      "plaid",
-      "netlify",
       "toptal",
-      "mistral",
       "outreach",
-      "highspot"
+      "highspot",
+      "netflix",
+      "atlassian",
+      "kraken",
+      "binance",
+      "shopee",
+      "paytm",
+      "swiggy",
+      "zeta",
+      "sproutsocial",
+      "wealthsimple"
     ],
     "ashby": [
       "openai",
@@ -315,14 +347,49 @@
       "posthog",
       "zapier",
       "replit",
-      "cursor"
+      "cursor",
+      "vanta",
+      "retool",
+      "mercury",
+      "clay",
+      "attio",
+      "perplexity",
+      "elevenlabs",
+      "sierra",
+      "lovable",
+      "n8n"
     ],
-    "workable": [],
-    "recruitee": []
+    "workable": [
+      "semrush",
+      "moz",
+      "wpengine",
+      "hotjar",
+      "toptal",
+      "automattic"
+    ],
+    "recruitee": [
+      "bunq",
+      "mollie",
+      "messagebird",
+      "bolt",
+      "personio"
+    ]
   },
   "boardLimits": {
-    "jobsPerBoard": 25,
-    "discoveredPerRun": 300
+    "jobsPerBoard": 60,
+    "discoveredPerRun": 1500,
+    "jobsPerSeed": 300,
+    "parallel": 10
   },
-  "maxJobs": 6000
+  "maxJobs": 12000,
+  "maxAgeDays": 90,
+  "staleDays": 21,
+  "keepExpiredDays": 30,
+  "verifyPerRun": 600,
+  "discovery": {
+    "collections": 1,
+    "maxPagesPerPattern": 40,
+    "budgetMinutes": 150,
+    "maxBoards": 50000
+  }
 }

@@ -1,0 +1,105 @@
+/**
+ * Find company job boards across the whole web using the Common Crawl index
+ * (a free, public crawl of billions of pages: https://commoncrawl.org).
+ *
+ *   npm run discover
+ *
+ * We ask the index which URLs it has seen on hosted job-board systems (Greenhouse, Lever,
+ * Ashby, Workable, Recruitee, SmartRecruiters, Personio, Breezy, BambooHR), pull the
+ * company name out of each URL, and add new companies to data/boards.json. The daily
+ * ingest then reads those boards through their public APIs in rotating batches.
+ * Runs weekly from .github/workflows/discover.yml. Requests are sequential and paced.
+ */
+import { existsSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { findBoards, type BoardKind } from "../lib/sources/ats";
+import { addDiscovered, boardKey, serializeBoards, type BoardEntry } from "../lib/boards";
+import { UA } from "../lib/sources/http";
+
+const root = path.resolve(__dirname, "..");
+const INDEX = "https://index.commoncrawl.org";
+const PATTERNS = [
+  "boards.greenhouse.io/*",
+  "job-boards.greenhouse.io/*",
+  "jobs.lever.co/*",
+  "jobs.ashbyhq.com/*",
+  "apply.workable.com/*",
+  "*.recruitee.com",
+  "jobs.smartrecruiters.com/*",
+  "*.jobs.personio.de",
+  "*.breezy.hr",
+  "*.bamboohr.com",
+];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function get(url: string, tries = 5): Promise<string> {
+  for (let i = 0; ; i++) {
+    try {
+      const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(120000) });
+      if (res.ok) return await res.text();
+      if (res.status === 404) return ""; // no captures for this pattern
+      if (i >= tries || ![429, 500, 502, 503, 504].includes(res.status)) throw new Error(`${res.status} for ${url}`);
+    } catch (e) {
+      if (i >= tries) throw e;
+    }
+    await sleep(5000 * 2 ** i); // the index asks clients to back off when busy
+  }
+}
+
+async function main() {
+  const cfg = JSON.parse(await readFile(path.join(root, "data/sources.json"), "utf8")).discovery ?? {};
+  const maxPages: number = cfg.maxPagesPerPattern ?? 40;
+  const collections: number = cfg.collections ?? 1;
+  const budgetMs: number = (cfg.budgetMinutes ?? 150) * 60000;
+  const started = Date.now();
+
+  const boardsFile = path.join(root, "data/boards.json");
+  let registry: BoardEntry[] = existsSync(boardsFile) ? JSON.parse(await readFile(boardsFile, "utf8")).boards ?? [] : [];
+  const before = registry.length;
+
+  const colls = (JSON.parse(await get(`${INDEX}/collinfo.json`)) as { id: string; "cdx-api": string }[]).slice(0, collections);
+  const found = new Map<string, { kind: BoardKind; id: string }>();
+
+  outer: for (const c of colls) {
+    for (const pattern of PATTERNS) {
+      const base = `${c["cdx-api"]}?url=${encodeURIComponent(pattern)}&output=json&fl=url&filter=status:200`;
+      let pages = 0;
+      try {
+        pages = (JSON.parse((await get(`${base}&showNumPages=true`)) || '{"pages":0}') as { pages: number }).pages;
+      } catch (e) {
+        console.warn(`✗ ${c.id} ${pattern}: ${e instanceof Error ? e.message : e}`);
+        continue;
+      }
+      const n0 = found.size;
+      for (let p = 0; p < Math.min(pages, maxPages); p++) {
+        if (Date.now() - started > budgetMs) {
+          console.log("Time budget reached; stopping here.");
+          break outer;
+        }
+        let body = "";
+        try {
+          body = await get(`${base}&page=${p}`);
+        } catch (e) {
+          console.warn(`  ✗ page ${p}: ${e instanceof Error ? e.message : e}`);
+          continue;
+        }
+        for (const line of body.split("\n")) {
+          const m = line.match(/"url":\s*"([^"]+)"/);
+          if (m) for (const b of findBoards(m[1])) found.set(boardKey(b), b);
+        }
+        await sleep(1500);
+      }
+      console.log(`✓ ${c.id} ${pattern}: ${Math.min(pages, maxPages)}/${pages} pages, ${found.size - n0} new companies`);
+    }
+  }
+
+  const add = addDiscovered(registry, [...found.values()], new Date().toISOString(), cfg.maxBoards ?? 50000);
+  registry = add.reg;
+  const byKind: Record<string, number> = {};
+  for (const b of registry) byKind[b.kind] = (byKind[b.kind] ?? 0) + 1;
+  await writeFile(boardsFile, serializeBoards(new Date().toISOString(), registry));
+  console.log(`Found ${found.size} company boards; ${add.added} new. Registry: ${before} → ${registry.length}`, byKind);
+}
+
+main();

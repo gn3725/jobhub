@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "ingest": "tsx scripts/ingest.ts",
     "test": "tsx --test lib/*.test.ts",
-    "postinstall": "node scripts/copy-pdf-worker.mjs"
+    "postinstall": "node scripts/copy-pdf-worker.mjs",
+    "discover": "tsx scripts/discover.ts"
   },
   "dependencies": {
     "html2canvas": "1.4.1",

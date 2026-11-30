@@ -148,3 +148,8 @@ footer.foot{border-top:1px solid var(--line);padding-block:22px;font-size:14px;c
 @media(max-width:600px){.lg{display:none}.sm{display:inline}.nav{gap:8px 14px}.brow{grid-template-columns:minmax(0,1fr) 84px;gap:6px}.brow .c-t,.brow .c-c{display:none}.skills{grid-template-columns:1fr}.srcg{grid-template-columns:1fr}.flap{font-size:14px}.list{grid-template-columns:1fr}}
 .sample-note{background:light-dark(#fff4f1,#2a1712)}
 
+/* Closed (expired) openings */
+.tag.expired{background:var(--ink);color:var(--bg);font-weight:600}
+.card.closed{opacity:.62}.card.closed:hover{opacity:.9}
+.closed-note{border-left:4px solid var(--acc);background:var(--panel);padding:12px 14px;border-radius:0 8px 8px 0;margin:4px 0 16px}
+.btn.disabled{background:var(--panel);color:var(--muted);cursor:not-allowed;filter:none}
