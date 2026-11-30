@@ -1,7 +1,7 @@
-{"updatedAt":"2026-11-30T20:19:37.132Z","boards":[
-{"kind":"recruitee","id":"makersitegmbh","discoveredAt":"2026-11-30T19:45:05.919Z","lastFetched":"2026-11-30T20:19:37.132Z","lastCount":9,"failures":0},
-{"kind":"recruitee","id":"institutminestelecom","discoveredAt":"2026-11-30T19:45:05.919Z","lastFetched":"2026-11-30T20:19:37.132Z","lastCount":60,"failures":0},
-{"kind":"greenhouse","id":"protongdpr","discoveredAt":"2026-11-30T19:45:05.919Z","lastFetched":"2026-11-30T20:19:37.132Z","lastCount":0,"failures":0},
-{"kind":"lever","id":"ethena","discoveredAt":"2026-11-30T19:45:05.919Z","lastFetched":"2026-11-30T20:19:37.132Z","lastCount":8,"failures":0},
-{"kind":"lever","id":"weloglobal","discoveredAt":"2026-11-30T19:45:05.919Z","lastFetched":"2026-11-30T20:19:37.132Z","lastCount":25,"failures":1}
+{"updatedAt":"2026-11-30T20:38:23.147Z","boards":[
+{"kind":"recruitee","id":"makersitegmbh","discoveredAt":"2026-11-30T19:45:05.919Z","lastFetched":"2026-11-30T20:38:23.147Z","lastCount":9,"failures":0},
+{"kind":"recruitee","id":"institutminestelecom","discoveredAt":"2026-11-30T19:45:05.919Z","lastFetched":"2026-11-30T20:38:23.147Z","lastCount":60,"failures":0},
+{"kind":"greenhouse","id":"protongdpr","discoveredAt":"2026-11-30T19:45:05.919Z","lastFetched":"2026-11-30T20:38:23.147Z","lastCount":0,"failures":0},
+{"kind":"lever","id":"ethena","discoveredAt":"2026-11-30T19:45:05.919Z","lastFetched":"2026-11-30T20:38:23.147Z","lastCount":8,"failures":0},
+{"kind":"lever","id":"weloglobal","discoveredAt":"2026-11-30T19:45:05.919Z","lastFetched":"2026-11-30T20:38:23.147Z","lastCount":60,"failures":0}
 ]}
