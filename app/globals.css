@@ -153,3 +153,8 @@ footer.foot{border-top:1px solid var(--line);padding-block:22px;font-size:14px;c
 .card.closed{opacity:.62}.card.closed:hover{opacity:.9}
 .closed-note{border-left:4px solid var(--acc);background:var(--panel);padding:12px 14px;border-radius:0 8px 8px 0;margin:4px 0 16px}
 .btn.disabled{background:var(--panel);color:var(--muted);cursor:not-allowed;filter:none}
+/* Filters wrap cleanly whether or not the State / city select is showing. */
+.filters{display:flex;flex-wrap:wrap}
+.filters>*{flex:1 1 160px;min-width:0}
+.filters>input{flex:2 1 280px}
+@media(max-width:900px){.filters>*{flex-basis:calc(50% - 5px)}.filters>input{flex-basis:100%}}

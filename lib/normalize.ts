@@ -1,5 +1,5 @@
 import type { Role, WorkMode } from "./types";
-import { placeCountry, tidyCountry } from "./countries";
+import { resolvePlace } from "./places";
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " ", apos: "'" };
 
@@ -82,20 +82,8 @@ export function extractSkills(text: string, tags: string[] = []): string[] {
   return [...found];
 }
 
-const REGIONS = /worldwide|anywhere|global|europe|emea|americas|north america|latam|apac|asia/i;
 
-/** Split a free-form location like "Bengaluru, Karnataka, India" or "Remote - Europe". */
-export function splitLocation(loc: string | undefined | null, mode: WorkMode): { city: string; country: string } {
-  const raw = (loc || "").trim();
-  if (!raw) return { city: mode === "Remote" ? "Remote" : "—", country: mode === "Remote" ? "Worldwide" : "—" };
-  const cleaned = raw.replace(/\(?\b(remote|hybrid|on-?site)\b\)?/gi, "").replace(/^[\s,\-–|/]+|[\s,\-–|/]+$/g, "").trim();
-  if (!cleaned) return { city: "Remote", country: "Worldwide" };
-  if (REGIONS.test(cleaned) && !cleaned.includes(",")) return { city: mode === "Remote" ? "Remote" : cleaned, country: cleaned };
-  // A lone known country ("India", "Remote - Canada") is a country, not a city.
-  if (!cleaned.includes(",") && tidyCountry(cleaned) !== cleaned) return { city: mode === "Remote" ? "Remote" : tidyCountry(cleaned), country: tidyCountry(cleaned) };
-  const parts = cleaned.split(/\s*[,|]\s*/).filter(Boolean);
-  const last = parts.length > 1 ? parts[parts.length - 1] : parts[0];
-  const country = placeCountry(last) || tidyCountry(last, parts.length > 1);
-  const city = mode === "Remote" ? "Remote" : parts[0];
-  return { city, country };
+/** Split a free-form location like "Bengaluru, Karnataka, India" or "Remote - Europe" into city, state and country. */
+export function splitLocation(loc: string | undefined | null, mode: WorkMode): { city: string; country: string; region?: string } {
+  return resolvePlace(loc || "", mode);
 }

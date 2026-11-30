@@ -8,6 +8,7 @@ import type { Job } from "../types";
 import { classifyRole, extractSkills, htmlToText, summarize } from "../normalize";
 import { BOT_NAME, parseRobots } from "../robots";
 import { tidyCountry } from "../countries";
+import { resolvePlace } from "../places";
 import { noteBoards } from "./discover";
 
 export interface CareerSite {
@@ -128,8 +129,10 @@ export function mapJobPosting(p: Ld, url: string, company: string): Job | null {
   const addr = (loc?.address ?? {}) as Ld;
   const remote = str(p.jobLocationType).toUpperCase() === "TELECOMMUTE";
   const countryRaw = addr.addressCountry;
-  const country = tidyCountry(typeof countryRaw === "object" && countryRaw ? str((countryRaw as Ld).name) : str(countryRaw));
-  const city = str(addr.addressLocality) || str(addr.addressRegion);
+  const countryText = tidyCountry(typeof countryRaw === "object" && countryRaw ? str((countryRaw as Ld).name) : str(countryRaw));
+  const place = resolvePlace([str(addr.addressLocality), str(addr.addressRegion), countryText].filter(Boolean).join(", "), remote ? "Remote" : "Onsite");
+  const country = place.country === "—" ? "" : place.country;
+  const city = place.city === "—" || place.city === country ? "" : place.city;
   const hybrid = /hybrid/i.test(title + " " + str(p.description).slice(0, 2000));
   const text = htmlToText(str(p.description));
   const posted = Date.parse(str(p.datePosted));
@@ -142,6 +145,7 @@ export function mapJobPosting(p: Ld, url: string, company: string): Job | null {
     title,
     company,
     city: remote ? "Remote" : city || country || "—",
+    ...(place.region ? { region: place.region } : {}),
     country: country || (remote ? "Worldwide" : "—"),
     mode: remote ? "Remote" : hybrid ? "Hybrid" : "Onsite",
     role: classifyRole(title),

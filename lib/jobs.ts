@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Job } from "./types";
 import { sampleJobs } from "./sample";
+import { tidyPlace } from "./places";
 
 export interface JobData {
   updatedAt: string | null;
@@ -17,7 +18,8 @@ export function getJobData(): JobData {
   const file = path.join(process.cwd(), "data/jobs.json");
   if (existsSync(file)) {
     const raw = JSON.parse(readFileSync(file, "utf8")) as { updatedAt: string; jobs: Job[] };
-    if (raw.jobs?.length) return (cache = { updatedAt: raw.updatedAt, isSample: false, jobs: raw.jobs });
+    // Re-tidy places so files written before state/province support read cleanly too.
+    if (raw.jobs?.length) return (cache = { updatedAt: raw.updatedAt, isSample: false, jobs: raw.jobs.map(tidyPlace) });
   }
   return (cache = { updatedAt: null, isSample: true, jobs: sampleJobs() });
 }

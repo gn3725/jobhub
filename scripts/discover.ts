@@ -6,15 +6,16 @@
  *
  * We ask the index which URLs it has seen on hosted job-board systems (Greenhouse, Lever,
  * Ashby, Workable, Recruitee, SmartRecruiters, Personio, Breezy, BambooHR), pull the
- * company name out of each URL, and add new companies to data/boards.json. The daily
- * ingest then reads those boards through their public APIs in rotating batches.
+ * company name out of each URL, and save the list to data/discovered.json. The daily
+ * ingest adds them to data/boards.json and reads them through their public APIs in rotating batches.
+ * It writes its own file so it can run at the same time as the daily update without git conflicts.
  * Runs weekly from .github/workflows/discover.yml. Requests are sequential and paced.
  */
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { findBoards, type BoardKind } from "../lib/sources/ats";
-import { addDiscovered, boardKey, serializeBoards, type BoardEntry } from "../lib/boards";
+import { boardKey } from "../lib/boards";
 import { UA } from "../lib/sources/http";
 
 const root = path.resolve(__dirname, "..");
@@ -54,12 +55,12 @@ async function main() {
   const budgetMs: number = (cfg.budgetMinutes ?? 150) * 60000;
   const started = Date.now();
 
-  const boardsFile = path.join(root, "data/boards.json");
-  let registry: BoardEntry[] = existsSync(boardsFile) ? JSON.parse(await readFile(boardsFile, "utf8")).boards ?? [] : [];
-  const before = registry.length;
+  const outFile = path.join(root, "data/discovered.json");
+  const known: { kind: BoardKind; id: string }[] = existsSync(outFile) ? JSON.parse(await readFile(outFile, "utf8")).boards ?? [] : [];
+  const before = known.length;
 
   const colls = (JSON.parse(await get(`${INDEX}/collinfo.json`)) as { id: string; "cdx-api": string }[]).slice(0, collections);
-  const found = new Map<string, { kind: BoardKind; id: string }>();
+  const found = new Map<string, { kind: BoardKind; id: string }>(known.map((b) => [boardKey(b), b]));
 
   outer: for (const c of colls) {
     for (const pattern of PATTERNS) {
@@ -94,12 +95,11 @@ async function main() {
     }
   }
 
-  const add = addDiscovered(registry, [...found.values()], new Date().toISOString(), cfg.maxBoards ?? 50000);
-  registry = add.reg;
+  const all = [...found.values()].slice(0, cfg.maxBoards ?? 50000);
   const byKind: Record<string, number> = {};
-  for (const b of registry) byKind[b.kind] = (byKind[b.kind] ?? 0) + 1;
-  await writeFile(boardsFile, serializeBoards(new Date().toISOString(), registry));
-  console.log(`Found ${found.size} company boards; ${add.added} new. Registry: ${before} → ${registry.length}`, byKind);
+  for (const b of all) byKind[b.kind] = (byKind[b.kind] ?? 0) + 1;
+  await writeFile(outFile, `{"updatedAt":${JSON.stringify(new Date().toISOString())},"boards":[\n${all.map((b) => JSON.stringify({ kind: b.kind, id: b.id })).join(",\n")}\n]}\n`);
+  console.log(`Company boards known: ${before} → ${all.length}`, byKind);
 }
 
 main();

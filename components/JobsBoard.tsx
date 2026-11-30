@@ -2,12 +2,12 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LiteJob } from "@/lib/lite";
-import type { Overview, SearchResult } from "@/lib/store";
+import type { Overview, Places, SearchResult } from "@/lib/store";
 import JobCard from "./JobCard";
 import { daysAgo } from "@/lib/format";
 
-type Filters = { q: string; mode: string; role: string; country: string; sort: "new" | "az"; closed: boolean };
-const EMPTY: Filters = { q: "", mode: "All", role: "All", country: "All", sort: "new", closed: false };
+type Filters = { q: string; mode: string; role: string; country: string; place: string; sort: "new" | "az"; closed: boolean };
+const EMPTY: Filters = { q: "", mode: "All", role: "All", country: "All", place: "", sort: "new", closed: false };
 const MODE_CLASS: Record<string, string> = { Remote: "st-r", Hybrid: "st-h", Onsite: "st-o" };
 const PAGE = 60;
 
@@ -17,6 +17,7 @@ function toParams(f: Filters) {
   if (f.mode !== "All") p.set("mode", f.mode);
   if (f.role !== "All") p.set("role", f.role);
   if (f.country !== "All") p.set("country", f.country);
+  if (f.country !== "All" && f.place) p.set("place", f.place);
   if (f.sort !== "new") p.set("sort", f.sort);
   if (f.closed) p.set("closed", "1");
   return p;
@@ -35,7 +36,7 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
   // Filters live in the URL so a filtered list can be shared (and the Skills page can link to it).
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    setF({ q: p.get("q") || "", mode: p.get("mode") || "All", role: p.get("role") || "All", country: p.get("country") || "All", sort: p.get("sort") === "az" ? "az" : "new", closed: p.get("closed") === "1" });
+    setF({ q: p.get("q") || "", mode: p.get("mode") || "All", role: p.get("role") || "All", country: p.get("country") || "All", place: p.get("place") || "", sort: p.get("sort") === "az" ? "az" : "new", closed: p.get("closed") === "1" });
     setReady(true);
   }, []);
 
@@ -82,6 +83,23 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
 
   const roles = overview.roles;
   const countries = overview.countries;
+  const [places, setPlaces] = useState<Places | null>(null);
+  // Once a country is picked, load its states/provinces and cities for the second filter.
+  useEffect(() => {
+    setPlaces(null);
+    if (f.country === "All") return;
+    let live = true;
+    fetch(`/api/places?country=${encodeURIComponent(f.country)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d: Places) => live && setPlaces(d))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [f.country]);
+  const fmt = (n: number) => n.toLocaleString("en");
+  const realCountries = countries.filter((c) => !["Worldwide", "Europe", "EMEA", "North America", "Latin America", "Americas", "Asia-Pacific"].includes(c.name));
+  const areas = countries.filter((c) => !realCountries.includes(c));
   const results: LiteJob[] = res.jobs;
   const boardRows = newest.length ? Array.from({ length: Math.min(6, newest.length) }, (_, i) => newest[(offset + i) % newest.length]) : [];
   const set = (patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch }));
@@ -128,10 +146,33 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
               <option value="All">All roles</option>
               {roles.map((r) => <option key={r}>{r}</option>)}
             </select>
-            <select id="country" aria-label="Location" value={f.country} onChange={(e) => set({ country: e.target.value })}>
-              <option value="All">All locations</option>
-              {countries.map((c) => <option key={c}>{c}</option>)}
+            <select id="country" aria-label="Country" value={f.country} onChange={(e) => set({ country: e.target.value, place: "" })}>
+              <option value="All">All countries</option>
+              <optgroup label="Countries">
+                {realCountries.map((c) => <option key={c.name} value={c.name}>{c.name} ({fmt(c.count)})</option>)}
+              </optgroup>
+              {areas.length > 0 && (
+                <optgroup label="Regions">
+                  {areas.map((c) => <option key={c.name} value={c.name}>{c.name} ({fmt(c.count)})</option>)}
+                </optgroup>
+              )}
             </select>
+            {f.country !== "All" && (places ? places.regions.length + places.cities.length > 0 : !!f.place) && (
+              <select id="place" aria-label="State or city" value={f.place} onChange={(e) => set({ place: e.target.value })}>
+                <option value="">All of {f.country}</option>
+                {!places && f.place && <option value={f.place}>{f.place}</option>}
+                {places && places.regions.length > 0 && (
+                  <optgroup label={f.country === "UAE" ? "Emirates" : f.country === "Canada" ? "Provinces" : "States"}>
+                    {places.regions.map((r) => <option key={`r-${r.name}`} value={r.name}>{r.name} ({fmt(r.count)})</option>)}
+                  </optgroup>
+                )}
+                {places && places.cities.length > 0 && (
+                  <optgroup label="Cities">
+                    {places.cities.filter((c) => !places.regions.some((r) => r.name === c.name)).map((c) => <option key={`c-${c.name}`} value={c.name}>{c.name} ({fmt(c.count)})</option>)}
+                  </optgroup>
+                )}
+              </select>
+            )}
             <select id="sort" aria-label="Sort" value={f.sort} onChange={(e) => set({ sort: e.target.value as Filters["sort"] })}>
               <option value="new">Newest first</option>
               <option value="az">Title A–Z</option>

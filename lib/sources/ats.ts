@@ -16,10 +16,10 @@ export function mapAshby(a: AshbyJob, board: string, company = prettyName(board)
   const mode: WorkMode = a.isRemote || wt === "remote" ? "Remote" : wt === "hybrid" ? "Hybrid" : detectMode(a.title, a.location);
   const pa = a.address?.postalAddress;
   const loc = pa?.addressLocality ? `${pa.addressLocality}, ${pa.addressCountry || ""}` : a.location;
-  const { city, country } = splitLocation(loc, mode);
+  const { city, country, region } = splitLocation(loc, mode);
   const text = a.descriptionPlain || "";
   return {
-    id: `ashby-${a.id}`, title: a.title.trim(), company, city, country, mode, role: classifyRole(a.title, a.department), type: titleCase(a.employmentType || "Full Time"),
+    id: `ashby-${a.id}`, title: a.title.trim(), company, city, ...(region ? { region } : {}), country, mode, role: classifyRole(a.title, a.department), type: titleCase(a.employmentType || "Full Time"),
     pay: null, postedAt: new Date(a.publishedAt || Date.now()).toISOString(), source: `${company} careers (Ashby)`, url: a.jobUrl, skills: extractSkills(text), summary: summarize(text),
   };
 }
@@ -70,9 +70,9 @@ export function parsePersonio(xml: string, sub: string, company = prettyName(sub
     const id = xmlTag(b, "id"), title = xmlTag(b, "name"), office = xmlTag(b, "office");
     const text = htmlToText([...b.matchAll(/<value>([\s\S]*?)<\/value>/g)].map((m) => m[1].replace(/^<!\[CDATA\[|\]\]>$/g, "")).join(" "));
     const mode = detectMode(title, office + " " + text.slice(0, 300));
-    const { city, country } = splitLocation(office, mode);
+    const { city, country, region } = splitLocation(office, mode);
     return {
-      id: `personio-${sub}-${id}`, title, company, city, country, mode, role: classifyRole(title, xmlTag(b, "department")), type: titleCase(xmlTag(b, "employmentType") || xmlTag(b, "schedule") || "Full Time"),
+      id: `personio-${sub}-${id}`, title, company, city, ...(region ? { region } : {}), country, mode, role: classifyRole(title, xmlTag(b, "department")), type: titleCase(xmlTag(b, "employmentType") || xmlTag(b, "schedule") || "Full Time"),
       pay: null, postedAt: new Date(xmlTag(b, "createdAt") || Date.now()).toISOString(), source: `${company} careers (Personio)`, url: `https://${sub}.jobs.personio.de/job/${id}`, skills: extractSkills(text), summary: summarize(text),
     } satisfies Job;
   }).filter((j) => j.title && /^\d+$/.test(j.id.split("-").pop()!));

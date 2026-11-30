@@ -9,7 +9,12 @@ export function ago(iso: string, now = Date.now()): string {
   return d === 0 ? "Today" : d === 1 ? "1 day ago" : `${d} days ago`;
 }
 
-export const where = (j: Pick<Job, "city" | "country">) => (j.city === "Remote" ? `Remote · ${j.country}` : `${j.city}, ${j.country}`);
+export function where(j: Pick<Job, "city" | "country" | "region">): string {
+  if (j.city === "Remote") return `Remote · ${j.region ? `${j.region}, ` : ""}${j.country}`;
+  if (j.country === "—") return j.city;
+  const parts = [j.city, j.region, j.country].filter((p, i, a) => p && p !== "—" && a.indexOf(p) === i);
+  return parts.join(", ");
+}
 
 export function brandColor(s: string): string {
   let h = 0;

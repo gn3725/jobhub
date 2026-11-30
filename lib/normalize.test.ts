@@ -34,12 +34,20 @@ test("extractSkills finds known skills without false 'Go' hits", () => {
 });
 
 test("splitLocation", () => {
-  assert.deepEqual(splitLocation("Bengaluru, Karnataka, India", "Onsite"), { city: "Bengaluru", country: "India" });
+  assert.deepEqual(splitLocation("Bengaluru, Karnataka, India", "Onsite"), { city: "Bengaluru", region: "Karnataka", country: "India" });
   assert.deepEqual(splitLocation("Remote - Europe", "Remote"), { city: "Remote", country: "Europe" });
   assert.deepEqual(splitLocation("", "Remote"), { city: "Remote", country: "Worldwide" });
-  assert.deepEqual(splitLocation("New York, NY", "Onsite"), { city: "New York", country: "United States" });
+  assert.deepEqual(splitLocation("New York, NY", "Onsite"), { city: "New York", region: "New York", country: "United States" });
   assert.deepEqual(splitLocation("Amsterdam, Nederland", "Onsite"), { city: "Amsterdam", country: "Netherlands" });
-  assert.deepEqual(splitLocation("Hyderabad, IN", "Onsite"), { city: "Hyderabad", country: "India" });
+  assert.deepEqual(splitLocation("Hyderabad, IN", "Onsite"), { city: "Hyderabad", region: "Telangana", country: "India" });
+  assert.deepEqual(splitLocation("Boise, ID", "Onsite"), { city: "Boise", region: "Idaho", country: "United States" });
+  assert.deepEqual(splitLocation("Austin, TX", "Hybrid"), { city: "Austin", region: "Texas", country: "United States" });
+  assert.deepEqual(splitLocation("Toronto, ON", "Onsite"), { city: "Toronto", region: "Ontario", country: "Canada" });
+  assert.deepEqual(splitLocation("US Only", "Remote"), { city: "Remote", country: "United States" });
+  assert.deepEqual(splitLocation("Canada: Select locations", "Remote"), { city: "Remote", country: "Canada" });
+  assert.deepEqual(splitLocation("NY • United States", "Onsite"), { city: "New York", region: "New York", country: "United States" });
+  assert.deepEqual(splitLocation("US-Seattle", "Onsite"), { city: "Seattle", region: "Washington", country: "United States" });
+  assert.deepEqual(splitLocation("In-Office", "Onsite"), { city: "—", country: "—" });
 });
 
 test("source mappers produce valid jobs", () => {
@@ -64,9 +72,9 @@ test("mergeJobs drops duplicates, stale and non-https jobs", () => {
 });
 
 test("splitLocation knows UAE and Indian cities without a country", () => {
-  assert.deepEqual(splitLocation("Dubai", "Onsite"), { city: "Dubai", country: "UAE" });
-  assert.deepEqual(splitLocation("Abu Dhabi", "Onsite"), { city: "Abu Dhabi", country: "UAE" });
-  assert.deepEqual(splitLocation("Bengaluru, Karnataka", "Hybrid"), { city: "Bengaluru", country: "India" });
-  assert.deepEqual(splitLocation("Gurugram", "Onsite"), { city: "Gurugram", country: "India" });
-  assert.deepEqual(splitLocation("Berlin, Germany", "Onsite"), { city: "Berlin", country: "Germany" });
+  assert.deepEqual(splitLocation("Dubai", "Onsite"), { city: "Dubai", region: "Dubai", country: "UAE" });
+  assert.deepEqual(splitLocation("Abu Dhabi", "Onsite"), { city: "Abu Dhabi", region: "Abu Dhabi", country: "UAE" });
+  assert.deepEqual(splitLocation("Bengaluru, Karnataka", "Hybrid"), { city: "Bengaluru", region: "Karnataka", country: "India" });
+  assert.deepEqual(splitLocation("Gurugram", "Onsite"), { city: "Gurugram", region: "Haryana", country: "India" });
+  assert.deepEqual(splitLocation("Berlin, Germany", "Onsite"), { city: "Berlin", region: "Berlin", country: "Germany" });
 });

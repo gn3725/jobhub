@@ -23,8 +23,10 @@ create table if not exists jobs (
   search      text not null default ''    -- lower-case title, company, place, role and skills
 );
 
+alter table jobs add column if not exists region text;  -- state, province or emirate
+
 create index if not exists jobs_open_posted on jobs (posted_at desc) where expired_at is null;
 create index if not exists jobs_expired on jobs (expired_at) where expired_at is not null;
-create index if not exists jobs_country on jobs (country);
+create index if not exists jobs_country_region on jobs (country, region);
 create index if not exists jobs_role on jobs (role);
 create index if not exists jobs_search on jobs using gin (search gin_trgm_ops);

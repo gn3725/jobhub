@@ -20,6 +20,8 @@ export interface Job {
   company: string;
   /** City, or "Remote" */
   city: string;
+  /** State, province or emirate when known, e.g. "Texas", "Ontario", "Karnataka" */
+  region?: string;
   /** Country or region, e.g. "India", "Europe", "Worldwide" */
   country: string;
   mode: WorkMode;

@@ -28,7 +28,7 @@ export const setRunner = (r: Runner | null) => (runner = r);
 export const q = <T = Record<string, unknown>>(text: string, params: unknown[] = []) => (runner ? runner(text, params) : db().query(text, params)) as Promise<T[]>;
 
 type Row = {
-  id: string; title: string; company: string; city: string; country: string; mode: string; role: string; type: string; pay: string | null;
+  id: string; title: string; company: string; city: string; region?: string | null; country: string; mode: string; role: string; type: string; pay: string | null;
   posted_at: string | Date; source: string; feed: string | null; url: string; skills: string[]; summary?: string;
   first_seen: string | Date | null; last_seen: string | Date | null; expired_at: string | Date | null;
 };
@@ -36,21 +36,21 @@ const iso = (v: string | Date | null | undefined) => (v == null ? undefined : ne
 
 export function fromRow(r: Row): Job {
   return {
-    id: r.id, title: r.title, company: r.company, city: r.city, country: r.country, mode: r.mode as WorkMode, role: r.role as Role, type: r.type, pay: r.pay,
+    id: r.id, title: r.title, company: r.company, city: r.city, ...(r.region ? { region: r.region } : {}), country: r.country, mode: r.mode as WorkMode, role: r.role as Role, type: r.type, pay: r.pay,
     postedAt: iso(r.posted_at)!, source: r.source, url: r.url, skills: r.skills ?? [], summary: r.summary ?? "",
     ...(r.feed ? { feed: r.feed } : {}), ...(r.first_seen ? { firstSeen: iso(r.first_seen) } : {}), ...(r.last_seen ? { lastSeen: iso(r.last_seen) } : {}), ...(r.expired_at ? { expiredAt: iso(r.expired_at) } : {}),
   };
 }
-export const searchText = (j: Job) => [j.title, j.company, j.city, j.country, j.role, ...j.skills].join(" ").toLowerCase();
+export const searchText = (j: Job) => [j.title, j.company, j.city, j.region ?? "", j.country, j.role, ...j.skills].join(" ").toLowerCase();
 export function toRow(j: Job) {
   return {
-    id: j.id, title: j.title, company: j.company, city: j.city, country: j.country, mode: j.mode, role: j.role, type: j.type, pay: j.pay,
+    id: j.id, title: j.title, company: j.company, city: j.city, region: j.region ?? null, country: j.country, mode: j.mode, role: j.role, type: j.type, pay: j.pay,
     posted_at: j.postedAt, source: j.source, feed: j.feed ?? null, url: j.url, skills: j.skills, summary: j.summary,
     first_seen: j.firstSeen ?? null, last_seen: j.lastSeen ?? null, expired_at: j.expiredAt ?? null, search: searchText(j),
   };
 }
 
-export const LITE_COLS = "id,title,company,city,country,mode,role,type,pay,posted_at,source,url,skills,expired_at,null as feed,null as first_seen,null as last_seen";
+export const LITE_COLS = "id,title,company,city,region,country,mode,role,type,pay,posted_at,source,url,skills,expired_at,null as feed,null as first_seen,null as last_seen";
 export const toLiteRow = (r: Row): LiteJob => {
   const { summary: _s, feed: _f, firstSeen: _a, lastSeen: _b, ...j } = fromRow(r);
   return j;

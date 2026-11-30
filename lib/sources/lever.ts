@@ -21,13 +21,14 @@ export function mapLever(l: LeverPosting, company: string): Job {
   const text = l.descriptionPlain || "";
   const wt = l.workplaceType;
   const mode = wt === "remote" ? "Remote" : wt === "hybrid" ? "Hybrid" : wt === "on-site" || wt === "onsite" ? "Onsite" : detectMode(l.text, l.categories.location);
-  const { city, country } = splitLocation(l.categories.location, mode);
+  const { city, country, region } = splitLocation(l.categories.location, mode);
   const s = l.salaryRange;
   return {
     id: `lever-${l.id}`,
     title: l.text.trim(),
     company,
     city,
+    ...(region ? { region } : {}),
     country: l.country && country === city ? l.country : country,
     mode,
     role: classifyRole(l.text, `${l.categories.team || ""} ${l.categories.department || ""}`),
