@@ -1,17 +1,20 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import type { Job } from "@/lib/types";
+import type { LiteJob } from "@/lib/lite";
 import JobCard from "./JobCard";
+
+type Stats = { total: number; countries: number; remotePct: number };
 import { daysAgo } from "@/lib/format";
 
 type Filters = { q: string; mode: string; role: string; country: string; sort: "new" | "az" };
 const EMPTY: Filters = { q: "", mode: "All", role: "All", country: "All", sort: "new" };
-const REGIONS = new Set(["Worldwide", "Europe", "Asia", "Americas", "EMEA", "APAC", "LATAM", "—"]);
 const MODE_CLASS: Record<string, string> = { Remote: "st-r", Hybrid: "st-h", Onsite: "st-o" };
 const PAGE = 60;
 
-export default function JobsBoard({ jobs }: { jobs: Job[] }) {
+export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob[]; stats: Stats }) {
+  const [jobs, setJobs] = useState<LiteJob[]>(initialJobs);
+  const [loadingAll, setLoadingAll] = useState(initialJobs.length < stats.total);
   const [f, setF] = useState<Filters>(EMPTY);
   const [offset, setOffset] = useState(0);
   const [shown, setShown] = useState(PAGE);
@@ -34,6 +37,15 @@ export default function JobsBoard({ jobs }: { jobs: Job[] }) {
   }, [f]);
 
   useEffect(() => {
+    if (initialJobs.length >= stats.total) return;
+    fetch("/jobs-index.json")
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((all: LiteJob[]) => setJobs(all))
+      .catch(() => {})
+      .finally(() => setLoadingAll(false));
+  }, [initialJobs.length, stats.total]);
+
+  useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const t = setInterval(() => setOffset((o) => o + 1), 4000);
     return () => clearInterval(t);
@@ -41,8 +53,6 @@ export default function JobsBoard({ jobs }: { jobs: Job[] }) {
 
   const roles = useMemo(() => [...new Set(jobs.map((j) => j.role))].sort(), [jobs]);
   const countries = useMemo(() => [...new Set(jobs.map((j) => j.country))].filter((c) => c !== "—").sort(), [jobs]);
-  const realCountries = useMemo(() => new Set(jobs.map((j) => j.country).filter((c) => !REGIONS.has(c))).size, [jobs]);
-  const remotePct = jobs.length ? Math.round((100 * jobs.filter((j) => j.mode === "Remote").length) / jobs.length) : 0;
 
   const results = useMemo(() => {
     const q = f.q.trim().toLowerCase();
@@ -70,9 +80,9 @@ export default function JobsBoard({ jobs }: { jobs: Job[] }) {
               <p>Jobs gathered from company career pages and job boards around the world. Pick one, read the details, then apply on the original site.</p>
             </div>
             <div className="stats">
-              <div className="stat"><b>{jobs.length.toLocaleString("en")}</b><span>open roles</span></div>
-              <div className="stat"><b>{realCountries}</b><span>countries</span></div>
-              <div className="stat"><b>{remotePct}%</b><span>fully remote</span></div>
+              <div className="stat"><b>{stats.total.toLocaleString("en")}</b><span>open roles</span></div>
+              <div className="stat"><b>{stats.countries}</b><span>countries</span></div>
+              <div className="stat"><b>{stats.remotePct}%</b><span>fully remote</span></div>
             </div>
           </div>
           <div className="board" aria-label="Newest openings">
@@ -117,7 +127,7 @@ export default function JobsBoard({ jobs }: { jobs: Job[] }) {
                 {m === "All" ? "Any workplace" : m}
               </button>
             ))}
-            <span className="count">{results.length.toLocaleString("en")} {results.length === 1 ? "opening" : "openings"}</span>
+            <span className="count">{results.length.toLocaleString("en")} {results.length === 1 ? "opening" : "openings"}{loadingAll ? " · loading all…" : ""}</span>
           </div>
           <div className="list">
             {results.length ? (

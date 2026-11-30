@@ -9,7 +9,7 @@ export function ago(iso: string, now = Date.now()): string {
   return d === 0 ? "Today" : d === 1 ? "1 day ago" : `${d} days ago`;
 }
 
-export const where = (j: Job) => (j.city === "Remote" ? `Remote · ${j.country}` : `${j.city}, ${j.country}`);
+export const where = (j: Pick<Job, "city" | "country">) => (j.city === "Remote" ? `Remote · ${j.country}` : `${j.city}, ${j.country}`);
 
 export function brandColor(s: string): string {
   let h = 0;

@@ -271,5 +271,58 @@
     "jobicy": true,
     "himalayas": true,
     "weworkremotely": true
-  }
+  },
+  "_comment_boards": "Small and medium companies and agencies on public job-board systems. Seeds below are fetched every run; more are discovered automatically from links in other listings and saved to data/boards.json.",
+  "boards": {
+    "greenhouse": [
+      "stripe",
+      "figma",
+      "airtable",
+      "discord",
+      "duolingo",
+      "reddit",
+      "dropbox",
+      "webflow",
+      "vercel",
+      "cloudflare",
+      "datadog",
+      "mongodb",
+      "elastic",
+      "grafanalabs",
+      "postman",
+      "hashicorp",
+      "twilio",
+      "squarespace",
+      "hubspot",
+      "contentful"
+    ],
+    "lever": [
+      "spotify",
+      "plaid",
+      "netlify",
+      "toptal",
+      "mistral",
+      "outreach",
+      "highspot"
+    ],
+    "ashby": [
+      "openai",
+      "notion",
+      "linear",
+      "ramp",
+      "deel",
+      "supabase",
+      "posthog",
+      "zapier",
+      "replit",
+      "cursor"
+    ],
+    "workable": [],
+    "recruitee": []
+  },
+  "boardLimits": {
+    "jobsPerBoard": 25,
+    "discoveredPerRun": 300
+  },
+  "maxJobs": 6000
 }

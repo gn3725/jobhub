@@ -24,12 +24,15 @@ npm run build
 | --- | --- | --- |
 | [Remotive](https://remotive.com/api-documentation) | Remote jobs | Credit Remotive and link back; a few requests a day at most |
 | Remote OK, Jobicy, Himalayas, We Work Remotely | Remote job portals with free public feeds (`portals`) | Credit the portal and link back to its job page |
+| Ashby, Workable, Recruitee (public job-board APIs) | Small and medium companies and agencies | Seeds under `boards` in `data/sources.json`; more found automatically (below) |
 | [Arbeitnow](https://www.arbeitnow.com/api/job-board-api) | Europe, many remote | Public, no key |
 | [Greenhouse Job Board API](https://developers.greenhouse.io/job-board.html) | One company per board token | Add companies under `greenhouse` |
 | [Lever Postings API](https://github.com/lever/postings-api) | One company per site name | Add companies under `lever` |
 | [SmartRecruiters Posting API](https://developers.smartrecruiters.com/docs/posting-api) | Companies hiring through SmartRecruiters (Visa, Bosch, Ubisoft) | Public, no key |
 | Company career sites | About 45 big employers (Accenture, Wipro, Infosys, TCS, IBM, Adobe, Amazon, SAP…) under `careerSites`; add one with just its careers site address | Reads the site's sitemap and the schema.org `JobPosting` data each job page publishes for search engines. Obeys robots.txt and Crawl-delay, at most one request a second, 60 jobs per site per run, stops on 403/429. Sites without JobPosting data are skipped |
 | [Adzuna](https://developer.adzuna.com/) | Country search incl. India | Optional; needs `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` |
+
+**Auto-discovery.** While importing, the ingest notes every link to a company job board (Greenhouse, Lever, Ashby, Workable, Recruitee, SmartRecruiters) that appears in a job's URL, description or career page. New boards go into `data/boards.json`; each run fetches the seeds plus 300 discovered boards (never-fetched first, then oldest), 25 newest jobs each, and drops boards that fail three runs in a row. The site keeps the newest 6,000 openings (`maxJobs`).
 
 Rules we follow: show the source on every listing, store a short summary instead of the full description, always send people to the original posting, and do not scrape sites whose terms forbid it (LinkedIn, Indeed, Naukri, Glassdoor, Monster/foundit, Shine).
 

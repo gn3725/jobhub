@@ -8,6 +8,7 @@ import type { Job } from "../types";
 import { classifyRole, extractSkills, htmlToText, summarize } from "../normalize";
 import { BOT_NAME, parseRobots } from "../robots";
 import { tidyCountry } from "../countries";
+import { noteBoards } from "./discover";
 
 export interface CareerSite {
   company: string;
@@ -56,8 +57,45 @@ export function parseSitemap(xml: string): { loc: string; lastmod: string; isInd
 
 type Ld = Record<string, unknown>;
 
-/** Find the first schema.org JobPosting in a page's JSON-LD blocks. */
+/**
+ * schema.org JobPosting written as microdata (itemtype/itemprop attributes), as SAP SuccessFactors
+ * and other career sites do. Returned in the same shape as JSON-LD.
+ */
+export function findMicrodataJobPosting(html: string): Ld | null {
+  const start = html.search(/itemtype=["']https?:\/\/schema\.org\/JobPosting["']/i);
+  if (start < 0) return null;
+  const scope = html.slice(start, start + 300000);
+  const prop = (name: string): string => {
+    const re = new RegExp(`<([a-z0-9]+)[^>]*\\bitemprop=["']${name}["'][^>]*>`, "i");
+    const m = scope.match(re);
+    if (!m) return "";
+    const content = m[0].match(/\bcontent=["']([^"']*)["']/i)?.[1] ?? m[0].match(/\bdatetime=["']([^"']*)["']/i)?.[1];
+    if (content !== undefined) return decodeEntitiesLite(content);
+    if (/^(meta|link)$/i.test(m[1])) return "";
+    const after = scope.slice((m.index ?? 0) + m[0].length);
+    const end = after.search(new RegExp(`</${m[1]}>`, "i"));
+    return name === "description" ? after.slice(0, end < 0 ? 20000 : Math.min(end, 20000)) : htmlToText(after.slice(0, end < 0 ? 500 : Math.min(end, 2000)));
+  };
+  const title = prop("title");
+  if (!title) return null;
+  return {
+    "@type": "JobPosting",
+    title,
+    datePosted: prop("datePosted"),
+    employmentType: prop("employmentType"),
+    description: prop("description"),
+    jobLocationType: prop("jobLocationType"),
+    jobLocation: { address: { addressLocality: prop("addressLocality"), addressRegion: prop("addressRegion"), addressCountry: prop("addressCountry") } },
+  };
+}
+const decodeEntitiesLite = (s: string) => s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+
+/** Find the first schema.org JobPosting in a page: JSON-LD first, then microdata. */
 export function findJobPosting(html: string): Ld | null {
+  return findJsonLdJobPosting(html) ?? findMicrodataJobPosting(html);
+}
+
+function findJsonLdJobPosting(html: string): Ld | null {
   for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
     let data: unknown;
     try {
@@ -167,6 +205,7 @@ export async function fetchCareerSite(site: CareerSite, log: (m: string) => void
       break;
     }
     const posting = r.status === 200 ? findJobPosting(r.body) : null;
+    if (r.status === 200) noteBoards(r.body.slice(0, 200000));
     const job = posting && mapJobPosting(posting, loc, site.company);
     if (job) out.push(job);
     else if (++misses >= 5 && out.length === 0) {

@@ -3,6 +3,8 @@ import type { Job } from "../types";
 import { classifyRole, detectMode, extractSkills, splitLocation, summarize } from "../normalize";
 import { getJSON } from "./http";
 
+const slugName = (s: string) => s.replace(/[^a-z0-9]+/gi, " ").trim().replace(/\b\w/g, (c) => c.toUpperCase());
+
 interface LeverPosting {
   id: string;
   text: string;
@@ -39,7 +41,7 @@ export function mapLever(l: LeverPosting, company: string): Job {
   };
 }
 
-export async function fetchLever(site: string, company: string): Promise<Job[]> {
+export async function fetchLever(site: string, company: string = slugName(site)): Promise<Job[]> {
   const data = await getJSON<LeverPosting[]>(`https://api.lever.co/v0/postings/${encodeURIComponent(site)}?mode=json`);
   return data.map((j) => mapLever(j, company));
 }
