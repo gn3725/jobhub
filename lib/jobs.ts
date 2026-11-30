@@ -26,6 +26,6 @@ export const getJob = (id: string) => getJobData().jobs.find((j) => j.id === id)
 
 export function similarJobs(job: Job, n = 3): Job[] {
   return getJobData()
-    .jobs.filter((x) => x.id !== job.id && (x.role === job.role || x.skills.some((s) => job.skills.includes(s))))
+    .jobs.filter((x) => x.id !== job.id && !x.expiredAt && (x.role === job.role || x.skills.some((s) => job.skills.includes(s))))
     .slice(0, n);
 }

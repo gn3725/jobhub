@@ -4,17 +4,17 @@ import { useEffect, useMemo, useState } from "react";
 import type { LiteJob } from "@/lib/lite";
 import JobCard from "./JobCard";
 
-type Stats = { total: number; countries: number; remotePct: number };
+type Stats = { total: number; expired: number; countries: number; remotePct: number };
 import { daysAgo } from "@/lib/format";
 
-type Filters = { q: string; mode: string; role: string; country: string; sort: "new" | "az" };
-const EMPTY: Filters = { q: "", mode: "All", role: "All", country: "All", sort: "new" };
+type Filters = { q: string; mode: string; role: string; country: string; sort: "new" | "az"; closed: boolean };
+const EMPTY: Filters = { q: "", mode: "All", role: "All", country: "All", sort: "new", closed: false };
 const MODE_CLASS: Record<string, string> = { Remote: "st-r", Hybrid: "st-h", Onsite: "st-o" };
 const PAGE = 60;
 
 export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob[]; stats: Stats }) {
   const [jobs, setJobs] = useState<LiteJob[]>(initialJobs);
-  const [loadingAll, setLoadingAll] = useState(initialJobs.length < stats.total);
+  const [loadingAll, setLoadingAll] = useState(initialJobs.length < stats.total + stats.expired);
   const [f, setF] = useState<Filters>(EMPTY);
   const [offset, setOffset] = useState(0);
   const [shown, setShown] = useState(PAGE);
@@ -22,7 +22,7 @@ export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob
   // Filters live in the URL so a filtered list can be shared (and the Skills page can link to it).
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    setF({ q: p.get("q") || "", mode: p.get("mode") || "All", role: p.get("role") || "All", country: p.get("country") || "All", sort: p.get("sort") === "az" ? "az" : "new" });
+    setF({ q: p.get("q") || "", mode: p.get("mode") || "All", role: p.get("role") || "All", country: p.get("country") || "All", sort: p.get("sort") === "az" ? "az" : "new", closed: p.get("closed") === "1" });
   }, []);
   useEffect(() => {
     const p = new URLSearchParams();
@@ -31,19 +31,20 @@ export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob
     if (f.role !== "All") p.set("role", f.role);
     if (f.country !== "All") p.set("country", f.country);
     if (f.sort !== "new") p.set("sort", f.sort);
+    if (f.closed) p.set("closed", "1");
     const qs = p.toString();
     window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
     setShown(PAGE);
   }, [f]);
 
   useEffect(() => {
-    if (initialJobs.length >= stats.total) return;
+    if (initialJobs.length >= stats.total + stats.expired) return;
     fetch("/jobs-index.json")
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((all: LiteJob[]) => setJobs(all))
       .catch(() => {})
       .finally(() => setLoadingAll(false));
-  }, [initialJobs.length, stats.total]);
+  }, [initialJobs.length, stats.total, stats.expired]);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -51,6 +52,8 @@ export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob
     return () => clearInterval(t);
   }, []);
 
+  const open = useMemo(() => jobs.filter((j) => !j.expiredAt), [jobs]);
+  const closedCount = jobs.length - open.length;
   const roles = useMemo(() => [...new Set(jobs.map((j) => j.role))].sort(), [jobs]);
   const countries = useMemo(() => [...new Set(jobs.map((j) => j.country))].filter((c) => c !== "—").sort(), [jobs]);
 
@@ -58,6 +61,7 @@ export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob
     const q = f.q.trim().toLowerCase();
     const r = jobs.filter(
       (j) =>
+        (f.closed || !j.expiredAt) &&
         (f.mode === "All" || j.mode === f.mode) &&
         (f.role === "All" || j.role === f.role) &&
         (f.country === "All" || j.country === f.country) &&
@@ -66,7 +70,7 @@ export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob
     return f.sort === "az" ? [...r].sort((a, b) => a.title.localeCompare(b.title)) : r;
   }, [jobs, f]);
 
-  const newest = jobs.slice(0, Math.min(jobs.length, 30));
+  const newest = open.slice(0, Math.min(open.length, 30));
   const boardRows = newest.length ? Array.from({ length: Math.min(6, newest.length) }, (_, i) => newest[(offset + i) % newest.length]) : [];
   const set = (patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch }));
 
@@ -127,6 +131,11 @@ export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob
                 {m === "All" ? "Any workplace" : m}
               </button>
             ))}
+            {(closedCount > 0 || stats.expired > 0) && (
+              <button className={`chip${f.closed ? " on" : ""}`} onClick={() => set({ closed: !f.closed })} title="Openings removed from the original site in the last 30 days">
+                Include closed ({(closedCount || stats.expired).toLocaleString("en")})
+              </button>
+            )}
             <span className="count">{results.length.toLocaleString("en")} {results.length === 1 ? "opening" : "openings"}{loadingAll ? " · loading all…" : ""}</span>
           </div>
           <div className="list">

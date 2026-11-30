@@ -1,4 +1,4 @@
-const UA = "JobhubBot/0.1 (job aggregator; links back to original postings)";
+export const UA = "JobhubBot/0.1 (job aggregator; links back to original postings)";
 
 export async function getJSON<T>(url: string, timeoutMs = 20000): Promise<T> {
   const ctrl = new AbortController();
