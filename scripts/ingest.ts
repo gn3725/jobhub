@@ -17,6 +17,7 @@ import { fetchLever } from "../lib/sources/lever";
 import { fetchAdzuna } from "../lib/sources/adzuna";
 
 const root = path.resolve(__dirname, "..");
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function run(source: string, fn: () => Promise<Job[]>): Promise<SourceResult> {
   try {
@@ -37,10 +38,22 @@ async function main() {
   if (cfg.arbeitnow?.enabled) tasks.push(run("Arbeitnow", () => fetchArbeitnow(cfg.arbeitnow.pages)));
   for (const g of cfg.greenhouse ?? []) tasks.push(run(`Greenhouse:${g.board}`, () => fetchGreenhouse(g.board, g.company)));
   for (const l of cfg.lever ?? []) tasks.push(run(`Lever:${l.site}`, () => fetchLever(l.site, l.company)));
-  const { ADZUNA_APP_ID: id, ADZUNA_APP_KEY: key } = process.env;
-  if (id && key && cfg.adzuna) for (const cc of cfg.adzuna.countries) tasks.push(run(`Adzuna:${cc}`, () => fetchAdzuna(cc, cfg.adzuna.what, id, key, cfg.adzuna.results)));
-
   const results = await Promise.all(tasks);
+
+  // Adzuna: keyword search per country, then each listed company per country.
+  // Run one call at a time, well inside the free plan's rate limit.
+  const { ADZUNA_APP_ID: id, ADZUNA_APP_KEY: key } = process.env;
+  if (cfg.adzuna && !(id && key)) console.log("• Adzuna skipped: set ADZUNA_APP_ID and ADZUNA_APP_KEY to include big companies and India listings");
+  if (cfg.adzuna && id && key) {
+    const { countries = [], what, results: n = 50, companies = [] } = cfg.adzuna;
+    for (const cc of countries) {
+      if (what) results.push(await run(`Adzuna:${cc}`, () => fetchAdzuna(cc, { what, results: n }, id, key)));
+      for (const company of companies as string[]) {
+        await sleep(1500);
+        results.push(await run(`Adzuna:${cc}:${company}`, () => fetchAdzuna(cc, { company, results: n }, id, key)));
+      }
+    }
+  }
   const jobs = mergeJobs(results.map((r) => r.jobs));
   if (jobs.length === 0) {
     console.error("No jobs fetched from any source; keeping the previous data/jobs.json.");

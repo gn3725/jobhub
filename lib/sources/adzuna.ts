@@ -42,8 +42,22 @@ export function mapAdzuna(a: AdzunaJob, cc: string): Job {
   };
 }
 
-export async function fetchAdzuna(cc: string, what: string, appId: string, appKey: string, results = 50): Promise<Job[]> {
-  const q = new URLSearchParams({ app_id: appId, app_key: appKey, results_per_page: String(results), what, "content-type": "application/json" });
+export interface AdzunaQuery {
+  /** Keywords, e.g. "developer OR designer" */
+  what?: string;
+  /** Exact company name as Adzuna lists it, e.g. "Accenture" */
+  company?: string;
+  results?: number;
+}
+
+export async function fetchAdzuna(cc: string, query: AdzunaQuery, appId: string, appKey: string): Promise<Job[]> {
+  const q = new URLSearchParams({ app_id: appId, app_key: appKey, results_per_page: String(query.results ?? 50), "content-type": "application/json", sort_by: "date" });
+  if (query.what) q.set("what", query.what);
+  if (query.company) q.set("company", query.company);
   const data = await getJSON<{ results: AdzunaJob[] }>(`https://api.adzuna.com/v1/api/jobs/${cc}/search/1?${q}`);
-  return data.results.map((a) => mapAdzuna(a, cc));
+  const jobs = data.results.map((a) => mapAdzuna(a, cc));
+  // Adzuna's company filter is a match, not exact: keep only that company's own listings.
+  if (!query.company) return jobs;
+  const want = query.company.toLowerCase();
+  return jobs.filter((j) => j.company.toLowerCase().includes(want));
 }

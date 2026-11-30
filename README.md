@@ -26,7 +26,9 @@ npm run build
 | [Arbeitnow](https://www.arbeitnow.com/api/job-board-api) | Europe, many remote | Public, no key |
 | [Greenhouse Job Board API](https://developers.greenhouse.io/job-board.html) | One company per board token | Add companies under `greenhouse` |
 | [Lever Postings API](https://github.com/lever/postings-api) | One company per site name | Add companies under `lever` |
-| [Adzuna](https://developer.adzuna.com/) | Country search incl. India | Needs `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` (repo secrets for the Action) |
+| [Adzuna](https://developer.adzuna.com/) | Country search incl. India, plus big companies (Accenture, Wipro, IBM, Adobe…) listed under `adzuna.companies` | Needs `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` (repo secrets for the Action). About 33 calls a day with the default list |
+
+Large employers such as Accenture, Wipro, IBM and Adobe run their own career sites (Workday, SuccessFactors, in-house) with no public API, so we include them through Adzuna, which licenses those listings, rather than scraping their sites.
 
 Rules we follow: show the source on every listing, store a short summary instead of the full description, always send people to the original posting, and do not scrape sites whose terms forbid it (LinkedIn, Indeed, Naukri, Glassdoor).
 

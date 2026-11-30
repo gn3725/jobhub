@@ -1,13 +1,49 @@
 {
   "_comment": "Company boards to import. Add a company by its public board token (Greenhouse) or site name (Lever). Only list companies whose boards are public.",
-  "remotive": { "enabled": true, "limit": 150 },
-  "arbeitnow": { "enabled": true, "pages": 2 },
+  "remotive": {
+    "enabled": true,
+    "limit": 150
+  },
+  "arbeitnow": {
+    "enabled": true,
+    "pages": 2
+  },
   "greenhouse": [
-    { "board": "gitlab", "company": "GitLab" },
-    { "board": "airbnb", "company": "Airbnb" }
+    {
+      "board": "gitlab",
+      "company": "GitLab"
+    },
+    {
+      "board": "airbnb",
+      "company": "Airbnb"
+    }
   ],
   "lever": [
-    { "site": "palantir", "company": "Palantir" }
+    {
+      "site": "palantir",
+      "company": "Palantir"
+    }
   ],
-  "adzuna": { "countries": ["in", "gb", "us"], "what": "developer OR designer OR analyst", "results": 50 }
+  "adzuna": {
+    "_comment": "Big companies that hire through Workday, SuccessFactors or their own career sites are included through Adzuna's official API. Names must match how Adzuna lists the company.",
+    "countries": [
+      "in",
+      "us",
+      "gb"
+    ],
+    "what": "developer OR designer OR analyst",
+    "results": 50,
+    "companies": [
+      "Accenture",
+      "Wipro",
+      "IBM",
+      "Adobe",
+      "Infosys",
+      "Tata Consultancy Services",
+      "Capgemini",
+      "Deloitte",
+      "Microsoft",
+      "Amazon"
+    ]
+  }
 }
