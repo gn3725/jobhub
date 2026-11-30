@@ -47,7 +47,7 @@ export default function SkillsPage() {
           </p>
           <div className="srcg">
             <div><h3>Company career sites</h3><ul><li>Greenhouse and Lever job boards</li><li>Career pages such as Accenture, Wipro, IBM and Adobe, read from the job data they publish for search engines</li></ul></div>
-            <div><h3>Job board APIs</h3><ul><li>Remotive (remote jobs)</li><li>Arbeitnow (Europe)</li></ul></div>
+            <div><h3>Job board APIs</h3><ul><li>Remotive, Remote OK, Jobicy, Himalayas and We Work Remotely (remote jobs)</li><li>Arbeitnow (Europe)</li></ul></div>
             <div><h3>What we don&apos;t do</h3><ul><li>Scrape sites whose terms forbid it</li><li>Copy full job descriptions; we summarise and link</li></ul></div>
           </div>
         </div>

@@ -264,5 +264,12 @@
       "id": "Ubisoft2",
       "company": "Ubisoft"
     }
-  ]
+  ],
+  "portals": {
+    "_comment": "Job portals with free public feeds. Portals whose terms forbid automated access (Naukri, LinkedIn, Indeed, Glassdoor, Monster, foundit, Shine) are deliberately not here.",
+    "remoteok": true,
+    "jobicy": true,
+    "himalayas": true,
+    "weworkremotely": true
+  }
 }
