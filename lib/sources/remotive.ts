@@ -3,6 +3,7 @@
 import type { Job } from "../types";
 import { classifyRole, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
 import { getJSON } from "./http";
+import { noteBoards } from "./discover";
 
 interface RemotiveJob {
   id: number;
@@ -19,6 +20,7 @@ interface RemotiveJob {
 }
 
 export function mapRemotive(r: RemotiveJob): Job {
+  noteBoards(r.description, r.url);
   const text = htmlToText(r.description || "");
   const { country } = splitLocation(r.candidate_required_location, "Remote");
   return {

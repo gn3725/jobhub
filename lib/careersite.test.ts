@@ -43,3 +43,17 @@ test("default job-page pattern picks job pages and skips listing pages", async (
   for (const u of ["https://careers.wipro.com/", "https://www.accenture.com/in-en/careers/explore-careers", "https://jobs.sap.com/search/"])
     assert.ok(!re.test(u), u);
 });
+
+test("reads JobPosting microdata (SuccessFactors-style pages)", async () => {
+  const { findJobPosting, mapJobPosting } = await import("./sources/careersite");
+  const html = `<div itemscope itemtype="https://schema.org/JobPosting">
+    <h1><span itemprop="title">Senior SAP Consultant</span></h1>
+    <meta itemprop="datePosted" content="Fri Nov 28 2026">
+    <span itemprop="jobLocation" itemscope itemtype="https://schema.org/Place"><span itemprop="address" itemscope itemtype="https://schema.org/PostalAddress">
+      <meta itemprop="addressLocality" content="Bengaluru"><meta itemprop="addressCountry" content="IN"></span></span>
+    <span itemprop="description"><p>SAP S/4HANA and SQL &amp; Python.</p></span></div>`;
+  const p = findJobPosting(html)!;
+  const job = mapJobPosting(p, "https://careers.wipro.com/job/Bengaluru-Senior-SAP-Consultant/1", "Wipro")!;
+  assert.deepEqual([job.title, job.city, job.country, job.mode], ["Senior SAP Consultant", "Bengaluru", "India", "Onsite"]);
+  assert.ok(job.skills.includes("SQL") && job.skills.includes("Python"));
+});

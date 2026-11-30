@@ -2,6 +2,7 @@
 import type { Job } from "../types";
 import { classifyRole, detectMode, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
 import { getJSON } from "./http";
+import { noteBoards } from "./discover";
 
 interface ArbeitnowJob {
   slug: string;
@@ -17,6 +18,7 @@ interface ArbeitnowJob {
 }
 
 export function mapArbeitnow(a: ArbeitnowJob): Job {
+  noteBoards(a.description, a.url);
   const text = htmlToText(a.description || "");
   const mode = a.remote ? "Remote" : detectMode(a.title, a.location, a.job_types.join(" "));
   const { city, country } = splitLocation(a.location, mode);

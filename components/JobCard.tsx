@@ -1,8 +1,8 @@
 import Link from "next/link";
-import type { Job } from "@/lib/types";
+import type { LiteJob } from "@/lib/lite";
 import { ago, brandColor, where } from "@/lib/format";
 
-export default function JobCard({ job }: { job: Job }) {
+export default function JobCard({ job }: { job: LiteJob }) {
   return (
     <Link className="card" href={`/jobs/${job.id}`}>
       <div className="co">

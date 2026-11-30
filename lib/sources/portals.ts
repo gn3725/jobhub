@@ -3,6 +3,7 @@
 import type { Job } from "../types";
 import { classifyRole, decodeEntities, detectMode, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
 import { getJSON } from "./http";
+import { noteBoards } from "./discover";
 
 const money = (min?: number | null, max?: number | null, cur = "USD") =>
   min && max ? `${cur} ${Math.round(min).toLocaleString("en")}–${Math.round(max).toLocaleString("en")}` : null;
@@ -13,7 +14,8 @@ const iso = (v: string | number | undefined) => {
 
 /* RemoteOK: https://remoteok.com/api (first element is a legal notice). Terms: link back and credit Remote OK. */
 interface RemoteOK { id: string; slug?: string; position: string; company: string; location?: string; tags?: string[]; date: string; url: string; salary_min?: number; salary_max?: number; description?: string }
-export function mapRemoteOK(r: RemoteOK): Job {
+export function mapRemoteOK(r: RemoteOK & { apply_url?: string }): Job {
+  noteBoards(r.description, r.apply_url);
   const text = htmlToText(r.description || "");
   const { country } = splitLocation(r.location, "Remote");
   return {
@@ -31,6 +33,7 @@ export async function fetchRemoteOK(): Promise<Job[]> {
 /* Jobicy: https://jobicy.com/jobs-rss-feed (JSON API v2). */
 interface Jobicy { id: number; url: string; jobTitle: string; companyName: string; jobIndustry?: string[]; jobType?: string[]; jobGeo?: string; jobExcerpt?: string; jobDescription?: string; pubDate: string; annualSalaryMin?: number; annualSalaryMax?: number; salaryCurrency?: string }
 export function mapJobicy(j: Jobicy): Job {
+  noteBoards(j.jobDescription, j.url);
   const text = htmlToText(j.jobDescription || j.jobExcerpt || "");
   const geo = decodeEntities(j.jobGeo || "Anywhere");
   return {
@@ -49,6 +52,7 @@ export async function fetchJobicy(count = 100): Promise<Job[]> {
 /* Himalayas: https://himalayas.app/jobs/api (public, paged). */
 interface Himalayas { guid?: string; title: string; companyName: string; excerpt?: string; description?: string; employmentType?: string; locationRestrictions?: string[]; categories?: string[]; pubDate: number | string; applicationLink: string; minSalary?: number | null; maxSalary?: number | null; currency?: string }
 export function mapHimalayas(h: Himalayas): Job {
+  noteBoards(h.description, h.applicationLink);
   const text = htmlToText(h.description || h.excerpt || "");
   const where = h.locationRestrictions?.length ? h.locationRestrictions.slice(0, 2).join(", ") : "Worldwide";
   return {
@@ -74,6 +78,7 @@ export function parseRss(xml: string): Record<string, string>[] {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].map((m) => ({ title: pick(m[1], "title"), link: pick(m[1], "link"), pubDate: pick(m[1], "pubDate"), region: pick(m[1], "region"), category: pick(m[1], "category"), description: pick(m[1], "description"), type: pick(m[1], "type") }));
 }
 export function mapWWR(i: Record<string, string>): Job | null {
+  noteBoards(i.description);
   if (!i.link.startsWith("https://")) return null;
   const [company, ...rest] = i.title.split(": ");
   const title = rest.join(": ") || i.title;

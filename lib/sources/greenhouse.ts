@@ -3,6 +3,8 @@ import type { Job } from "../types";
 import { classifyRole, detectMode, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
 import { getJSON } from "./http";
 
+const slugName = (s: string) => s.replace(/[^a-z0-9]+/gi, " ").trim().replace(/\b\w/g, (c) => c.toUpperCase());
+
 interface GreenhouseJob {
   id: number;
   title: string;
@@ -36,7 +38,7 @@ export function mapGreenhouse(g: GreenhouseJob, company: string): Job {
   };
 }
 
-export async function fetchGreenhouse(board: string, company: string): Promise<Job[]> {
+export async function fetchGreenhouse(board: string, company: string = slugName(board)): Promise<Job[]> {
   const data = await getJSON<{ jobs: GreenhouseJob[] }>(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs?content=true`);
   return data.jobs.map((j) => mapGreenhouse(j, company));
 }
