@@ -2,25 +2,29 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import JobCard from "@/components/JobCard";
-import { getJob, getJobData, similarJobs } from "@/lib/jobs";
+import { getJob, prerenderIds, similarJobs } from "@/lib/store";
 import { ago, brandColor, where } from "@/lib/format";
 
 type Props = { params: Promise<{ id: string }> };
 
-export function generateStaticParams() {
-  return getJobData().jobs.map((j) => ({ id: j.id }));
+// The newest openings are built ahead of time; any other job page renders on its first visit and is cached for an hour.
+export const revalidate = 3600;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return (await prerenderIds()).map((id) => ({ id }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const job = getJob((await params).id);
+  const job = await getJob((await params).id);
   if (!job) return { title: "Opening not found" };
   return { title: `${job.title} at ${job.company}`, description: job.summary.slice(0, 160) };
 }
 
 export default async function JobPage({ params }: Props) {
-  const job = getJob((await params).id);
+  const job = await getJob((await params).id);
   if (!job) notFound();
-  const similar = similarJobs(job);
+  const similar = await similarJobs(job);
   const sourceName = job.source.replace(/\s*\((sample|Greenhouse|Lever)\)$/, "");
 
   // Structured data so search engines can show the opening; it points at our page, and Apply goes to the original.

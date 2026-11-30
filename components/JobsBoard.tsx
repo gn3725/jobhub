@@ -1,10 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LiteJob } from "@/lib/lite";
+import type { Overview, SearchResult } from "@/lib/store";
 import JobCard from "./JobCard";
-
-type Stats = { total: number; expired: number; countries: number; remotePct: number };
 import { daysAgo } from "@/lib/format";
 
 type Filters = { q: string; mode: string; role: string; country: string; sort: "new" | "az"; closed: boolean };
@@ -12,39 +11,68 @@ const EMPTY: Filters = { q: "", mode: "All", role: "All", country: "All", sort: 
 const MODE_CLASS: Record<string, string> = { Remote: "st-r", Hybrid: "st-h", Onsite: "st-o" };
 const PAGE = 60;
 
-export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob[]; stats: Stats }) {
-  const [jobs, setJobs] = useState<LiteJob[]>(initialJobs);
-  const [loadingAll, setLoadingAll] = useState(initialJobs.length < stats.total + stats.expired);
+function toParams(f: Filters) {
+  const p = new URLSearchParams();
+  if (f.q) p.set("q", f.q);
+  if (f.mode !== "All") p.set("mode", f.mode);
+  if (f.role !== "All") p.set("role", f.role);
+  if (f.country !== "All") p.set("country", f.country);
+  if (f.sort !== "new") p.set("sort", f.sort);
+  if (f.closed) p.set("closed", "1");
+  return p;
+}
+
+export default function JobsBoard({ initial, overview }: { initial: SearchResult; overview: Overview }) {
   const [f, setF] = useState<Filters>(EMPTY);
+  const [ready, setReady] = useState(false);
+  const [res, setRes] = useState<SearchResult>(initial);
+  const [loading, setLoading] = useState(false);
   const [offset, setOffset] = useState(0);
-  const [shown, setShown] = useState(PAGE);
+  const req = useRef(0);
+  const stats = { total: overview.open, countries: overview.countryCount, remotePct: overview.remotePct };
+  const newest = initial.jobs.filter((j) => !j.expiredAt).slice(0, 30);
 
   // Filters live in the URL so a filtered list can be shared (and the Skills page can link to it).
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     setF({ q: p.get("q") || "", mode: p.get("mode") || "All", role: p.get("role") || "All", country: p.get("country") || "All", sort: p.get("sort") === "az" ? "az" : "new", closed: p.get("closed") === "1" });
+    setReady(true);
   }, []);
+
+  // Search runs on the server, so it works the same for a few thousand jobs or a few hundred thousand.
   useEffect(() => {
-    const p = new URLSearchParams();
-    if (f.q) p.set("q", f.q);
-    if (f.mode !== "All") p.set("mode", f.mode);
-    if (f.role !== "All") p.set("role", f.role);
-    if (f.country !== "All") p.set("country", f.country);
-    if (f.sort !== "new") p.set("sort", f.sort);
-    if (f.closed) p.set("closed", "1");
+    if (!ready) return;
+    const p = toParams(f);
     const qs = p.toString();
     window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
-    setShown(PAGE);
-  }, [f]);
+    if (!qs) {
+      setRes(initial);
+      return;
+    }
+    const id = ++req.current;
+    setLoading(true);
+    const t = setTimeout(() => {
+      p.set("limit", String(PAGE));
+      fetch(`/api/jobs?${p}`)
+        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+        .then((d: SearchResult) => id === req.current && setRes(d))
+        .catch(() => {})
+        .finally(() => id === req.current && setLoading(false));
+    }, f.q ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [f, ready, initial]);
 
-  useEffect(() => {
-    if (initialJobs.length >= stats.total + stats.expired) return;
-    fetch("/jobs-index.json")
+  function more() {
+    const p = toParams(f);
+    p.set("offset", String(res.jobs.length));
+    p.set("limit", String(PAGE));
+    setLoading(true);
+    fetch(`/api/jobs?${p}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((all: LiteJob[]) => setJobs(all))
+      .then((d: SearchResult) => setRes((x) => ({ total: d.total, jobs: [...x.jobs, ...d.jobs] })))
       .catch(() => {})
-      .finally(() => setLoadingAll(false));
-  }, [initialJobs.length, stats.total, stats.expired]);
+      .finally(() => setLoading(false));
+  }
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -52,25 +80,9 @@ export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob
     return () => clearInterval(t);
   }, []);
 
-  const open = useMemo(() => jobs.filter((j) => !j.expiredAt), [jobs]);
-  const closedCount = jobs.length - open.length;
-  const roles = useMemo(() => [...new Set(jobs.map((j) => j.role))].sort(), [jobs]);
-  const countries = useMemo(() => [...new Set(jobs.map((j) => j.country))].filter((c) => c !== "—").sort(), [jobs]);
-
-  const results = useMemo(() => {
-    const q = f.q.trim().toLowerCase();
-    const r = jobs.filter(
-      (j) =>
-        (f.closed || !j.expiredAt) &&
-        (f.mode === "All" || j.mode === f.mode) &&
-        (f.role === "All" || j.role === f.role) &&
-        (f.country === "All" || j.country === f.country) &&
-        (!q || [j.title, j.company, j.city, j.country, j.role, ...j.skills].join(" ").toLowerCase().includes(q)),
-    );
-    return f.sort === "az" ? [...r].sort((a, b) => a.title.localeCompare(b.title)) : r;
-  }, [jobs, f]);
-
-  const newest = open.slice(0, Math.min(open.length, 30));
+  const roles = overview.roles;
+  const countries = overview.countries;
+  const results: LiteJob[] = res.jobs;
   const boardRows = newest.length ? Array.from({ length: Math.min(6, newest.length) }, (_, i) => newest[(offset + i) % newest.length]) : [];
   const set = (patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch }));
 
@@ -131,25 +143,25 @@ export default function JobsBoard({ initialJobs, stats }: { initialJobs: LiteJob
                 {m === "All" ? "Any workplace" : m}
               </button>
             ))}
-            {(closedCount > 0 || stats.expired > 0) && (
+            {overview.expired > 0 && (
               <button className={`chip${f.closed ? " on" : ""}`} onClick={() => set({ closed: !f.closed })} title="Openings removed from the original site in the last 30 days">
-                Include closed ({(closedCount || stats.expired).toLocaleString("en")})
+                Include closed ({overview.expired.toLocaleString("en")})
               </button>
             )}
-            <span className="count">{results.length.toLocaleString("en")} {results.length === 1 ? "opening" : "openings"}{loadingAll ? " · loading all…" : ""}</span>
+            <span className="count">{res.total.toLocaleString("en")} {res.total === 1 ? "opening" : "openings"}{loading ? " · searching…" : ""}</span>
           </div>
           <div className="list">
-            {results.length ? (
-              results.slice(0, shown).map((j) => <JobCard key={j.id} job={j} />)
+            {results.length || loading ? (
+              results.map((j) => <JobCard key={j.id} job={j} />)
             ) : (
               <div className="empty">
                 No openings match these filters. <button className="chip" onClick={() => setF(EMPTY)}>Clear filters</button>
               </div>
             )}
           </div>
-          {results.length > shown && (
+          {res.total > results.length && (
             <p style={{ textAlign: "center", paddingBottom: 48, marginTop: -24 }}>
-              <button className="btn ghost" onClick={() => setShown((s) => s + PAGE)}>Show more openings</button>
+              <button className="btn ghost" onClick={more} disabled={loading}>Show more openings</button>
             </p>
           )}
         </div>

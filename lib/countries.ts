@@ -24,3 +24,27 @@ export function tidyCountry(raw: string, stateContext = false): string {
   if (CODES[up] && v.length <= 3) return CODES[up];
   return ALIASES[v.toLowerCase()] ?? v;
 }
+
+// Big cities, Indian states and UAE emirates that often appear without a country.
+const PLACE_COUNTRY: Record<string, string> = Object.fromEntries(
+  [
+    ["UAE", "dubai abu dhabi sharjah ajman ras al khaimah fujairah al ain jebel ali"],
+    ["India", "bengaluru bangalore mumbai bombay delhi new delhi ncr gurgaon gurugram noida hyderabad pune chennai kolkata ahmedabad jaipur kochi cochin coimbatore chandigarh indore thiruvananthapuram trivandrum mysuru mysore vadodara nagpur lucknow bhubaneswar visakhapatnam karnataka maharashtra telangana tamil nadu haryana uttar pradesh west bengal gujarat kerala rajasthan andhra pradesh odisha punjab madhya pradesh"],
+    ["Saudi Arabia", "riyadh jeddah dammam khobar neom"],
+    ["Qatar", "doha"],
+    ["Singapore", "singapore"],
+  ].flatMap(([country, places]) => expand(places).map((p) => [p, country])),
+);
+function expand(list: string): string[] {
+  // Multi-word names are listed with single spaces; match known multi-word ones first.
+  const multi = ["abu dhabi", "ras al khaimah", "al ain", "jebel ali", "new delhi", "tamil nadu", "uttar pradesh", "west bengal", "andhra pradesh", "madhya pradesh"];
+  let rest = ` ${list} `;
+  const out: string[] = [];
+  for (const m of multi) if (rest.includes(` ${m} `)) { out.push(m); rest = rest.replace(` ${m} `, " "); }
+  return [...out, ...rest.trim().split(/\s+/).filter(Boolean)];
+}
+
+/** Country for a well-known city, state or emirate name, or "" if unknown. */
+export function placeCountry(name: string): string {
+  return PLACE_COUNTRY[name.trim().toLowerCase()] ?? "";
+}

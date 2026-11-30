@@ -17,6 +17,7 @@ import type { Job, SourceResult } from "../lib/types";
 import { mergeJobs } from "../lib/dedupe";
 import { expire, reconcile, type FeedStatus } from "../lib/lifecycle";
 import { isGone } from "../lib/sources/verify";
+import { deleteJobs, fromRow, hasDb, q, setupSchema, upsertJobs } from "../lib/db";
 import { fetchRemotive } from "../lib/sources/remotive";
 import { fetchArbeitnow } from "../lib/sources/arbeitnow";
 import { fetchGreenhouse } from "../lib/sources/greenhouse";
@@ -124,7 +125,22 @@ async function main() {
   const jobsFile = path.join(root, "data/jobs.json");
   const old = existsSync(jobsFile) ? JSON.parse(await readFile(jobsFile, "utf8")) : { jobs: [] };
   // Files written before expiry tracking have no lastSeen: count them as seen on that file's date.
-  const prev: Job[] = (old.jobs ?? []).map((j: Job) => (j.lastSeen ? j : { ...j, lastSeen: old.updatedAt ?? now }));
+  let prev: Job[] = (old.jobs ?? []).map((j: Job) => (j.lastSeen ? j : { ...j, lastSeen: old.updatedAt ?? now }));
+  // With a database, yesterday's jobs come from there (the file only holds a short backup list).
+  const useDb = hasDb();
+  if (useDb) {
+    await setupSchema(await readFile(path.join(root, "db/schema.sql"), "utf8"));
+    // Read in pages so a big table never needs one huge response.
+    const rows: Job[] = [];
+    for (let last = ""; ; ) {
+      const page = await q<{ id: string }>("select * from jobs where id > $1 order by id limit 5000", [last]);
+      rows.push(...page.map((r) => fromRow(r as never)));
+      if (page.length < 5000) break;
+      last = page[page.length - 1].id;
+    }
+    console.log(`• Database: ${rows.length} jobs stored before this run`);
+    if (rows.length) prev = rows;
+  }
   for (const r of results) if (!feeds.has(r.source)) feeds.set(r.source, { ok: !r.error, complete: false });
   const fresh = mergeJobs(results.map((r) => r.jobs), cfg.maxAgeDays ?? 90, Date.now());
   if (fresh.length === 0) {
@@ -145,14 +161,23 @@ async function main() {
   });
   console.log(`• Links checked: ${check.length} of ${rec.toVerify.length} unconfirmed, ${gone.size} removed, ${unknown} couldn't tell`);
 
-  const jobs = mergeJobs([expire(rec.jobs, gone, now)], cfg.maxAgeDays ?? 90, Date.now(), cfg.maxJobs ?? 12000);
-  const expiredCount = jobs.filter((j) => j.expiredAt).length;
-  const newCount = jobs.filter((j) => j.firstSeen === now).length;
-  console.log(`• Open: ${jobs.length - expiredCount} (${newCount} new today), expired: ${expiredCount}`);
+  const all = mergeJobs([expire(rec.jobs, gone, now)], cfg.maxAgeDays ?? 90, Date.now(), useDb ? (cfg.dbMaxJobs ?? 300000) : (cfg.maxJobs ?? 12000));
+  if (useDb) {
+    await upsertJobs(all);
+    const keep = new Set(all.map((j) => j.id));
+    const drop = prev.filter((j) => !keep.has(j.id)).map((j) => j.id);
+    await deleteJobs(drop);
+    console.log(`• Database: saved ${all.length} jobs, removed ${drop.length} (duplicates or closed more than ${cfg.keepExpiredDays ?? 30} days ago)`);
+  }
+  // data/jobs.json: the whole list without a database, or a short backup list with one.
+  const jobs = useDb ? all.slice(0, cfg.fileBackupJobs ?? 3000) : all;
+  const expiredCount = all.filter((j) => j.expiredAt).length;
+  const newCount = all.filter((j) => j.firstSeen === now).length;
+  console.log(`• Open: ${all.length - expiredCount} (${newCount} new today), expired: ${expiredCount}`);
   const summary = results.filter((r) => r.jobs.length || r.error).map((r) => ({ source: r.source, count: r.jobs.length, ...(r.error ? { error: r.error.slice(0, 120) } : {}) }));
   await writeFile(jobsFile, JSON.stringify({ updatedAt: now, sources: summary, jobs }) + "\n");
   await writeFile(boardsFile, serializeBoards(now, registry));
-  console.log(`Wrote ${jobs.length} jobs (${expiredCount} expired) to data/jobs.json and ${registry.length} boards to data/boards.json`);
+  console.log(`Wrote ${jobs.length} jobs to data/jobs.json and ${registry.length} boards to data/boards.json`);
 }
 
 main();

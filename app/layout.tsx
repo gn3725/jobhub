@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Header from "@/components/Header";
-import { getJobData } from "@/lib/jobs";
+import { getOverview } from "@/lib/store";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,8 +10,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const { isSample } = getJobData();
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { isSample } = await getOverview().catch(() => ({ isSample: false }));
   return (
     <html lang="en">
       <head>

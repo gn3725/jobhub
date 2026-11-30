@@ -11,9 +11,11 @@
     "ingest": "tsx scripts/ingest.ts",
     "test": "tsx --test lib/*.test.ts",
     "postinstall": "node scripts/copy-pdf-worker.mjs",
-    "discover": "tsx scripts/discover.ts"
+    "discover": "tsx scripts/discover.ts",
+    "db:setup": "tsx scripts/db-setup.ts"
   },
   "dependencies": {
+    "@neondatabase/serverless": "1.0.2",
     "html2canvas": "1.4.1",
     "jspdf": "2.5.1",
     "mammoth": "1.6.0",

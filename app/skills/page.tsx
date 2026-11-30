@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getJobData } from "@/lib/jobs";
+import { skillCounts } from "@/lib/store";
 import { SKILLS } from "@/lib/skills";
 
 export const metadata: Metadata = { title: "Trending skills", description: "In-demand skills and free or low-cost places to learn them." };
 
-export default function SkillsPage() {
-  const { jobs } = getJobData();
-  const counts = SKILLS.map((s) => jobs.filter((j) => j.skills.some((x) => s.match.includes(x))).length);
+export const revalidate = 3600;
+
+export default async function SkillsPage() {
+  const { counts, total } = await skillCounts(SKILLS.map((s) => s.match));
   const max = Math.max(1, ...counts);
   return (
     <>
@@ -25,7 +26,7 @@ export default function SkillsPage() {
                 <div className="sk-top"><h3>{s.name}</h3><span className="grow">{s.growth}</span></div>
                 <div>{s.blurb}</div>
                 <div className="bar"><i style={{ width: `${counts[i] ? Math.max(4, (100 * counts[i]) / max) : 0}%` }} /></div>
-                <small>{counts[i]} of {jobs.length.toLocaleString("en")} openings here · growth is year on year in postings (estimate)</small>
+                <small>{counts[i]} of {total.toLocaleString("en")} openings here · growth is year on year in postings (estimate)</small>
                 <div className="learn">
                   {s.learn.map((l) => (
                     <a key={l.url} href={l.url} target="_blank" rel="noopener">{l.name} <em>{l.cost}</em></a>

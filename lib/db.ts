@@ -1,0 +1,66 @@
+// Postgres storage (Neon, or any Postgres reachable over Neon's HTTP driver).
+// Used when DATABASE_URL is set; otherwise the site falls back to data/jobs.json.
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+import type { Job, Role, WorkMode } from "./types";
+import type { LiteJob } from "./lite";
+
+export const hasDb = () => !!process.env.DATABASE_URL || runner !== null;
+
+let client: NeonQueryFunction<false, false> | null = null;
+export function db() {
+  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set");
+  return (client ??= neon(process.env.DATABASE_URL));
+}
+type Runner = (text: string, params: unknown[]) => Promise<unknown[]>;
+let runner: Runner | null = null;
+/** Tests can point queries at a local Postgres. */
+export const setRunner = (r: Runner | null) => (runner = r);
+export const q = <T = Record<string, unknown>>(text: string, params: unknown[] = []) => (runner ? runner(text, params) : db().query(text, params)) as Promise<T[]>;
+
+type Row = {
+  id: string; title: string; company: string; city: string; country: string; mode: string; role: string; type: string; pay: string | null;
+  posted_at: string | Date; source: string; feed: string | null; url: string; skills: string[]; summary?: string;
+  first_seen: string | Date | null; last_seen: string | Date | null; expired_at: string | Date | null;
+};
+const iso = (v: string | Date | null | undefined) => (v == null ? undefined : new Date(v).toISOString());
+
+export function fromRow(r: Row): Job {
+  return {
+    id: r.id, title: r.title, company: r.company, city: r.city, country: r.country, mode: r.mode as WorkMode, role: r.role as Role, type: r.type, pay: r.pay,
+    postedAt: iso(r.posted_at)!, source: r.source, url: r.url, skills: r.skills ?? [], summary: r.summary ?? "",
+    ...(r.feed ? { feed: r.feed } : {}), ...(r.first_seen ? { firstSeen: iso(r.first_seen) } : {}), ...(r.last_seen ? { lastSeen: iso(r.last_seen) } : {}), ...(r.expired_at ? { expiredAt: iso(r.expired_at) } : {}),
+  };
+}
+export const searchText = (j: Job) => [j.title, j.company, j.city, j.country, j.role, ...j.skills].join(" ").toLowerCase();
+export function toRow(j: Job) {
+  return {
+    id: j.id, title: j.title, company: j.company, city: j.city, country: j.country, mode: j.mode, role: j.role, type: j.type, pay: j.pay,
+    posted_at: j.postedAt, source: j.source, feed: j.feed ?? null, url: j.url, skills: j.skills, summary: j.summary,
+    first_seen: j.firstSeen ?? null, last_seen: j.lastSeen ?? null, expired_at: j.expiredAt ?? null, search: searchText(j),
+  };
+}
+
+export const LITE_COLS = "id,title,company,city,country,mode,role,type,pay,posted_at,source,url,skills,expired_at,null as feed,null as first_seen,null as last_seen";
+export const toLiteRow = (r: Row): LiteJob => {
+  const { summary: _s, feed: _f, firstSeen: _a, lastSeen: _b, ...j } = fromRow(r);
+  return j;
+};
+
+/** Create tables and indexes if they don't exist yet. */
+export async function setupSchema(sqlText: string) {
+  for (const stmt of sqlText.replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await q(stmt);
+}
+
+/** Insert or update jobs, 400 at a time. */
+export async function upsertJobs(jobs: Job[]) {
+  const cols = Object.keys(toRow(jobs[0] ?? ({ skills: [] } as unknown as Job)));
+  const set = cols.filter((c) => c !== "id").map((c) => `${c} = excluded.${c}`).join(", ");
+  for (let i = 0; i < jobs.length; i += 400) {
+    const batch = JSON.stringify(jobs.slice(i, i + 400).map(toRow));
+    await q(`insert into jobs (${cols.join(",")}) select ${cols.join(",")} from json_populate_recordset(null::jobs, $1::json) on conflict (id) do update set ${set}`, [batch]);
+  }
+}
+
+export async function deleteJobs(ids: string[]) {
+  for (let i = 0; i < ids.length; i += 2000) await q("delete from jobs where id = any($1::text[])", [ids.slice(i, i + 2000)]);
+}
