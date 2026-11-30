@@ -1,0 +1,50 @@
+# Jobhub
+
+A job hub that gathers openings from company career pages and job boards worldwide, plus trending skills with places to learn them, and a free resume redesigner.
+
+- **Jobs** (`/`): live board of the newest openings, search, and filters for Remote / Hybrid / Onsite, role and location. Each opening has its own page (`/jobs/<id>`) with an Apply button that goes to the original posting. We never take applications ourselves.
+- **Trending skills** (`/skills`): in-demand skills, how many current openings ask for each, and free or low-cost courses.
+- **Resume builder** (`/resume`): upload a PDF, Word (.docx) or text resume, or paste it, then pick one of four designs (Monolith, Swiss grid, Editorial, Blueprint) and download an A4 PDF. Everything runs in the browser; nothing is uploaded to a server.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run ingest     # fetch real jobs into data/jobs.json (otherwise sample jobs are shown)
+npm test           # unit tests for parsing and source mapping
+npm run build
+```
+
+## Where jobs come from
+
+`npm run ingest` (and the daily **Update jobs** GitHub Action) reads `data/sources.json` and pulls from official APIs and public feeds only:
+
+| Source | What | Notes |
+| --- | --- | --- |
+| [Remotive](https://remotive.com/api-documentation) | Remote jobs | Credit Remotive and link back; a few requests a day at most |
+| [Arbeitnow](https://www.arbeitnow.com/api/job-board-api) | Europe, many remote | Public, no key |
+| [Greenhouse Job Board API](https://developers.greenhouse.io/job-board.html) | One company per board token | Add companies under `greenhouse` |
+| [Lever Postings API](https://github.com/lever/postings-api) | One company per site name | Add companies under `lever` |
+| [Adzuna](https://developer.adzuna.com/) | Country search incl. India | Needs `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` (repo secrets for the Action) |
+
+Rules we follow: show the source on every listing, store a short summary instead of the full description, always send people to the original posting, and do not scrape sites whose terms forbid it (LinkedIn, Indeed, Naukri, Glassdoor).
+
+Each source maps into one `Job` shape (`lib/types.ts`); duplicates across sources and postings older than 45 days are dropped (`lib/dedupe.ts`).
+
+## Layout
+
+```
+app/                 pages (Next.js App Router)
+components/          JobsBoard, JobCard, ResumeBuilder, Header
+lib/sources/         one file per job source
+lib/normalize.ts     role, workplace, location and skill detection
+lib/resume.ts        resume parser and the four designs
+lib/resumeIO.ts      PDF / Word reading and PDF export (browser only)
+scripts/ingest.ts    fetch, normalise, dedupe, write data/jobs.json
+data/sources.json    which sources and companies to import
+```
+
+## Deploying
+
+Any Next.js host works. With Vercel, import the repo; every push (including the daily jobs commit) redeploys the site.
