@@ -10,11 +10,13 @@ export const metadata: Metadata = {
 export default function ResumePage() {
   return (
     <section className="wrap">
+      {/* Extra typefaces used only by the one-of-a-kind designs */}
+      <link rel="stylesheet" precedence="default" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;700&family=IBM+Plex+Sans:wght@400;600;700&family=Space+Grotesk:wght@400;700&family=Syne:wght@400;800&family=Playfair+Display:wght@400;800&family=Source+Serif+4:wght@400;600;700&family=Bricolage+Grotesque:wght@400;800&display=swap" />
       <div className="in">
         <div className="sec-h">
           <div>
             <h1>Free resume, redesigned</h1>
-            <p>Upload or paste your current resume. We read your sections and set them in a design no template site uses. Everything stays in your browser.</p>
+            <p>Upload or paste your current resume. We read it into fields you can edit, then set it in a design made just for you. Shuffle until you love it, download a PDF, and pay nothing. Everything stays in your browser.</p>
           </div>
         </div>
         <ResumeBuilder />

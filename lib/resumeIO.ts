@@ -34,20 +34,38 @@ export async function docxText(buf: ArrayBuffer): Promise<string> {
   return r.value;
 }
 
-/** Render the 794×1123 design off-screen and save it as an A4 PDF. */
-export async function downloadPDF(html: string, filename: string): Promise<void> {
+/**
+ * Render the design off-screen and save it as an A4 PDF.
+ * k < 1 means the design was laid out wider (794/k px) and scaled down to fit more on a page.
+ * pages > 1 slices the render into several A4 pages.
+ */
+export async function downloadPDF(html: string, filename: string, k = 1, pages = 1): Promise<void> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
   try {
     await document.fonts.ready;
   } catch {}
+  const w = 794 / k, ph = 1123 / k;
   const host = document.createElement("div");
-  host.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;height:1123px";
+  host.style.cssText = `position:fixed;left:-20000px;top:0;width:${w}px;height:${ph * pages}px`;
+  host.style.setProperty("--cvw", `${w}px`);
+  host.style.setProperty("--cvh", `${ph * pages}px`);
   host.innerHTML = html;
   document.body.appendChild(host);
   try {
-    const canvas = await html2canvas(host.firstElementChild as HTMLElement, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+    const canvas = await html2canvas(host.firstElementChild as HTMLElement, { scale: 2 * k, backgroundColor: "#ffffff", useCORS: true, logging: false });
     const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
-    pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
+    const sliceH = canvas.height / pages;
+    for (let p = 0; p < pages; p++) {
+      const page = document.createElement("canvas");
+      page.width = canvas.width;
+      page.height = Math.round(sliceH);
+      const ctx = page.getContext("2d")!;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, page.width, page.height);
+      ctx.drawImage(canvas, 0, -Math.round(p * sliceH));
+      if (p) pdf.addPage("a4", "portrait");
+      pdf.addImage(page.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
+    }
     pdf.save(filename);
   } finally {
     host.remove();
