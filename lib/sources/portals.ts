@@ -2,6 +2,7 @@
 // and the portal is named as the source, as their terms ask.
 import type { Job } from "../types";
 import { classifyRole, decodeEntities, detectMode, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
+import { withDetails } from "../details";
 import { getJSON } from "./http";
 import { noteBoards } from "./discover";
 
@@ -18,12 +19,12 @@ export function mapRemoteOK(r: RemoteOK & { apply_url?: string }): Job {
   noteBoards(r.description, r.apply_url);
   const text = htmlToText(r.description || "");
   const { country } = splitLocation(r.location, "Remote");
-  return {
+  return withDetails({
     id: `remoteok-${r.id}`, title: decodeEntities(r.position).trim(), company: decodeEntities(r.company).trim(), city: "Remote",
     country: country === "—" ? "Worldwide" : country, mode: "Remote", role: classifyRole(r.position, (r.tags || []).join(" ")), type: "Full Time",
     pay: money(r.salary_min, r.salary_max), postedAt: iso(r.date), source: "Remote OK", url: r.url,
     skills: extractSkills(text, r.tags), summary: summarize(text),
-  };
+  }, r.description);
 }
 export async function fetchRemoteOK(): Promise<Job[]> {
   const data = await getJSON<(RemoteOK | { legal: string })[]>("https://remoteok.com/api");
@@ -36,13 +37,13 @@ export function mapJobicy(j: Jobicy): Job {
   noteBoards(j.jobDescription, j.url);
   const text = htmlToText(j.jobDescription || j.jobExcerpt || "");
   const geo = decodeEntities(j.jobGeo || "Anywhere");
-  return {
+  return withDetails({
     id: `jobicy-${j.id}`, title: decodeEntities(j.jobTitle).trim(), company: decodeEntities(j.companyName).trim(), city: "Remote",
     country: /anywhere/i.test(geo) ? "Worldwide" : geo, mode: "Remote", role: classifyRole(j.jobTitle, (j.jobIndustry || []).join(" ")),
     type: (j.jobType?.[0] || "Full Time").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
     pay: money(j.annualSalaryMin, j.annualSalaryMax, j.salaryCurrency || "USD"), postedAt: iso(j.pubDate), source: "Jobicy", url: j.url,
     skills: extractSkills(text), summary: summarize(text),
-  };
+  }, j.jobDescription);
 }
 export async function fetchJobicy(count = 100): Promise<Job[]> {
   const data = await getJSON<{ jobs: Jobicy[] }>(`https://jobicy.com/api/v2/remote-jobs?count=${count}`);
@@ -55,12 +56,12 @@ export function mapHimalayas(h: Himalayas): Job {
   noteBoards(h.description, h.applicationLink);
   const text = htmlToText(h.description || h.excerpt || "");
   const where = h.locationRestrictions?.length ? h.locationRestrictions.slice(0, 2).join(", ") : "Worldwide";
-  return {
+  return withDetails({
     id: `himalayas-${(h.guid || h.applicationLink).replace(/[^a-z0-9]+/gi, "-").slice(-60)}`, title: h.title.trim(), company: h.companyName.trim(), city: "Remote",
     country: where, mode: "Remote", role: classifyRole(h.title, (h.categories || []).join(" ")), type: h.employmentType || "Full Time",
     pay: money(h.minSalary, h.maxSalary, h.currency || "USD"), postedAt: iso(h.pubDate), source: "Himalayas", url: h.applicationLink,
     skills: extractSkills(text, h.categories), summary: summarize(text),
-  };
+  }, h.description);
 }
 export async function fetchHimalayas(pages = 3): Promise<Job[]> {
   const out: Job[] = [];
@@ -83,12 +84,12 @@ export function mapWWR(i: Record<string, string>): Job | null {
   const [company, ...rest] = i.title.split(": ");
   const title = rest.join(": ") || i.title;
   const text = htmlToText(i.description);
-  return {
+  return withDetails({
     id: `wwr-${i.link.split("/").pop()}`, title: title.trim(), company: rest.length ? company.trim() : "—", city: "Remote",
     country: i.region && !/anywhere/i.test(i.region) ? i.region : "Worldwide", mode: detectMode("remote"), role: classifyRole(title, i.category),
     type: i.type || "Full Time", pay: null, postedAt: iso(i.pubDate), source: "We Work Remotely", url: i.link,
     skills: extractSkills(text), summary: summarize(text),
-  };
+  }, i.description);
 }
 export async function fetchWWR(): Promise<Job[]> {
   const res = await fetch("https://weworkremotely.com/remote-jobs.rss", { headers: { "User-Agent": "JobhubBot/0.1 (+https://jobhub-rho-eight.vercel.app)" } });

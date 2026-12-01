@@ -1,6 +1,7 @@
 // Greenhouse Job Board API (public, per company): https://developers.greenhouse.io/job-board.html
 import type { Job } from "../types";
 import { classifyRole, detectMode, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
+import { withDetails } from "../details";
 import { getJSON } from "./http";
 
 const slugName = (s: string) => s.replace(/[^a-z0-9]+/gi, " ").trim().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -20,7 +21,7 @@ export function mapGreenhouse(g: GreenhouseJob, company: string): Job {
   const text = htmlToText(g.content || "");
   const mode = detectMode(g.title, g.location?.name);
   const { city, country, region } = splitLocation(g.location?.name, mode);
-  return {
+  return withDetails({
     id: `greenhouse-${g.id}`,
     title: g.title.trim(),
     company,
@@ -36,7 +37,7 @@ export function mapGreenhouse(g: GreenhouseJob, company: string): Job {
     url: g.absolute_url,
     skills: extractSkills(text),
     summary: summarize(text),
-  };
+  }, g.content);
 }
 
 export async function fetchGreenhouse(board: string, company: string = slugName(board)): Promise<Job[]> {

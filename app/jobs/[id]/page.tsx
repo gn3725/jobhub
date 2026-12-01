@@ -4,6 +4,14 @@ import { notFound } from "next/navigation";
 import JobCard from "@/components/JobCard";
 import { getJob, prerenderIds, similarJobs } from "@/lib/store";
 import { ago, brandColor, where } from "@/lib/format";
+import type { SectionKind } from "@/lib/types";
+
+const HEADINGS: Record<SectionKind, string> = {
+  Responsibilities: "What you'll do",
+  Requirements: "What they're looking for",
+  "Nice to have": "Nice to have",
+  Benefits: "Benefits and perks",
+};
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -32,7 +40,7 @@ export default async function JobPage({ params }: Props) {
     "@context": "https://schema.org",
     "@type": "JobPosting",
     title: job.title,
-    description: job.summary,
+    description: [job.summary, ...(job.details ?? []).map((d) => `${HEADINGS[d.kind]}: ${d.items.join("; ")}`)].filter(Boolean).join("\n\n"),
     datePosted: job.postedAt,
     ...(job.expiredAt ? { validThrough: job.expiredAt } : {}),
     hiringOrganization: { "@type": "Organization", name: job.company },
@@ -69,8 +77,17 @@ export default async function JobPage({ params }: Props) {
             <span className="tag">{ago(job.postedAt)}</span>
           </div>
           <h2>About the role</h2>
-          <p>{job.summary}</p>
-          <p className="note">This is a short summary. Read the full description on {sourceName} before you apply.</p>
+          <p>{job.summary || `${job.company} is hiring for this role. The full description is on ${sourceName}.`}</p>
+          {(job.details ?? []).map((sec) => (
+            <div key={sec.kind} className="jd-sec">
+              <h2>{HEADINGS[sec.kind]}</h2>
+              <ul>{sec.items.map((it, i) => <li key={i}>{it}</li>)}</ul>
+            </div>
+          ))}
+          <p className="note">
+            {job.details?.length ? "These are the key points from the posting." : "This is a short summary."} Read the full description on{" "}
+            <a href={job.url} target="_blank" rel="noopener nofollow">{sourceName} ↗</a> before you apply.
+          </p>
           {job.skills.length > 0 && (
             <>
               <h2>Skills mentioned</h2>

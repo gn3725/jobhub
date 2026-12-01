@@ -12,7 +12,14 @@ export type Role =
   | "Finance"
   | "Other";
 
-/** One opening, normalised from any source. We store a short summary, never the full description. */
+export type SectionKind = "Responsibilities" | "Requirements" | "Nice to have" | "Benefits";
+/** A short list of key points from the description, e.g. what you'll do or what they want. */
+export interface JobSection {
+  kind: SectionKind;
+  items: string[];
+}
+
+/** One opening, normalised from any source. We store a short summary and key points, never the full description. */
 export interface Job {
   /** Stable id: `<source>-<source id>` */
   id: string;
@@ -37,6 +44,8 @@ export interface Job {
   skills: string[];
   /** Plain-text summary, at most ~400 characters */
   summary: string;
+  /** Key points pulled from the description (at most 10 short items per section) */
+  details?: JobSection[];
   /** Which fetch produced it (e.g. "greenhouse:stripe", "Site:Adobe"); used to tell when it was removed. */
   feed?: string;
   /** ISO time Jobhub first and last saw it listed at the source. */

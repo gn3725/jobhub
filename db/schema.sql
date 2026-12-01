@@ -24,6 +24,7 @@ create table if not exists jobs (
 );
 
 alter table jobs add column if not exists region text;  -- state, province or emirate
+alter table jobs add column if not exists details jsonb;  -- key points: what you'll do, requirements, benefits
 
 create index if not exists jobs_open_posted on jobs (posted_at desc) where expired_at is null;
 create index if not exists jobs_expired on jobs (expired_at) where expired_at is not null;

@@ -1,6 +1,7 @@
 // Lever Postings API (public, per company): https://github.com/lever/postings-api
 import type { Job } from "../types";
 import { classifyRole, detectMode, extractSkills, splitLocation, summarize } from "../normalize";
+import { withDetails } from "../details";
 import { getJSON } from "./http";
 
 const slugName = (s: string) => s.replace(/[^a-z0-9]+/gi, " ").trim().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -11,11 +12,18 @@ interface LeverPosting {
   hostedUrl: string;
   createdAt: number;
   descriptionPlain?: string;
+  description?: string;
+  lists?: { text: string; content: string }[];
+  additional?: string;
   workplaceType?: "remote" | "hybrid" | "on-site" | "onsite" | "unspecified";
   categories: { location?: string; team?: string; commitment?: string; department?: string };
   country?: string;
   salaryRange?: { min: number; max: number; currency: string; interval: string };
 }
+
+/** Lever keeps the description, titled lists (e.g. "Responsibilities") and closing notes separately. */
+const leverHtml = (l: LeverPosting) =>
+  [l.description || l.descriptionPlain || "", ...(l.lists ?? []).map((x) => `<h3>${x.text}</h3><ul>${x.content}</ul>`), l.additional || ""].join("\n");
 
 export function mapLever(l: LeverPosting, company: string): Job {
   const text = l.descriptionPlain || "";
@@ -23,7 +31,7 @@ export function mapLever(l: LeverPosting, company: string): Job {
   const mode = wt === "remote" ? "Remote" : wt === "hybrid" ? "Hybrid" : wt === "on-site" || wt === "onsite" ? "Onsite" : detectMode(l.text, l.categories.location);
   const { city, country, region } = splitLocation(l.categories.location, mode);
   const s = l.salaryRange;
-  return {
+  return withDetails({
     id: `lever-${l.id}`,
     title: l.text.trim(),
     company,
@@ -39,7 +47,7 @@ export function mapLever(l: LeverPosting, company: string): Job {
     url: l.hostedUrl,
     skills: extractSkills(text),
     summary: summarize(text),
-  };
+  }, leverHtml(l));
 }
 
 export async function fetchLever(site: string, company: string = slugName(site)): Promise<Job[]> {
