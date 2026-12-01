@@ -37,7 +37,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
           <div className="callout">
             <h3>Privacy</h3>
             <p style={{ margin: 0 }}>
-              To access or delete data, choose &quot;Privacy request&quot;. Read our <Link href="/privacy">Privacy Policy</Link> and{" "}
+              Choose &quot;Privacy request&quot;. Read our <Link href="/privacy">Privacy Policy</Link> and{" "}
               <Link href="/terms">Terms</Link>.
             </p>
           </div>

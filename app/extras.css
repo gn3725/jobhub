@@ -54,3 +54,10 @@
 .foot-legal{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 24px;margin-top:26px;padding-top:18px;border-top:1px solid rgba(255,255,255,.12);font-size:14px;color:#9FB0D6}
 .foot-legal nav{display:flex;flex-wrap:wrap;gap:8px 20px}
 .foot-legal a{color:#DCE6FF;text-decoration:none}.foot-legal a:hover{color:#fff;text-decoration:underline}
+
+/* Tagline under the logo */
+.logo-text{display:flex;flex-direction:column;justify-content:center;line-height:1.1;min-width:0}
+.logo-slogan{font:600 11.5px/1.25 Inter,system-ui,sans-serif;letter-spacing:.01em;color:var(--muted,#51607E);margin-top:3px;white-space:nowrap}
+.foot-brand .logo-slogan{color:#B9C6E4}
+.logo-slogan i{font-style:normal}
+@media(max-width:600px){.logo-slogan{font-size:10px;display:flex;flex-direction:column}.logo-slogan i{display:none}header .logo-word{font-size:20px}}
