@@ -31,7 +31,7 @@ export default function PrivacyPage() {
 
       <h2>Ads</h2>
       <p>
-        Google may use cookies to show ads on this site. You can turn off personalised ads in{" "}
+        Third-party vendors, including Google, may use cookies to show ads on this site. You can turn off personalised ads in{" "}
         <a href="https://adssettings.google.com" rel="noopener noreferrer" target="_blank">Google Ads Settings</a>.
       </p>
 
