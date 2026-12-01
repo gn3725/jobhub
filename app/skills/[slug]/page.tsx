@@ -45,15 +45,16 @@ export default async function SkillPage({ params }: Props) {
     </ul>
   );
   return (
+    <>
+    <section className="ohero wrap">
+      <div className="in">
+        <nav className="crumbs" aria-label="Breadcrumb"><Link href="/skills">Trending skills</Link><span aria-hidden="true">/</span><span>{r.field}</span></nav>
+        <h1>{r.name}</h1>
+        <p>{r.blurb}</p>
+      </div>
+    </section>
     <section className="wrap">
       <div className="in skd">
-        <Link className="back" href="/skills">← All trending skills</Link>
-        <div className="skd-h">
-          <span className="tag">{r.field}</span>
-          <h1>{r.name}</h1>
-          <p>{r.blurb}</p>
-        </div>
-
         <div className="tiles">
           <div className="tile"><b>{r.jobs.toLocaleString("en")}</b><span>open jobs ask for it</span></div>
           <div className="tile"><b>{pct(r.share)}</b><span>of all {r.total.toLocaleString("en")} open jobs</span></div>
@@ -129,5 +130,6 @@ export default async function SkillPage({ params }: Props) {
         </div>
       </div>
     </section>
+    </>
   );
 }

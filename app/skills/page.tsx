@@ -3,6 +3,7 @@ import Link from "next/link";
 import stats from "@/data/skill-stats.json";
 import { skillSlug, trends, type Field, type SkillStats, type TrendRow } from "@/lib/skills";
 import { growthLabel, monthName, pct } from "@/lib/skillfmt";
+import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "Trending skills", description: "The skills employers ask for most this month, counted from real job postings, with who is hiring and free places to learn them." };
 
@@ -29,16 +30,16 @@ export default function SkillsPage() {
   const remotePct = (r: TrendRow) => (info[r.name] ? Math.round((100 * info[r.name].remote) / Math.max(1, info[r.name].n ?? r.jobs)) : null);
   return (
     <>
+      <section className="ohero wrap">
+        <div className="in">
+          <h1>Skills employers want right now</h1>
+          <p>
+            Counted from every open job on {BRAND.name} in {monthName(t.month)}. Updated daily, compared month to month. Pick a skill to see who is hiring for it, where, what it pays and where to learn it for free.
+          </p>
+        </div>
+      </section>
       <section className="wrap">
         <div className="in">
-          <div className="sec-h">
-            <div>
-              <h1>Skills employers want right now</h1>
-              <p>
-                Counted from every open job on Jobhub in {monthName(t.month)}. Updated daily, compared month to month. Pick a skill to see who is hiring for it, where, what it pays and where to learn it for free.
-              </p>
-            </div>
-          </div>
 
           <div className="tiles">
             <div className="tile"><b>{t.total.toLocaleString("en")}</b><span>open jobs analysed</span></div>
@@ -115,7 +116,7 @@ export default function SkillsPage() {
           <div className="how">
             <h2>How we count</h2>
             <ul>
-              <li>Every day we read each open job on Jobhub and note which of about 100 known skills it mentions, in the title, description or the employer&apos;s own tags.</li>
+              <li>Every day we read each open job on {BRAND.name} and note which of about 100 known skills it mentions, in the title, description or the employer&apos;s own tags.</li>
               <li>A skill&apos;s share is the percentage of all open jobs that mention it, so months with more or fewer jobs compare fairly.</li>
               <li>Learning links go to free or low-cost courses on other sites; we aren&apos;t paid for them.</li>
             </ul>
