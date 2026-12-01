@@ -5,7 +5,7 @@
  *   npm run discover
  *
  * We ask the index which URLs it has seen on hosted job-board systems (Greenhouse, Lever,
- * Ashby, Workable, Recruitee, SmartRecruiters, Personio, Breezy, BambooHR), pull the
+ * Ashby, Workable, Recruitee, SmartRecruiters, Personio, Breezy, BambooHR, Teamtailor, Pinpoint, Workday), pull the
  * company name out of each URL, and save the list to data/discovered.json. The daily
  * ingest adds them to data/boards.json and reads them through their public APIs in rotating batches.
  * It writes its own file so it can run at the same time as the daily update without git conflicts.
@@ -31,6 +31,12 @@ const PATTERNS = [
   "*.jobs.personio.de",
   "*.breezy.hr",
   "*.bamboohr.com",
+  "*.jobs.personio.com",
+  "jobs.eu.lever.co/*",
+  "boards.eu.greenhouse.io/*",
+  "*.teamtailor.com",
+  "*.pinpointhq.com",
+  "*.myworkdayjobs.com",
 ];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
