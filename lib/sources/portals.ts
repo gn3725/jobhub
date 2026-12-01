@@ -92,7 +92,7 @@ export function mapWWR(i: Record<string, string>): Job | null {
   }, i.description);
 }
 export async function fetchWWR(): Promise<Job[]> {
-  const res = await fetch("https://weworkremotely.com/remote-jobs.rss", { headers: { "User-Agent": "JobhubBot/0.1 (+https://jobhub-rho-eight.vercel.app)" } });
+  const res = await fetch("https://weworkremotely.com/remote-jobs.rss", { headers: { "User-Agent": "UrJobHubBot/0.1 (+https://urjobhub.com)" } });
   if (!res.ok) throw new Error(`${res.status} for We Work Remotely RSS`);
   return parseRss(await res.text()).map(mapWWR).filter((j): j is Job => !!j);
 }

@@ -2,8 +2,11 @@
 import { BRAND } from "./brand";
 
 const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "";
-/** The public address of the site, used for canonical links, sitemaps and structured data. Set NEXT_PUBLIC_SITE_URL once you have your own domain. */
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || vercelUrl || "https://jobhub-rho-eight.vercel.app").replace(/\/+$/, "");
+/**
+ * The public address of the site, used for canonical links, sitemaps and structured data.
+ * On Vercel this follows the production domain (urjobhub.com once it is connected); NEXT_PUBLIC_SITE_URL overrides it.
+ */
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || vercelUrl || `https://${BRAND.domain}`).replace(/\/+$/, "");
 export const abs = (path: string) => SITE_URL + (path.startsWith("/") ? path : `/${path}`);
 
 export const SITE_DESCRIPTION =

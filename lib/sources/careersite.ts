@@ -8,6 +8,7 @@ import type { Job } from "../types";
 import { classifyRole, extractSkills, htmlToText, summarize } from "../normalize";
 import { withDetails } from "../details";
 import { BOT_NAME, parseRobots } from "../robots";
+import { BRAND } from "../brand";
 import { tidyCountry } from "../countries";
 import { resolvePlace } from "../places";
 import { noteBoards } from "./discover";
@@ -29,7 +30,7 @@ export const DEFAULT_JOB_URL = "(/jobs?/[^?#]*[\\w-]{3,}|jobdetails|showjob|/pos
 /** Stop reading one site after this long, so one slow site can't hold up the daily update. */
 const SITE_BUDGET_MS = 6 * 60 * 1000;
 
-const UA = `${BOT_NAME}/0.1 (+https://jobhub-rho-eight.vercel.app; lists openings and links back to the original posting)`;
+const UA = `${BOT_NAME}/0.1 (+https://${BRAND.domain}; lists openings and links back to the original posting)`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function get(url: string): Promise<{ status: number; body: string }> {

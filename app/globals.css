@@ -1,4 +1,4 @@
-/* Jobhub styles. Idea: an airport departures board; every opening is a departure you can board. */
+/* Base styles. Idea: an airport departures board; every opening is a departure you can board. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1114);--ink:light-dark(#121418,#eceae6);--muted:light-dark(#5b616b,#9ea4ad);--line:light-dark(#e3e5e8,#272b31);--panel:light-dark(#f4f5f6,#171a1f);--acc:#ff4d2e;--accink:light-dark(#c9341a,#ff7457);--go:light-dark(#0f8a4f,#3ddc84);--board:#14161a;--flap:#1e2126;--bink:#f3efe6}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}

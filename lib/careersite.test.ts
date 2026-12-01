@@ -4,7 +4,7 @@ import { parseRobots } from "./robots";
 import { findJobPosting, mapJobPosting, parseSitemap } from "./sources/careersite";
 
 test("robots.txt: our group wins over *, longest match, sitemaps and crawl-delay", () => {
-  const r = parseRobots("User-agent: *\nDisallow: /\n\nUser-agent: JobhubBot\nDisallow: /search\nAllow: /search/jobs\nCrawl-delay: 2\nSitemap: https://x.com/sm.xml");
+  const r = parseRobots("User-agent: *\nDisallow: /\n\nUser-agent: UrJobHubBot\nDisallow: /search\nAllow: /search/jobs\nCrawl-delay: 2\nSitemap: https://x.com/sm.xml");
   assert.equal(r.allowed("/job/1"), true);
   assert.equal(r.allowed("/search?q=a"), false);
   assert.equal(r.allowed("/search/jobs/1"), true);

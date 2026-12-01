@@ -1,5 +1,5 @@
 // Minimal robots.txt support: groups for our user agent (or *), longest-match Allow/Disallow, Sitemap lines.
-export const BOT_NAME = "JobhubBot";
+export const BOT_NAME = "UrJobHubBot";
 
 export interface Robots {
   allowed(path: string): boolean;
