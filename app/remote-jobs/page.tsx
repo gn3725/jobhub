@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/meta";
 import Listing from "@/components/Listing";
 import { searchJobs } from "@/lib/store";
 import { roleCounts, roleLinks } from "@/lib/browse";
@@ -8,7 +9,7 @@ export const revalidate = 3600;
 export async function generateMetadata(): Promise<Metadata> {
   const { total } = await searchJobs({ mode: "Remote", limit: 1 });
   const description = `${total.toLocaleString("en")} remote jobs worldwide, work from home roles in engineering, data, design, marketing, sales and more. Updated daily from career sites and job boards.`;
-  return { title: "Remote jobs", description, alternates: { canonical: "/remote-jobs" }, openGraph: { title: "Remote jobs", description, url: "/remote-jobs" } };
+  return pageMeta({ title: "Remote jobs", description, path: "/remote-jobs", keywords: ["work from home jobs", "remote work", "work from anywhere", "remote jobs worldwide"] });
 }
 
 export default async function RemotePage() {

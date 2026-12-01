@@ -1,17 +1,13 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/meta";
 import Link from "next/link";
 import LegalPage from "@/components/LegalPage";
 import { BRAND } from "@/lib/brand";
 import { LEGAL_UPDATED } from "@/lib/legal";
 
-const description = `Privacy Policy for ${BRAND.name}.`;
+const description = `How ${BRAND.name} handles your data: no account, no personal details stored, and the resume builder runs in your browser so your files stay with you.`;
 
-export const metadata: Metadata = {
-  title: "Privacy Policy",
-  description,
-  alternates: { canonical: "/privacy" },
-  openGraph: { title: "Privacy Policy", description, url: "/privacy" },
-};
+export const metadata: Metadata = pageMeta({ title: "Privacy Policy", description, path: "/privacy", keywords: ["privacy policy"] });
 
 export default function PrivacyPage() {
   const name = BRAND.name;

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/meta";
 import { notFound } from "next/navigation";
 import Listing from "@/components/Listing";
 import { searchJobs } from "@/lib/store";
 import { countryCounts, countryFromSlug, countryLinks, roleCounts, roleLinks } from "@/lib/browse";
 import { countryPath } from "@/lib/seo";
 import { COUNTRIES } from "@/lib/places";
-import { BRAND } from "@/lib/brand";
 
 type Props = { params: Promise<{ country: string }> };
 export const revalidate = 3600;
@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { total } = await searchJobs({ country, limit: 1 });
   const path = countryPath(country);
   const description = `${total.toLocaleString("en")} open jobs ${COUNTRIES.has(country) ? `in ${country}` : `for ${country}`}: engineering, data, design, marketing, sales and more, from career sites and job boards, updated daily.`;
-  return { title: heading(country), description, alternates: { canonical: path }, openGraph: { title: `${heading(country)} · ${BRAND.name}`, description, url: path } };
+  return pageMeta({ title: heading(country), description, path, keywords: [heading(country), `${country} jobs`, `jobs in ${country}`, `remote jobs ${country}`, `hiring in ${country}`] });
 }
 
 export default async function CountryPage({ params }: Props) {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/meta";
 import Link from "next/link";
 import { getOverview, searchJobs } from "@/lib/store";
 import { countryCounts, countryLinks, roleCounts, roleLinks } from "@/lib/browse";
@@ -9,11 +10,12 @@ import { BRAND } from "@/lib/brand";
 
 export const revalidate = 3600;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "Browse jobs by country and field",
   description: "Browse open jobs worldwide by country and by field: engineering, data and AI, design, product, marketing, sales and more. Remote and onsite, updated daily.",
-  alternates: { canonical: "/jobs" },
-};
+  path: "/jobs",
+  keywords: ["jobs by country", "jobs by field", "engineering jobs", "data jobs", "design jobs", "marketing jobs", "sales jobs"],
+});
 
 export default async function BrowsePage() {
   const [overview, roles, countries, remote] = await Promise.all([getOverview(), roleCounts(), countryCounts(), searchJobs({ mode: "Remote", limit: 1 })]);

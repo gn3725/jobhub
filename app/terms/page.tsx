@@ -1,17 +1,13 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/meta";
 import Link from "next/link";
 import LegalPage from "@/components/LegalPage";
 import { BRAND } from "@/lib/brand";
 import { LEGAL_COUNTRY, LEGAL_UPDATED } from "@/lib/legal";
 
-const description = `The terms for using ${BRAND.name}.`;
+const description = `The terms for using ${BRAND.name}, the free job hub: how job listings, Apply links to employer sites, trending skills and the free resume builder work.`;
 
-export const metadata: Metadata = {
-  title: "Terms and Conditions",
-  description,
-  alternates: { canonical: "/terms" },
-  openGraph: { title: "Terms and Conditions", description, url: "/terms" },
-};
+export const metadata: Metadata = pageMeta({ title: "Terms and Conditions", description, path: "/terms", keywords: ["terms and conditions", "terms of use"] });
 
 export default function TermsPage() {
   const name = BRAND.name;
