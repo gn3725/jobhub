@@ -216,3 +216,42 @@ export async function getPlaces(country: string): Promise<Places> {
   }
   return { regions: alpha(regions), cities: top(cities, 150) };
 }
+
+export interface SitemapJob {
+  id: string;
+  lastmod: string;
+}
+/** Jobs that belong in the sitemap: open ones, plus ones closed in the last 30 days so search engines see them close. */
+const SITEMAP_WHERE = "expired_at is null or expired_at > now() - interval '30 days'";
+const inSitemap = (j: Job, now = Date.now()) => !j.expiredAt || now - Date.parse(j.expiredAt) < 30 * 86400000;
+const lastmodOf = (j: Pick<Job, "postedAt" | "lastSeen" | "expiredAt">) => j.expiredAt ?? j.lastSeen ?? j.postedAt;
+
+export async function sitemapJobCount(): Promise<number> {
+  if (dbOn()) {
+    try {
+      const [r] = await q<{ n: number }>(`select count(*)::int as n from jobs where ${SITEMAP_WHERE}`);
+      return r.n;
+    } catch (e) {
+      dbFailed(e);
+    }
+  }
+  return getJobData().jobs.filter((j) => inSitemap(j)).length;
+}
+
+export async function sitemapJobs(offset: number, limit: number): Promise<SitemapJob[]> {
+  if (dbOn()) {
+    try {
+      const rows = await q<{ id: string; lastmod: string | Date }>(
+        `select id, coalesce(expired_at, last_seen, posted_at) as lastmod from jobs where ${SITEMAP_WHERE} order by posted_at desc, id limit $1 offset $2`,
+        [limit, offset],
+      );
+      return rows.map((r) => ({ id: r.id, lastmod: new Date(r.lastmod).toISOString() }));
+    } catch (e) {
+      dbFailed(e);
+    }
+  }
+  return getJobData()
+    .jobs.filter((j) => inSitemap(j))
+    .slice(offset, offset + limit)
+    .map((j) => ({ id: j.id, lastmod: lastmodOf(j) }));
+}

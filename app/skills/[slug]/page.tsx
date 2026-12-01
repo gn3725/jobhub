@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import AdSlot from "@/components/AdSlot";
+import { AD_SLOTS } from "@/lib/site";
+import { breadcrumbLd, ldJson } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import stats from "@/data/skill-stats.json";
@@ -22,6 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `${r.name} jobs and demand, ${monthName(r.month)}`,
     description: `${r.name} is asked for in ${r.jobs.toLocaleString("en")} open jobs (${pct(r.share)}). See who is hiring, where, typical pay and free places to learn ${r.name}.`,
+    alternates: { canonical: `/skills/${skillSlug(r.name)}` },
   };
 }
 
@@ -130,6 +134,8 @@ export default async function SkillPage({ params }: Props) {
         </div>
       </div>
     </section>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd([{ name: "Trending skills", path: "/skills" }, { name: r.name, path: `/skills/${skillSlug(r.name)}` }])) }} />
+    <div className="wrap"><AdSlot slot={AD_SLOTS.article} /></div>
     </>
   );
 }

@@ -6,10 +6,27 @@ import { getOverview } from "@/lib/store";
 import { BRAND } from "@/lib/brand";
 import "./globals.css";
 import "./ocean.css";
+import "./extras.css";
+import Script from "next/script";
+import { ADSENSE_CLIENT, GTM_ID, SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
+
+const verification: Metadata["verification"] = {
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } : {}),
+  ...(process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION } } : {}),
+};
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: { default: `${BRAND.name}: ${BRAND.tagline}`, template: `%s · ${BRAND.name}` },
-  description: "Job openings from company career pages and job boards worldwide, trending skills and where to learn them, and a free resume redesigner.",
+  description: SITE_DESCRIPTION,
+  applicationName: BRAND.name,
+  openGraph: { type: "website", siteName: BRAND.name, locale: "en_US", title: `${BRAND.name}: ${BRAND.tagline}`, description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image" },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large", "max-video-preview": -1 } },
+  alternates: { types: { "text/plain": "/llms.txt" } },
+  verification,
+  // Lets AdSense confirm the site belongs to your account.
+  ...(ADSENSE_CLIENT ? { other: { "google-adsense-account": ADSENSE_CLIENT } } : {}),
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: BRAND.colors.g2 };
@@ -29,8 +46,24 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Archivo:wght@500;700;800;900&family=Inter:wght@400;500;600;700&family=DM+Serif+Display&family=JetBrains+Mono:wght@400;600&display=swap"
         />
+        {ADSENSE_CLIENT && (
+          // Google AdSense. Loads only when NEXT_PUBLIC_ADSENSE_CLIENT is set; units are placed by <AdSlot>, and Auto ads can be turned on in AdSense.
+          <script async src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`} crossOrigin="anonymous" />
+        )}
       </head>
       <body>
+        {GTM_ID && (
+          <>
+            {/* Google Tag Manager */}
+            <Script id="gtm" strategy="afterInteractive">
+              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}window.gtag=gtag;gtag('js',new Date());dataLayer.push({'gtm.start':new Date().getTime(),event:'gtm.js'});`}
+            </Script>
+            <Script id="gtm-js" strategy="afterInteractive" src={`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`} />
+            <noscript>
+              <iframe src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`} height="0" width="0" style={{ display: "none", visibility: "hidden" }} title="Google Tag Manager" />
+            </noscript>
+          </>
+        )}
         <Header />
         {isSample && (
           <div className="wrap sample sample-note">
@@ -46,7 +79,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
             <nav className="foot-links" aria-label="Footer">
               <Link href="/">Find jobs</Link>
-              <a href="/?mode=Remote">Remote jobs</a>
+              <Link href="/jobs">Browse by country</Link>
+              <Link href="/remote-jobs">Remote jobs</Link>
               <Link href="/skills">Trending skills</Link>
               <Link href="/resume">Resume builder</Link>
             </nav>

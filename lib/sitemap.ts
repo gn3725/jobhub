@@ -1,0 +1,49 @@
+// Sitemap pieces: one index at /sitemap.xml pointing at /sitemaps/pages.xml and /sitemaps/jobs-N.xml.
+import stats from "@/data/skill-stats.json";
+import { skillSlug, trends, type SkillStats } from "./skills";
+import { sitemapJobCount, sitemapJobs } from "./store";
+import { countryCounts, roleCounts } from "./browse";
+import { abs } from "./site";
+import { countryPath, rolePath } from "./seo";
+
+/** Jobs per sitemap file (the limit is 50,000; smaller files are quicker to build and fetch). */
+export const JOBS_PER_FILE = 10000;
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+type Entry = { loc: string; lastmod?: string; changefreq?: string; priority?: number };
+
+export function urlset(entries: Entry[]): string {
+  const rows = entries.map(
+    (e) =>
+      `<url><loc>${esc(e.loc)}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ""}${e.changefreq ? `<changefreq>${e.changefreq}</changefreq>` : ""}${e.priority != null ? `<priority>${e.priority.toFixed(1)}</priority>` : ""}</url>`,
+  );
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join("\n")}\n</urlset>\n`;
+}
+
+export async function sitemapIndex(): Promise<string> {
+  const files = Math.max(1, Math.ceil((await sitemapJobCount()) / JOBS_PER_FILE));
+  const now = new Date().toISOString();
+  const locs = [abs("/sitemaps/pages.xml"), ...Array.from({ length: files }, (_, i) => abs(`/sitemaps/jobs-${i}.xml`))];
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${locs.map((l) => `<sitemap><loc>${esc(l)}</loc><lastmod>${now}</lastmod></sitemap>`).join("\n")}\n</sitemapindex>\n`;
+}
+
+export async function pagesSitemap(): Promise<string> {
+  const today = new Date().toISOString().slice(0, 10);
+  const [roles, countries] = await Promise.all([roleCounts(), countryCounts()]);
+  const skills = trends(stats as unknown as SkillStats).rows;
+  return urlset([
+    { loc: abs("/"), lastmod: today, changefreq: "daily", priority: 1 },
+    { loc: abs("/jobs"), lastmod: today, changefreq: "daily", priority: 0.9 },
+    { loc: abs("/remote-jobs"), lastmod: today, changefreq: "daily", priority: 0.9 },
+    ...roles.map((r) => ({ loc: abs(rolePath(r.name)), lastmod: today, changefreq: "daily", priority: 0.8 })),
+    ...countries.map((c) => ({ loc: abs(countryPath(c.name)), lastmod: today, changefreq: "daily", priority: 0.8 })),
+    { loc: abs("/skills"), lastmod: today, changefreq: "weekly", priority: 0.7 },
+    ...skills.map((s) => ({ loc: abs(`/skills/${skillSlug(s.name)}`), changefreq: "weekly", priority: 0.6 })),
+    { loc: abs("/resume"), changefreq: "monthly", priority: 0.7 },
+  ]);
+}
+
+export async function jobsSitemap(n: number): Promise<string> {
+  const jobs = await sitemapJobs(n * JOBS_PER_FILE, JOBS_PER_FILE);
+  return urlset(jobs.map((j) => ({ loc: abs(`/jobs/${encodeURIComponent(j.id)}`), lastmod: j.lastmod })));
+}

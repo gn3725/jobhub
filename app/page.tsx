@@ -4,6 +4,12 @@ import { getOverview, searchJobs } from "@/lib/store";
 import stats from "@/data/skill-stats.json";
 import { skillSlug, trends, type SkillStats } from "@/lib/skills";
 import { pct } from "@/lib/skillfmt";
+import type { Metadata } from "next";
+import AdSlot from "@/components/AdSlot";
+import { AD_SLOTS } from "@/lib/site";
+import { ldJson, websiteLd } from "@/lib/seo";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 // With a database the page refreshes hourly; with data/jobs.json it updates on each deploy.
 export const revalidate = 3600;
@@ -14,7 +20,9 @@ export default async function Home() {
   const max = Math.max(0.0001, ...top.map((r) => r.share));
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(websiteLd()) }} />
       <JobsBoard initial={first} overview={overview} />
+      <div className="wrap"><AdSlot slot={AD_SLOTS.feed} /></div>
       <section className="wrap">
         <div className="in promos">
           {top.length > 0 && (

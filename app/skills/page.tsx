@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
+import AdSlot from "@/components/AdSlot";
+import { AD_SLOTS } from "@/lib/site";
 import Link from "next/link";
 import stats from "@/data/skill-stats.json";
 import { skillSlug, trends, type Field, type SkillStats, type TrendRow } from "@/lib/skills";
 import { growthLabel, monthName, pct } from "@/lib/skillfmt";
 import { BRAND } from "@/lib/brand";
 
-export const metadata: Metadata = { title: "Trending skills", description: "The skills employers ask for most this month, counted from real job postings, with who is hiring and free places to learn them." };
+export const metadata: Metadata = {
+  title: "Trending skills",
+  description: "The skills employers ask for most this month, counted from real job postings, with who is hiring and free places to learn them.",
+  alternates: { canonical: "/skills" },
+};
 
 export const revalidate = 3600;
 
@@ -123,6 +129,7 @@ export default function SkillsPage() {
           </div>
         </div>
       </section>
+      <div className="wrap"><AdSlot slot={AD_SLOTS.article} /></div>
       <section className="src wrap">
         <div className="in">
           <h2>Where our jobs come from</h2>

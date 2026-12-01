@@ -118,6 +118,11 @@ for (const [name, aliases] of COUNTRY_LIST) {
 COUNTRY_NAME.set("us", "United States");
 COUNTRY_NAME.set("uk", "United Kingdom");
 export const COUNTRIES = new Set(COUNTRY_LIST.map(([n]) => n));
+const NAME_TO_CODE = new Map<string, string>();
+NAME_TO_CODE.set("United Kingdom", "GB");
+for (const [code, name] of COUNTRY_CODE) if (!NAME_TO_CODE.has(name) && code !== "uk") NAME_TO_CODE.set(name, code.toUpperCase());
+/** ISO 3166 two-letter code for a country name we know, e.g. "India" -> "IN". */
+export const countryCode = (name: string): string | undefined => NAME_TO_CODE.get(name);
 
 /* Multi-country areas. */
 const GROUPS: [string, RegExp][] = [
