@@ -78,6 +78,15 @@ input,select{background:var(--bg);border:1px solid color-mix(in srgb,var(--ink) 
 .grow{font:800 22px Archivo,sans-serif;color:var(--go);white-space:nowrap}
 .bar{height:10px;border-radius:5px;background:var(--panel);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);border-radius:5px}
 .sk small{color:var(--muted);font-size:13px}
+.grow.down{color:var(--muted)}
+.sk-h{font-size:24px;margin:8px 0 14px}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;padding-bottom:30px}
+.fld{border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.fld h3{font-size:18px;margin:0 0 8px}
+.fld ol{margin:0;padding-left:20px;display:grid;gap:6px}
+.fld li{font-size:15px}
+.fld li span{color:var(--muted);font-size:13px;margin-left:6px}
+.fld li a[target]{font-size:13px;margin-left:8px;color:var(--accink)}
 .learn{display:flex;flex-wrap:wrap;gap:6px}
 .learn a{font-size:14px;padding:6px 10px;border-radius:7px;border:1px solid var(--line);text-decoration:none;font-weight:500}
 .learn a:hover{border-color:var(--ink)}

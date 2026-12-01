@@ -60,28 +60,62 @@ export function detectMode(...texts: (string | undefined | null | boolean)[]): W
   return "Onsite";
 }
 
-const SKILLS = [
-  "Python", "JavaScript", "TypeScript", "React", "Next.js", "Node.js", "Go", "Java", "Kotlin", "Swift", "Rust", "C#", "C++", "PHP", "Ruby",
-  "SQL", "PostgreSQL", "MySQL", "MongoDB", "Redis", "Kafka", "Spark", "Airflow", "dbt", "Snowflake",
-  "AWS", "Azure", "GCP", "Kubernetes", "Docker", "Terraform", "CI/CD", "Linux",
-  "PyTorch", "TensorFlow", "LLMs", "Machine learning", "Computer vision", "NLP",
-  "Figma", "UX research", "Prototyping", "Design systems",
-  "Power BI", "Tableau", "Analytics", "Copywriting", "Prompt engineering", "Cloud security", "Incident response", "SIEM", "Excel", "SEO", "Salesforce", "HubSpot", "Flutter", "React Native", "GraphQL", "Playwright",
+// Skill names and the words that count as a mention. Covers tech, data, design, marketing, sales and business roles.
+export const SKILL_TERMS: [string, string[]][] = [
+  ["Python", ["python"]], ["JavaScript", ["javascript"]], ["TypeScript", ["typescript"]], ["React", ["react", "react.js", "reactjs"]], ["Next.js", ["next.js", "nextjs"]],
+  ["Node.js", ["node.js", "nodejs"]], ["Vue", ["vue", "vue.js"]], ["Angular", ["angular"]], ["Go", []], ["Java", ["java"]], ["Kotlin", ["kotlin"]], ["Swift", []],
+  ["Rust", ["rust"]], ["C#", ["c#"]], [".NET", [".net", "dotnet"]], ["C++", ["c++"]], ["PHP", ["php"]], ["Ruby", ["ruby", "rails"]], ["Django", ["django"]],
+  ["Spring", ["spring boot"]], ["GraphQL", ["graphql"]], ["REST APIs", ["rest api", "restful", "rest apis"]], ["Microservices", ["microservices"]],
+  ["Flutter", ["flutter"]], ["React Native", ["react native"]],
+  ["SQL", ["sql"]], ["PostgreSQL", ["postgresql", "postgres"]], ["MySQL", ["mysql"]], ["MongoDB", ["mongodb"]], ["Redis", ["redis"]], ["Kafka", ["kafka"]],
+  ["Spark", ["spark", "pyspark"]], ["Airflow", ["airflow"]], ["dbt", ["dbt"]], ["Snowflake", ["snowflake"]], ["Databricks", ["databricks"]], ["Data engineering", ["data engineering", "etl", "data pipelines"]],
+  ["AWS", ["aws", "amazon web services"]], ["Azure", ["azure"]], ["GCP", ["gcp", "google cloud"]], ["Kubernetes", ["kubernetes", "k8s"]], ["Docker", ["docker"]],
+  ["Terraform", ["terraform"]], ["CI/CD", ["ci/cd", "continuous integration"]], ["Linux", ["linux"]], ["DevOps", ["devops"]], ["SRE", ["sre", "site reliability"]],
+  ["Machine learning", ["machine learning", "ml models"]], ["LLMs", ["llm", "llms", "large language model", "large language models", "generative ai", "genai", "gen ai"]],
+  ["Prompt engineering", ["prompt engineering"]], ["PyTorch", ["pytorch"]], ["TensorFlow", ["tensorflow"]], ["Computer vision", ["computer vision"]], ["NLP", ["nlp", "natural language processing"]],
+  ["MLOps", ["mlops"]], ["Statistics", ["statistics", "statistical"]], ["Data analysis", ["data analysis", "data analytics"]], ["R", []],
+  ["Excel", ["ms excel", "microsoft excel", "advanced excel", "excel skills", "excel spreadsheets", "spreadsheets"]], ["Power BI", ["power bi"]], ["Tableau", ["tableau"]], ["Looker", ["looker"]], ["Analytics", ["analytics"]],
+  ["Figma", ["figma"]], ["UX research", ["ux research", "user research", "usability testing"]], ["UI design", ["ui design", "interaction design", "visual design"]],
+  ["Prototyping", ["prototyping"]], ["Design systems", ["design system", "design systems"]], ["Adobe Creative Suite", ["photoshop", "illustrator", "adobe creative", "indesign"]],
+  ["Video editing", ["video editing", "premiere pro", "after effects"]],
+  ["SEO", ["seo", "search engine optimization", "search engine optimisation"]], ["SEM / Google Ads", ["sem", "google ads", "ppc", "paid search", "adwords"]],
+  ["Paid social", ["meta ads", "facebook ads", "paid social", "linkedin ads", "tiktok ads"]], ["Social media", ["social media"]], ["Content marketing", ["content marketing", "content strategy"]],
+  ["Copywriting", ["copywriting", "copywriter"]], ["Email marketing", ["email marketing", "lifecycle marketing", "crm marketing"]], ["Marketing automation", ["marketing automation", "marketo", "braze", "klaviyo"]],
+  ["Google Analytics", ["google analytics", "ga4"]], ["Growth marketing", ["growth marketing", "performance marketing"]], ["Brand marketing", ["brand marketing", "brand strategy"]],
+  ["Salesforce", ["salesforce"]], ["HubSpot", ["hubspot"]], ["CRM", ["crm"]], ["B2B sales", ["b2b sales", "saas sales", "enterprise sales"]], ["Account management", ["account management", "account manager"]],
+  ["Business development", ["business development", "lead generation"]], ["Customer success", ["customer success"]], ["Negotiation", ["negotiation"]],
+  ["Project management", ["project management", "pmp"]], ["Product management", ["product management", "product roadmap"]], ["Agile", ["agile", "scrum", "kanban"]], ["Jira", ["jira"]],
+  ["Financial modeling", ["financial modeling", "financial modelling", "fp&a"]], ["Accounting", ["accounting", "gaap", "ifrs", "bookkeeping"]], ["SAP", ["sap"]],
+  ["Cybersecurity", ["cybersecurity", "cyber security", "information security", "infosec"]], ["Cloud security", ["cloud security"]], ["Incident response", ["incident response"]],
+  ["SIEM", ["siem", "splunk"]], ["Penetration testing", ["penetration testing", "pentest", "pen testing"]], ["Networking", ["networking", "tcp/ip", "ccna"]],
+  ["Test automation", ["test automation", "selenium", "cypress", "playwright"]],
 ];
-const SKILL_RE = SKILLS.map((s) => [s, new RegExp(`(^|[^a-z0-9])${s.replace(/[.+#/]/g, (c) => "\\" + c).replace(/ /g, "[ -]?")}([^a-z0-9]|$)`, "i")] as const);
+const esc = (t: string) => t.replace(/[.+#/&()]/g, (c) => "\\" + c).replace(/ /g, "[ -]?");
+const SKILL_RE = SKILL_TERMS.filter(([, terms]) => terms.length).map(([name, terms]) => [name, new RegExp(`(^|[^a-z0-9])(${terms.map(esc).join("|")})([^a-z0-9]|$)`, "i")] as const);
+const MAX_SKILLS = 8;
 
-/** Pick known skills mentioned in the text (and the source's own tags), max 6. */
+/** Pick known skills mentioned in the text (and the source's own tags), at most 8. */
 export function extractSkills(text: string, tags: string[] = []): string[] {
   const found = new Set<string>();
   const hay = text + " " + tags.join(" ");
+  // "Go" and "R" are ordinary words, so they need context.
+  if (/\b(golang|go(?= developer| engineer|,| and| or|\/|\)))/i.test(hay) || /\bGo\b(?![- ]to\b| through| beyond| further| live| ahead| above|-[Ll]ive)/.test(hay)) found.add("Go");
+  if (/(^|[\s,(\/])R(?=[\s,)\/]|$)(?! &)/.test(hay) && /\b(statistic|data|analytics|python|sql)/i.test(hay)) found.add("R");
+  if (/\bSwift(UI)?\b/.test(hay) && /\b(ios|xcode|apple|swiftui)\b/i.test(hay)) found.add("Swift");
   for (const [name, re] of SKILL_RE) {
-    const hit = name === "Go" ? /\b(golang|go(?= developer| engineer|,| and| or|\/|\)))/i.test(hay) || /\bGo\b(?! to| through| beyond| further)/.test(hay) : re.test(hay);
-    if (hit) found.add(name);
-    if (found.size >= 6) break;
+    if (found.size >= MAX_SKILLS) break;
+    if (re.test(hay)) found.add(name);
   }
-  return [...found];
+  return [...found].slice(0, MAX_SKILLS);
 }
 
+// Skills that are ordinary words; a stored tag alone isn't proof, the text must show them.
+const AMBIGUOUS = new Set(["Go", "R", "Swift"]);
+
+/** Re-read a saved job's skills with the current skill list, keeping its earlier tags except the ambiguous ones. */
+export function refreshSkills(j: { title: string; summary?: string; skills: string[] }): string[] {
+  return extractSkills(`${j.title} ${j.summary ?? ""}`, j.skills.filter((s) => !AMBIGUOUS.has(s)));
+}
 
 /** Split a free-form location like "Bengaluru, Karnataka, India" or "Remote - Europe" into city, state and country. */
 export function splitLocation(loc: string | undefined | null, mode: WorkMode): { city: string; country: string; region?: string } {

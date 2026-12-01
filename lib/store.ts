@@ -186,23 +186,6 @@ export async function similarJobs(job: Job, n = 3): Promise<LiteJob[]> {
     .map(toLite);
 }
 
-/** How many open jobs mention any skill in each group. */
-export async function skillCounts(groups: string[][]): Promise<{ counts: number[]; total: number }> {
-  if (dbOn()) {
-    try {
-      const [{ total }] = await q<{ total: number }>("select count(*)::int as total from jobs where expired_at is null");
-      const counts = await Promise.all(
-        groups.map(async (g) => (await q<{ n: number }>("select count(*)::int as n from jobs where expired_at is null and skills && $1::text[]", [g]))[0].n),
-      );
-      return { counts, total };
-    } catch (e) {
-      dbFailed(e);
-    }
-  }
-  const open = getJobData().jobs.filter((j) => !j.expiredAt);
-  return { counts: groups.map((g) => open.filter((j) => j.skills.some((x) => g.includes(x))).length), total: open.length };
-}
-
 /** Newest job ids to pre-render at build time; the rest render on first visit. */
 export async function prerenderIds(n = 300): Promise<string[]> {
   if (hasDb()) return [];

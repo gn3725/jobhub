@@ -29,6 +29,8 @@ import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
 import { fetchHimalayas, fetchJobicy, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
 import { fetchAshby, fetchBamboo, fetchBreezy, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
 import { discoveredBoards } from "../lib/sources/discover";
+import { recordSkillStats } from "../lib/skills";
+import { refreshSkills } from "../lib/normalize";
 import { addDiscovered, boardKey, pickBatch, recordResult, serializeBoards, type BoardEntry } from "../lib/boards";
 
 const root = path.resolve(__dirname, "..");
@@ -155,7 +157,8 @@ async function main() {
   }
   for (const r of results) if (!feeds.has(r.source)) feeds.set(r.source, { ok: !r.error, complete: false });
   // One clean country / state / city for every job, including ones saved before this existed.
-  prev = prev.map(tidyPlace);
+  // Re-read skills too, so jobs saved earlier pick up newly added skills.
+  prev = prev.map((j) => ({ ...tidyPlace(j), skills: refreshSkills(j) }));
   const fresh = mergeJobs(results.map((r) => r.jobs.map(tidyPlace)), cfg.maxAgeDays ?? 90, Date.now());
   if (fresh.length === 0) {
     console.error("No jobs fetched from any source; keeping the previous data/jobs.json.");
@@ -191,6 +194,10 @@ async function main() {
   const summary = results.filter((r) => r.jobs.length || r.error).map((r) => ({ source: r.source, count: r.jobs.length, ...(r.error ? { error: r.error.slice(0, 120) } : {}) }));
   await writeFile(jobsFile, JSON.stringify({ updatedAt: now, sources: summary, jobs }) + "\n");
   await writeFile(boardsFile, serializeBoards(now, registry));
+  // Monthly skill counts for the Trending skills page.
+  const statsFile = path.join(root, "data/skill-stats.json");
+  const prevStats = existsSync(statsFile) ? JSON.parse(await readFile(statsFile, "utf8")) : null;
+  await writeFile(statsFile, JSON.stringify(recordSkillStats(prevStats, all, now)) + "\n");
   console.log(`Wrote ${jobs.length} jobs to data/jobs.json and ${registry.length} boards to data/boards.json`);
 }
 
