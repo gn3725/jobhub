@@ -220,7 +220,7 @@
       "maxJobs": 40
     },
     {
-      "company": "Nestl\u00e9",
+      "company": "Nestlé",
       "origin": "https://www.nestle.com",
       "maxJobs": 40
     },
@@ -408,6 +408,91 @@
       "company": "Ola",
       "origin": "https://www.olacabs.com",
       "maxJobs": 60
+    },
+    {
+      "company": "Zalando",
+      "origin": "https://jobs.zalando.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Mercado Libre",
+      "origin": "https://careers-meli.mercadolibre.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Etsy",
+      "origin": "https://careers.etsy.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Wayfair",
+      "origin": "https://www.aboutwayfair.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Ocado",
+      "origin": "https://careers.ocadogroup.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Allegro",
+      "origin": "https://jobs.allegro.eu",
+      "maxJobs": 40
+    },
+    {
+      "company": "Jumia",
+      "origin": "https://group.jumia.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Meesho",
+      "origin": "https://www.meesho.io",
+      "maxJobs": 40
+    },
+    {
+      "company": "Zepto",
+      "origin": "https://www.zeptonow.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "BigBasket",
+      "origin": "https://careers.bigbasket.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Lazada",
+      "origin": "https://www.lazada.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Shopee",
+      "origin": "https://careers.shopee.sg",
+      "maxJobs": 40
+    },
+    {
+      "company": "Rakuten",
+      "origin": "https://rakuten.careers",
+      "maxJobs": 40
+    },
+    {
+      "company": "Booking.com",
+      "origin": "https://jobs.booking.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Delivery Hero",
+      "origin": "https://careers.deliveryhero.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Namshi",
+      "origin": "https://www.namshi.com",
+      "maxJobs": 40
+    },
+    {
+      "company": "Instacart",
+      "origin": "https://instacart.careers",
+      "maxJobs": 40
     }
   ],
   "_comment_careerSites": "Company career sites, read through their sitemap and the JobPosting data on each job page, obeying robots.txt. Add a company with just its careers site origin; jobUrlPattern is optional. Sites that block bots or publish no JobPosting data are skipped, and the ingest log says which.",
@@ -533,13 +618,18 @@
       "messagebird",
       "bolt",
       "personio"
+    ],
+    "workday": [
+      "walmart.wd5/WalmartExternal",
+      "target.wd5/targetcareers"
     ]
   },
   "boardLimits": {
     "jobsPerBoard": 60,
-    "discoveredPerRun": 1500,
+    "discoveredPerRun": 6000,
     "jobsPerSeed": 300,
-    "parallel": 10
+    "parallel": 12,
+    "refreshDays": 1
   },
   "maxJobs": 12000,
   "maxAgeDays": 90,
@@ -547,9 +637,10 @@
   "keepExpiredDays": 30,
   "verifyPerRun": 600,
   "discovery": {
-    "collections": 1,
+    "collections": 3,
     "maxPagesPerPattern": 40,
     "budgetMinutes": 150,
     "maxBoards": 50000
-  }
+  },
+  "dbMaxJobs": 95000
 }
