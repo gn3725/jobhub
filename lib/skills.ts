@@ -16,10 +16,23 @@ export interface SkillInfo {
   learn: LearnLink[];
 }
 
+/** Who asks for a skill this month: top roles, companies, countries, other skills asked for alongside it, and pay. */
+export interface SkillDetail {
+  roles: [string, number][];
+  companies: [string, number][];
+  countries: [string, number][];
+  paired: [string, number][];
+  /** How many open jobs these details were counted from */
+  n: number;
+  remote: number;
+  /** Median of the yearly US-dollar pay ranges listed with it, and how many jobs that came from */
+  payUsd?: { median: number; jobs: number };
+}
+
 /** Monthly counts written by the daily update: month "YYYY-MM" → open jobs and how many mention each skill. */
 export interface SkillStats {
   updatedAt: string | null;
-  months: Record<string, { jobs: number; skills: Record<string, number> }>;
+  months: Record<string, { jobs: number; skills: Record<string, number>; info?: Record<string, SkillDetail> }>;
 }
 
 type L = [string, string, string];
@@ -112,16 +125,67 @@ export function skillInfo(name: string): SkillInfo {
 
 export const ALL_SKILLS = SKILL_TERMS.map(([n]) => n);
 
-/** Count skills across open jobs into this month's bucket; keep the last 13 months. */
-export function recordSkillStats(prev: SkillStats | null, jobs: { skills: string[]; expiredAt?: string }[], now: string): SkillStats {
+type StatJob = { skills: string[]; expiredAt?: string; role?: string; company?: string; country?: string; mode?: string; pay?: string | null };
+
+/** Midpoint of a yearly US-dollar range like "$120,000 – $150,000" or "USD 90k-110k"; null for other currencies or hourly pay. */
+export function usdYearly(pay: string | null | undefined): number | null {
+  if (!pay || !/(^|[^A-Za-z])(\$|USD)/.test(pay) || /(CA|AU|A|C|NZ|S|HK|MX|R)\$|CAD|AUD|SGD|hour|hr\b|month/i.test(pay)) return null;
+  const nums = [...pay.matchAll(/(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?([kK])?/g)].map((m) => parseFloat(m[1].replace(/,/g, "")) * (m[2] ? 1000 : 1)).filter((n) => n >= 15000 && n <= 1500000);
+  if (!nums.length) return null;
+  return Math.round(nums.slice(0, 2).reduce((x, y) => x + y, 0) / Math.min(2, nums.length));
+}
+
+const topN = (m: Map<string, number>, n: number): [string, number][] => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n);
+const bump = (m: Map<string, number>, k: string | undefined) => {
+  if (k && k !== "—") m.set(k, (m.get(k) ?? 0) + 1);
+};
+
+/** Count skills across open jobs into this month's bucket, with who hires for each; keep the last 13 months. */
+export function recordSkillStats(prev: SkillStats | null, jobs: StatJob[], now: string): SkillStats {
   const month = now.slice(0, 7);
   const open = jobs.filter((j) => !j.expiredAt);
   const skills: Record<string, number> = {};
-  for (const j of open) for (const s of j.skills) skills[s] = (skills[s] ?? 0) + 1;
-  const months = { ...(prev?.months ?? {}), [month]: { jobs: open.length, skills } };
+  const acc = new Map<string, { roles: Map<string, number>; companies: Map<string, number>; countries: Map<string, number>; paired: Map<string, number>; remote: number; pay: number[] }>();
+  for (const j of open) {
+    const usd = usdYearly(j.pay);
+    for (const s of j.skills) {
+      skills[s] = (skills[s] ?? 0) + 1;
+      let a = acc.get(s);
+      if (!a) acc.set(s, (a = { roles: new Map(), companies: new Map(), countries: new Map(), paired: new Map(), remote: 0, pay: [] }));
+      bump(a.roles, j.role);
+      bump(a.companies, j.company);
+      bump(a.countries, j.mode === "Remote" && (j.country === "Worldwide" || !j.country) ? "Remote (anywhere)" : j.country);
+      for (const o of j.skills) if (o !== s) bump(a.paired, o);
+      if (j.mode === "Remote") a.remote++;
+      if (usd) a.pay.push(usd);
+    }
+  }
+  const info: Record<string, SkillDetail> = {};
+  for (const [s, a] of acc) {
+    const pay = a.pay.sort((x, y) => x - y);
+    info[s] = {
+      roles: topN(a.roles, 4), companies: topN(a.companies, 8), countries: topN(a.countries, 6), paired: topN(a.paired, 6), n: skills[s], remote: a.remote,
+      ...(pay.length >= 5 ? { payUsd: { median: Math.round(pay[Math.floor(pay.length / 2)] / 1000) * 1000, jobs: pay.length } } : {}),
+    };
+  }
+  const months = { ...(prev?.months ?? {}), [month]: { jobs: open.length, skills, info } };
   const keep = Object.keys(months).sort().slice(-13);
   return { updatedAt: now, months: Object.fromEntries(keep.map((m) => [m, months[m]])) };
 }
+
+/** Everything the skill page needs: this month's numbers, rank, history and who hires. */
+export function skillReport(stats: SkillStats, name: string) {
+  const t = trends(stats);
+  const idx = t.rows.findIndex((r) => r.name === name);
+  if (idx < 0 || !t.month) return null;
+  const history = Object.keys(stats.months).sort().map((m) => {
+    const b = stats.months[m];
+    return { month: m, jobs: b.skills[name] ?? 0, share: b.jobs ? (100 * (b.skills[name] ?? 0)) / b.jobs : 0 };
+  });
+  return { ...t.rows[idx], rank: idx + 1, of: t.rows.length, month: t.month, previous: t.previous, total: t.total, history, detail: stats.months[t.month].info?.[name] ?? null };
+}
+
+export const skillSlug = (name: string) => name.toLowerCase().replace(/\+/g, "plus").replace(/#/g, "sharp").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 export interface TrendRow extends SkillInfo {
   jobs: number;
@@ -130,6 +194,8 @@ export interface TrendRow extends SkillInfo {
   /** Change in share versus last month, in percent; null when there's no earlier month */
   growth: number | null;
 }
+
+const MIN_COMPARE = 20;
 
 /** Rank skills for the page: this month's demand and growth against the previous month. */
 export function trends(stats: SkillStats): { month: string | null; previous: string | null; total: number; rows: TrendRow[] } {
@@ -143,7 +209,8 @@ export function trends(stats: SkillStats): { month: string | null; previous: str
     .map(([name, jobs]) => {
       const share = cur.jobs ? (100 * jobs) / cur.jobs : 0;
       const before = prev && prev.jobs ? (100 * (prev.skills[name] ?? 0)) / prev.jobs : null;
-      const growth = before === null ? null : before === 0 ? 100 : Math.round(((share - before) / before) * 100);
+      // Too few jobs last month to compare fairly: call it new rather than show a huge percentage.
+      const growth = before === null || (prev!.skills[name] ?? 0) < MIN_COMPARE ? null : Math.round(((share - before) / before) * 100);
       return { ...skillInfo(name), jobs, share, growth };
     })
     .sort((a, b) => b.jobs - a.jobs);

@@ -23,20 +23,57 @@ test("recordSkillStats counts open jobs per month and keeps 13 months", () => {
   for (let m = 1; m <= 15; m++) st = recordSkillStats(st, [{ skills: ["SQL"] }], `2026-${String(((m - 1) % 12) + 1).padStart(2, "0")}-05T00:00:00Z`.replace(/^2026-(\d\d)/, (x, mm) => (m > 12 ? `2027-${mm}` : x)));
   assert.equal(Object.keys(st!.months).length, 13);
   const s = recordSkillStats(null, [{ skills: ["SQL", "Python"] }, { skills: ["SQL"] }, { skills: ["Python"], expiredAt: "x" }], "2026-11-30T01:00:00Z");
-  assert.deepEqual(s.months["2026-11"], { jobs: 2, skills: { SQL: 2, Python: 1 } });
+  const { info: _i, ...counts } = s.months["2026-11"];
+  assert.deepEqual(counts, { jobs: 2, skills: { SQL: 2, Python: 1 } });
 });
 
-test("trends ranks by demand and compares share with last month", () => {
+test("trends ranks by demand and compares share with last month (needs 20+ jobs last month)", () => {
   const t = trends({
     updatedAt: null,
     months: { "2026-10": { jobs: 100, skills: { SQL: 20, SEO: 5 } }, "2026-11": { jobs: 200, skills: { SQL: 40, SEO: 20, Figma: 4 } } },
   });
   assert.equal(t.month, "2026-11");
   assert.equal(t.previous, "2026-10");
-  assert.deepEqual(t.rows.map((r) => [r.name, r.growth]), [["SQL", 0], ["SEO", 100], ["Figma", 100]]);
+  assert.deepEqual(t.rows.map((r) => [r.name, r.growth]), [["SQL", 0], ["SEO", null], ["Figma", null]]);
   assert.equal(t.rows[1].field, "Marketing");
 });
 
 test("every skill has learn links", () => {
   for (const n of ["Python", "SEO", "Negotiation", "Some new skill"]) assert.ok(skillInfo(n).learn.length >= 1, n);
+});
+
+import { skillReport, skillSlug, usdYearly } from "./skills";
+
+test("usdYearly reads yearly US-dollar ranges only", () => {
+  assert.equal(usdYearly("$120,000 - $150,000 USD"), 135000);
+  assert.equal(usdYearly("USD 90k–110k"), 100000);
+  assert.equal(usdYearly("CA$100,000 - CA$120,000"), null);
+  assert.equal(usdYearly("$40 - $60 per hour"), null);
+  assert.equal(usdYearly("EUR 60,000"), null);
+});
+
+test("recordSkillStats notes who hires for each skill, and skillReport ranks it", () => {
+  const jobs = [
+    { skills: ["SQL", "Python"], role: "Data & AI", company: "Acme", country: "India", mode: "Onsite", pay: "$100,000 - $120,000" },
+    { skills: ["SQL"], role: "Engineering", company: "Acme", country: "Worldwide", mode: "Remote" },
+    { skills: ["SQL", "Tableau"], role: "Data & AI", company: "Beta", country: "India", mode: "Hybrid" },
+  ];
+  const st = recordSkillStats(null, jobs, "2026-12-02T00:00:00Z");
+  const i = st.months["2026-12"].info!.SQL;
+  assert.deepEqual(i.roles, [["Data & AI", 2], ["Engineering", 1]]);
+  assert.deepEqual(i.companies[0], ["Acme", 2]);
+  assert.deepEqual(i.countries, [["India", 2], ["Remote (anywhere)", 1]]);
+  assert.deepEqual(i.paired, [["Python", 1], ["Tableau", 1]]);
+  assert.equal(i.remote, 1);
+  const r = skillReport(st, "SQL")!;
+  assert.equal(r.rank, 1);
+  assert.equal(r.jobs, 3);
+  assert.equal(skillReport(st, "Nope"), null);
+});
+
+test("skillSlug makes clean, unique URLs", () => {
+  assert.equal(skillSlug("C++"), "cplusplus");
+  assert.equal(skillSlug("C#"), "csharp");
+  assert.equal(skillSlug("SEM / Google Ads"), "sem-google-ads");
+  assert.equal(skillSlug(".NET"), "net");
 });

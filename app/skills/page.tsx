@@ -1,46 +1,32 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import stats from "@/data/skill-stats.json";
-import { trends, type Field, type SkillStats, type TrendRow } from "@/lib/skills";
+import { skillSlug, trends, type Field, type SkillStats, type TrendRow } from "@/lib/skills";
+import { growthLabel, monthName, pct } from "@/lib/skillfmt";
 
-export const metadata: Metadata = { title: "Trending skills", description: "The skills employers ask for most this month, from real job postings, with free places to learn them." };
+export const metadata: Metadata = { title: "Trending skills", description: "The skills employers ask for most this month, counted from real job postings, with who is hiring and free places to learn them." };
 
 export const revalidate = 3600;
 
 const FIELDS: Field[] = ["Software", "Data & AI", "Cloud & DevOps", "Security", "Design", "Marketing", "Sales", "Business"];
-const monthName = (m: string | null) => (m ? new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" }) : "");
-const pct = (n: number) => (n > 0 && n < 0.1 ? "<0.1%" : (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10) + "%");
-const growthLabel = (g: number | null) => (g === null ? "" : g > 0 ? `+${g}%` : `${g}%`);
+const fieldId = (f: string) => "f-" + skillSlug(f);
 
-function SkillCard({ r, max, total }: { r: TrendRow; max: number; total: number }) {
-  return (
-    <div className="sk">
-      <div className="sk-top">
-        <h3>{r.name}</h3>
-        <span className={`grow${r.growth !== null && r.growth < 0 ? " down" : ""}`}>{r.growth === null ? pct(r.share) : growthLabel(r.growth)}</span>
-      </div>
-      <div>{r.blurb}</div>
-      <div className="bar"><i style={{ width: `${Math.max(4, (100 * r.jobs) / max)}%` }} /></div>
-      <small>
-        Asked for in {r.jobs.toLocaleString("en")} of {total.toLocaleString("en")} open jobs ({pct(r.share)}){r.growth !== null ? ` · ${growthLabel(r.growth)} vs last month` : ""}
-      </small>
-      <div className="learn">
-        {r.learn.map((l) => (
-          <a key={l.url} href={l.url} target="_blank" rel="noopener">{l.name} <em>{l.cost}</em></a>
-        ))}
-      </div>
-      <Link href={`/?q=${encodeURIComponent(r.name)}`} style={{ fontSize: 14, fontWeight: 600, color: "var(--accink)" }}>
-        See jobs needing {r.name} →
-      </Link>
-    </div>
-  );
+function Change({ g }: { g: number | null }) {
+  if (g === null) return <span className="muted">new</span>;
+  return <span className={g > 0 ? "up" : g < 0 ? "down" : "muted"}>{g > 0 ? "▲" : g < 0 ? "▼" : "•"} {growthLabel(g)}</span>;
 }
 
 export default function SkillsPage() {
-  const t = trends(stats as SkillStats);
+  const st = stats as unknown as SkillStats;
+  const t = trends(st);
+  const info = (t.month && st.months[t.month].info) || {};
   const max = Math.max(1, ...t.rows.map((r) => r.jobs));
-  // Ignore tiny counts when ranking growth, so one or two postings can't top the list.
-  const rising = t.previous ? t.rows.filter((r) => r.growth !== null && r.growth > 0 && r.jobs >= Math.max(10, t.total / 500)).sort((a, b) => b.growth! - a.growth!).slice(0, 6) : [];
+  const top = t.rows.slice(0, 20);
+  const rising = t.previous ? t.rows.filter((r) => r.growth !== null && r.growth > 0 && r.jobs >= Math.max(20, t.total / 500)).sort((a, b) => b.growth! - a.growth!).slice(0, 6) : [];
+  const byField = FIELDS.map((f) => ({ f, rows: t.rows.filter((r) => r.field === f) })).filter((x) => x.rows.length);
+  const fieldTotals = byField.map((x) => ({ f: x.f, n: x.rows.reduce((a, r) => a + r.jobs, 0) })).sort((a, b) => b.n - a.n);
+  const lead = t.rows[0];
+  const remotePct = (r: TrendRow) => (info[r.name] ? Math.round((100 * info[r.name].remote) / Math.max(1, info[r.name].n ?? r.jobs)) : null);
   return (
     <>
       <section className="wrap">
@@ -49,44 +35,90 @@ export default function SkillsPage() {
             <div>
               <h1>Skills employers want right now</h1>
               <p>
-                Counted from {t.total.toLocaleString("en")} open jobs on Jobhub in {monthName(t.month)}, across tech, data, design, marketing, sales and business roles.
-                {t.previous ? ` Growth compares each skill's share of openings with ${monthName(t.previous)}.` : " Month-on-month growth appears once next month's numbers are in."}
-                {" "}Every skill links to free or low-cost courses on other sites.
+                Counted from every open job on Jobhub in {monthName(t.month)}. Updated daily, compared month to month. Pick a skill to see who is hiring for it, where, what it pays and where to learn it for free.
               </p>
             </div>
           </div>
-          <h2 className="sk-h">Most in demand</h2>
-          <div className="skills">
-            {t.rows.slice(0, 12).map((r) => <SkillCard key={r.name} r={r} max={max} total={t.total} />)}
+
+          <div className="tiles">
+            <div className="tile"><b>{t.total.toLocaleString("en")}</b><span>open jobs analysed</span></div>
+            <div className="tile"><b>{t.rows.length}</b><span>skills tracked across 8 fields</span></div>
+            {lead && <div className="tile"><b>{lead.name}</b><span>most requested, in {pct(lead.share)} of jobs</span></div>}
+            {fieldTotals[0] && <div className="tile"><b>{fieldTotals[0].f}</b><span>field with the most skill mentions</span></div>}
           </div>
+
+          <nav className="chips" aria-label="Jump to a field">
+            <a className="chip on" href="#top">Top 20</a>
+            {rising.length > 0 && <a className="chip" href="#rising">Rising</a>}
+            {byField.map(({ f }) => <a key={f} className="chip" href={`#${fieldId(f)}`}>{f}</a>)}
+          </nav>
+
+          <h2 className="sk-h" id="top">Top 20 skills this month</h2>
+          <div className="sktable" role="table" aria-label="Top 20 skills">
+            <div className="skrow skhead" role="row">
+              <span role="columnheader">#</span><span role="columnheader">Skill</span><span role="columnheader" className="hide-sm">Field</span>
+              <span role="columnheader">Open jobs</span><span role="columnheader">Change</span><span role="columnheader" className="hide-sm">Remote</span><span role="columnheader" className="hide-sm">Hired most as</span>
+            </div>
+            {top.map((r, i) => (
+              <div className="skrow" role="row" key={r.name}>
+                <span className="rank">{i + 1}</span>
+                <span><Link href={`/skills/${skillSlug(r.name)}`} className="skname">{r.name}</Link></span>
+                <span className="hide-sm muted">{r.field}</span>
+                <span className="skjobs">
+                  <span>{r.jobs.toLocaleString("en")} <em>· {pct(r.share)}</em></span>
+                  <span className="bar"><i style={{ width: `${Math.max(3, (100 * r.jobs) / max)}%` }} /></span>
+                </span>
+                <span><Change g={r.growth} /></span>
+                <span className="hide-sm">{remotePct(r) ?? "–"}{remotePct(r) !== null ? "%" : ""}</span>
+                <span className="hide-sm muted">{info[r.name]?.roles[0]?.[0] ?? "–"}</span>
+              </div>
+            ))}
+          </div>
+          <p className="note">
+            Open jobs = openings that mention the skill. Change = how its share of all openings moved since {t.previous ? monthName(t.previous) : "last month"}
+            {t.previous ? "" : " (shown from next month)"}. Remote = share of those openings that are remote.
+          </p>
+
           {rising.length > 0 && (
             <>
-              <h2 className="sk-h">Rising fastest since {monthName(t.previous)}</h2>
-              <div className="skills">
-                {rising.map((r) => <SkillCard key={r.name} r={r} max={max} total={t.total} />)}
+              <h2 className="sk-h" id="rising">Rising fastest since {monthName(t.previous)}</h2>
+              <div className="rise">
+                {rising.map((r) => (
+                  <Link key={r.name} href={`/skills/${skillSlug(r.name)}`} className="risecard">
+                    <b>{r.name}</b>
+                    <span className="up">▲ {growthLabel(r.growth)}</span>
+                    <small>{r.jobs.toLocaleString("en")} jobs · {r.field}</small>
+                  </Link>
+                ))}
               </div>
             </>
           )}
+
           <h2 className="sk-h">By field</h2>
           <div className="fields">
-            {FIELDS.map((f) => {
-              const rows = t.rows.filter((r) => r.field === f).slice(0, 8);
-              if (!rows.length) return null;
-              return (
-                <div className="fld" key={f}>
-                  <h3>{f}</h3>
-                  <ol>
-                    {rows.map((r) => (
-                      <li key={r.name}>
-                        <Link href={`/?q=${encodeURIComponent(r.name)}`}>{r.name}</Link>
-                        <span>{pct(r.share)}{r.growth !== null ? ` · ${growthLabel(r.growth)}` : ""}</span>
-                        <a href={r.learn[0].url} target="_blank" rel="noopener">Learn</a>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              );
-            })}
+            {byField.map(({ f, rows }) => (
+              <div className="fld" key={f} id={fieldId(f)}>
+                <h3>{f}</h3>
+                <ol>
+                  {rows.slice(0, 8).map((r) => (
+                    <li key={r.name}>
+                      <Link href={`/skills/${skillSlug(r.name)}`}>{r.name}</Link>
+                      <span>{r.jobs.toLocaleString("en")} jobs{r.growth !== null ? ` · ${growthLabel(r.growth)}` : ""}</span>
+                    </li>
+                  ))}
+                </ol>
+                {rows.length > 8 && <small className="muted">+{rows.length - 8} more: {rows.slice(8, 14).map((r, i) => <span key={r.name}>{i ? ", " : ""}<Link href={`/skills/${skillSlug(r.name)}`}>{r.name}</Link></span>)}</small>}
+              </div>
+            ))}
+          </div>
+
+          <div className="how">
+            <h2>How we count</h2>
+            <ul>
+              <li>Every day we read each open job on Jobhub and note which of about 100 known skills it mentions, in the title, description or the employer&apos;s own tags.</li>
+              <li>A skill&apos;s share is the percentage of all open jobs that mention it, so months with more or fewer jobs compare fairly.</li>
+              <li>Learning links go to free or low-cost courses on other sites; we aren&apos;t paid for them.</li>
+            </ul>
           </div>
         </div>
       </section>
