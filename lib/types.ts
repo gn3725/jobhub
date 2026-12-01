@@ -48,7 +48,7 @@ export interface Job {
   details?: JobSection[];
   /** Which fetch produced it (e.g. "greenhouse:stripe", "Site:Adobe"); used to tell when it was removed. */
   feed?: string;
-  /** ISO time Jobhub first and last saw it listed at the source. */
+  /** ISO time the site first and last saw it listed at the source. */
   firstSeen?: string;
   lastSeen?: string;
   /** ISO time it was found removed from the source. Expired jobs stay on the site for a while, marked as closed. */
