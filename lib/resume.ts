@@ -3,7 +3,8 @@
 export interface Entry { t: string; o: string; d: string; b: string[] }
 export interface Section { title: string; items: Entry[]; text: string[]; list: string[] }
 export interface CV { name: string; head: string; contact: string[]; secs: Section[] }
-export type TemplateId = "remix" | "mono" | "swiss" | "edit" | "blue" | "ats";
+import type { ThemeId } from "./themes";
+export type TemplateId = "remix" | "mono" | "swiss" | "edit" | "blue" | "ats" | ThemeId;
 
 export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 

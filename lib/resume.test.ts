@@ -75,3 +75,18 @@ test("one-of-a-kind designs are stable per seed, varied across seeds, and escape
   }
   assert.ok(renderRemix(cv, 5, "#123456").includes("--a:#123456"));
 });
+
+test("all trending themes render the resume and escape user text", async () => {
+  const { THEMES, renderTheme } = await import("./themes");
+  assert.ok(THEMES.length >= 10);
+  const cv = parse(SAMPLE);
+  const bad = parse('<img src=x onerror=alert(1)>\n<script>x</script>\nSKILLS\n<b>, c\nEXPERIENCE\n<i>Role</i> | Co | 2020 – 2021\n- <svg onload=1>');
+  for (const t of THEMES) {
+    const html = renderTheme(cv, t.id);
+    assert.ok(html.includes("Ananya Rao") && html.includes("Finch Pay") && html.includes("Figma"), t.id);
+    assert.ok(html.includes(`--a:${t.acc}`), t.id);
+    const h2 = renderTheme(bad, t.id, '"><script>');
+    assert.ok(!/<(img|script|svg|i>Role)/.test(h2), t.id);
+    assert.ok(h2.includes(`--a:${t.acc}`), "invalid accent falls back to the theme colour");
+  }
+});

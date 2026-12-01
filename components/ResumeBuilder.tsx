@@ -4,6 +4,10 @@ import { createPortal } from "react-dom";
 import { ACCENTS, SAMPLE, TEMPLATES, parse, renderCV, tips, toText, type CV, type TemplateId } from "@/lib/resume";
 import { codeSeed, describe, look, randomSeed, renderRemix, seedCode } from "@/lib/remix";
 import ResumeFields from "@/components/ResumeFields";
+import { THEMES, isTheme, renderTheme } from "@/lib/themes";
+
+const CLASSICS = TEMPLATES.filter(([id]) => id !== "remix");
+const ALL_IDS: string[] = [...TEMPLATES.map(([id]) => id), ...THEMES.map((t) => t.id)];
 
 const KEY = "jh-cv";
 const W = 794, H = 1123;
@@ -67,7 +71,7 @@ export default function ResumeBuilder() {
       s = JSON.parse(localStorage.getItem(KEY) || "null");
     } catch {}
     if (s?.text) setText(s.text);
-    if (s?.tpl && TEMPLATES.some(([id]) => id === s!.tpl)) setTpl(s.tpl);
+    if (s?.tpl && ALL_IDS.includes(s.tpl)) setTpl(s.tpl);
     if (s && "acc" in s) setAcc(s.acc ?? null);
     setSeed(typeof s?.seed === "number" ? s.seed : randomSeed());
   }, []);
@@ -88,7 +92,7 @@ export default function ResumeBuilder() {
 
   const cv = useMemo(() => parse(text), [text]);
   const html = useMemo(
-    () => (tpl === "remix" ? renderRemix(cv, seed, acc) : renderCV(cv, tpl, acc || ACCENTS[0])),
+    () => (tpl === "remix" ? renderRemix(cv, seed, acc) : isTheme(tpl) ? renderTheme(cv, tpl, acc) : renderCV(cv, tpl, acc || ACCENTS[0])),
     [cv, tpl, acc, seed],
   );
   const advice = useMemo(() => tips(cv), [cv]);
@@ -236,7 +240,20 @@ export default function ResumeBuilder() {
 
         <label>Design</label>
         <div className="tpls">
-          {TEMPLATES.map(([id, name, desc]) => (
+          <div className="tpl-group">Made for you</div>
+          <button className={`tpl${tpl === "remix" ? " on" : ""}`} data-t="remix" onClick={() => setTpl("remix")}>
+            <b>{TEMPLATES[0][1]}</b>
+            <span>{TEMPLATES[0][2]}</span>
+          </button>
+          <div className="tpl-group">Trending now ({THEMES.length})</div>
+          {THEMES.map((t) => (
+            <button key={t.id} className={`tpl${tpl === t.id ? " on" : ""}`} data-t={t.id} onClick={() => setTpl(t.id)}>
+              <b><i className="dot" style={{ background: t.acc }} />{t.name}</b>
+              <span>{t.desc}</span>
+            </button>
+          ))}
+          <div className="tpl-group">Classics</div>
+          {CLASSICS.map(([id, name, desc]) => (
             <button key={id} className={`tpl${tpl === id ? " on" : ""}`} data-t={id} onClick={() => setTpl(id)}>
               <b>{name}</b>
               <span>{desc}</span>
