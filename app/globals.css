@@ -116,7 +116,7 @@ textarea{width:100%;min-height:330px;border:1px solid color-mix(in srgb,var(--in
 .paper>.cv{position:absolute;top:0;left:0;transform-origin:0 0}
 .hint{font-size:13px;color:var(--muted);margin-top:10px}
 /* resume designs, fixed light palette so they print the same in any theme */
-.cv{width:794px;height:1123px;background:#fff;color:#16181c;font:13px/1.5 Inter,sans-serif;color-scheme:light;overflow:hidden;--a:#ff4d2e}
+.cv{width:var(--cvw,794px);height:var(--cvh,1123px);min-height:var(--cvmin,0px);box-sizing:border-box;background:#fff;color:#16181c;font:13px/1.5 Inter,sans-serif;color-scheme:light;overflow:hidden;--a:#ff4d2e}
 .cv h4{margin:0}
 .cv ul{margin:4px 0 0;padding-left:16px}.cv li{margin:2px 0}
 .cv .ent{margin-bottom:12px}.cv .eh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;font-weight:700}.cv .eo{color:#5b616b}.cv .ed{white-space:nowrap;font-weight:500;color:#5b616b}
@@ -170,3 +170,46 @@ footer.foot{border-top:1px solid var(--line);padding-block:22px;font-size:14px;c
 .filters>*{flex:1 1 160px;min-width:0}
 .filters>input{flex:2 1 280px}
 @media(max-width:900px){.filters>*{flex-basis:calc(50% - 5px)}.filters>input{flex-basis:100%}}
+
+/* Classic ATS design: one column, no graphics, so job portals parse it cleanly */
+.t-ats{padding:52px 60px;font:13px/1.5 Inter,Arial,sans-serif}
+.t-ats .nm{font:700 30px/1.1 Inter,Arial,sans-serif}
+.t-ats .hl{font-size:15px;font-weight:600;margin-top:4px}
+.t-ats .ct{font-size:12.5px;color:#3b4048;margin:6px 0 4px;padding-bottom:12px;border-bottom:2px solid var(--a)}
+.t-ats h4{font:700 13px Inter,Arial,sans-serif;text-transform:uppercase;letter-spacing:.06em;margin:18px 0 8px;padding-bottom:3px;border-bottom:1px solid #c9ccd1}
+
+/* Resume builder: fields editor, tabs, page breaks, tips */
+.rb-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.rb-tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 10px;font:600 14px Inter,sans-serif;color:var(--muted);cursor:pointer;margin-bottom:-1px}
+.rb-tabs button.on{color:var(--ink);border-color:var(--acc)}
+.cvf{display:grid;gap:12px;max-height:620px;overflow:auto;padding-right:4px}
+.cvf input,.cvf textarea{width:100%;border:1px solid color-mix(in srgb,var(--ink) 22%,transparent);border-radius:7px;padding:7px 9px;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,sans-serif}
+.cvf textarea{min-height:64px;resize:vertical}
+.cvf .fl{display:grid;gap:4px;font-size:13px;color:var(--muted);font-weight:600}
+.cvf .sec{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;background:var(--bg)}
+.cvf .sec-top{display:flex;gap:6px;align-items:center}
+.cvf .sec-top input{font-weight:700}
+.cvf .ent{border-left:3px solid var(--line);padding-left:8px;display:grid;gap:6px}
+.cvf .ent-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cvf .mini{background:none;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:13px;color:var(--ink);cursor:pointer;white-space:nowrap}
+.cvf .mini:hover{border-color:var(--ink)}
+.cvf .adds{display:flex;gap:6px;flex-wrap:wrap}
+.remix-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.remix-bar code{font:600 14px "JetBrains Mono",monospace;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.remix-bar input{width:96px;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--bg);color:var(--ink);font:14px "JetBrains Mono",monospace;text-transform:uppercase}
+.sw button.auto{background:conic-gradient(#ff4d2e,#e8b100,#12a46b,#2f6bff,#b03cff,#ff4d2e)}
+.pbreak{position:absolute;left:0;right:0;border-top:2px dashed #ff4d2e;pointer-events:none}
+.pbreak span{position:absolute;right:6px;top:-22px;background:#ff4d2e;color:#fff;font:600 11px Inter,sans-serif;padding:2px 6px;border-radius:4px}
+.tips{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:16px;background:var(--panel)}
+.tips h3{font-size:16px;margin-bottom:6px}.tips ul{margin:0;padding-left:18px;font-size:14px}.tips li{margin:4px 0}
+.dl-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.measure{position:absolute;left:-20000px;top:0;visibility:hidden;pointer-events:none}
+#print-root{display:none}
+@media print{
+  @page{size:A4;margin:0}
+  html,body{background:#fff!important}
+  body>*:not(#print-root){display:none!important}
+  body::before{display:none!important}
+  #print-root{display:block}
+  #print-root .cv{-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:visible}
+}
