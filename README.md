@@ -89,6 +89,6 @@ The contact form posts to `/api/contact`, which emails the message through [Rese
 
 1. Sign up at resend.com with the email address that should receive messages.
 2. API Keys → Create API key (Sending access) and copy it.
-3. In Vercel → Settings → Environment Variables add `RESEND_API_KEY` (the key) and `CONTACT_TO_EMAIL` (your address), then redeploy.
+3. In Vercel → Settings → Environment Variables add `RESEND_API_KEY` (the key) and `CONTACT_TO_EMAIL` (the same address as your Resend account), tick Production, then redeploy (Deployments → ⋯ → Redeploy). New env vars only apply to deploys made after they were added.
 
 The address is read only on the server, so it never appears in page source. Until both are set, the form shows "isn't switched on yet". Without a verified domain, Resend only delivers to the address you signed up with; once you have your own domain, verify it in Resend and set `CONTACT_FROM_EMAIL`.
