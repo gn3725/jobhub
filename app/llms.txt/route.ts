@@ -1,6 +1,7 @@
 // llms.txt: a plain summary of the site for AI assistants and LLM crawlers (https://llmstxt.org).
 import stats from "@/data/skill-stats.json";
-import { getOverview, searchJobs } from "@/lib/store";
+import { getOverview, searchJobs, sitemapJobCount } from "@/lib/store";
+import { JOBS_PER_FILE } from "@/lib/sitemap";
 import { countryCounts, roleCounts, roleTitle } from "@/lib/browse";
 import { skillSlug, trends, type SkillStats } from "@/lib/skills";
 import { abs, SITE_DESCRIPTION } from "@/lib/site";
@@ -11,7 +12,8 @@ import { BRAND } from "@/lib/brand";
 export const revalidate = 3600;
 
 export async function GET() {
-  const [o, roles, countries, latest] = await Promise.all([getOverview(), roleCounts(), countryCounts(), searchJobs({ limit: 40 })]);
+  const [o, roles, countries, latest, jobCount] = await Promise.all([getOverview(), roleCounts(), countryCounts(), searchJobs({ limit: 40 }), sitemapJobCount()]);
+  const jobFiles = Math.max(1, Math.ceil(jobCount / JOBS_PER_FILE));
   const skills = trends(stats as unknown as SkillStats).rows.slice(0, 25);
   const n = (x: number) => x.toLocaleString("en");
   const text = `# ${BRAND.name}
@@ -48,7 +50,8 @@ ${latest.jobs.map((j) => `- [${j.title} at ${j.company}](${abs(`/jobs/${encodeUR
 
 ## Optional
 
-- [Sitemap of every job page](${abs("/sitemap.xml")})
+- [Sitemap index](${abs("/sitemap.xml")}): every page on the site
+- Every open job page, ${n(jobCount)} in all, newest first: ${Array.from({ length: jobFiles }, (_, i) => `[jobs ${i * JOBS_PER_FILE + 1}–${Math.min((i + 1) * JOBS_PER_FILE, jobCount)}](${abs(`/sitemaps/jobs-${i}.xml`)})`).join(", ")}
 - [Contact us](${abs("/contact")}), [Privacy Policy](${abs("/privacy")}), [Terms and Conditions](${abs("/terms")})
 `;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
