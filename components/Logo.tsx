@@ -15,7 +15,10 @@ export default function Logo() {
       ) : (
         <span className="logo-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: markSvg({ size: 36, id: `lg-${id}` }) }} />
       )}
-      <span className="logo-word"><b>{lead}</b>{rest}</span>
+      <span className="logo-text">
+        <span className="logo-word"><b>{lead}</b>{rest}</span>
+        <span className="logo-slogan">{BRAND.slogan}</span>
+      </span>
     </Link>
   );
 }

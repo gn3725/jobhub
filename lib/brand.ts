@@ -9,6 +9,8 @@ export const BRAND = {
   wordmark: ["Ur", "JobHub"],
   /** The site's own domain (no https://). */
   domain: "urjobhub.com",
+  /** Small line under the logo saying what the site is for. */
+  slogan: "Jobs · Skills · Free resume",
   /** Short line used in the browser title on the home page. */
   tagline: "every opening, one search",
   /**
