@@ -7,7 +7,8 @@ import { BRAND } from "@/lib/brand";
 import "./globals.css";
 import "./ocean.css";
 import "./extras.css";
-import { ADSENSE_CLIENT, SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
+import Script from "next/script";
+import { ADSENSE_CLIENT, GTM_ID, SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
 
 const verification: Metadata["verification"] = {
   ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } : {}),
@@ -51,6 +52,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         )}
       </head>
       <body>
+        {GTM_ID && (
+          <>
+            {/* Google Tag Manager */}
+            <Script id="gtm" strategy="afterInteractive">
+              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}window.gtag=gtag;gtag('js',new Date());dataLayer.push({'gtm.start':new Date().getTime(),event:'gtm.js'});`}
+            </Script>
+            <Script id="gtm-js" strategy="afterInteractive" src={`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`} />
+            <noscript>
+              <iframe src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`} height="0" width="0" style={{ display: "none", visibility: "hidden" }} title="Google Tag Manager" />
+            </noscript>
+          </>
+        )}
         <Header />
         {isSample && (
           <div className="wrap sample sample-note">

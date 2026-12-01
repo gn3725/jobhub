@@ -68,7 +68,7 @@ Any Next.js host works. With Vercel, import the repo; every push (including the 
 
 ## Ads and search engines
 
-**Google AdSense.** Set these in Vercel (Project → Settings → Environment Variables), then redeploy:
+**Google AdSense and Tag Manager.** The publisher id (`ca-pub-8540238221594550`) and GTM container (`GTM-W8DZ2ZTW`) are built in (`lib/site.ts`); env vars `NEXT_PUBLIC_ADSENSE_CLIENT` / `NEXT_PUBLIC_GTM_ID` override them. Set these in Vercel (Project → Settings → Environment Variables), then redeploy:
 
 | Variable | What |
 | --- | --- |
