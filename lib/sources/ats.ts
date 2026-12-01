@@ -4,7 +4,7 @@ import type { Job, WorkMode } from "../types";
 import { classifyRole, detectMode, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
 import { withDetails } from "../details";
 import { tidyCountry } from "../countries";
-import { getJSON, getText } from "./http";
+import { getJSON, getText, UA } from "./http";
 import { decodeEntities } from "../normalize";
 
 const titleCase = (s: string) => s.replace(/[_-]+/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -116,8 +116,93 @@ export async function fetchBamboo(sub: string, company?: string): Promise<Job[]>
   return (d.result || []).filter((j) => j.jobOpeningName).map((j) => mapBamboo(j, sub, company));
 }
 
+/* Teamtailor (popular with European startups and e-commerce): public RSS at <company>.teamtailor.com/jobs.rss */
+const rssTag = (block: string, tag: string) => {
+  const m = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "i"));
+  return m ? decodeEntities(m[1].replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, "").trim()) : "";
+};
+export function parseTeamtailor(xml: string, sub: string, company = prettyName(sub)): Job[] {
+  const name = rssTag(xml.split("<item")[0], "title").replace(/\s*[-–|].*$/, "") || company;
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].map(([, b]) => {
+    const title = rssTag(b, "title"), url = rssTag(b, "link");
+    const raw = rssTag(b, "description");
+    const text = htmlToText(raw);
+    const remote = rssTag(b, "remoteStatus") || rssTag(b, "tt:remoteStatus");
+    const loc = [rssTag(b, "tt:city"), rssTag(b, "tt:country")].filter(Boolean).join(", ") || rssTag(b, "tt:name");
+    const mode: WorkMode = /fully|remote/i.test(remote) ? "Remote" : /hybrid/i.test(remote) ? "Hybrid" : detectMode(title, loc);
+    const { city, country, region } = splitLocation(loc, mode);
+    const id = (rssTag(b, "guid") || url).replace(/[^a-z0-9]+/gi, "-").slice(-60);
+    return withDetails({
+      id: `teamtailor-${sub}-${id}`, title, company: name, city, ...(region ? { region } : {}), country, mode, role: classifyRole(title, rssTag(b, "tt:department")), type: "Full Time",
+      pay: null, postedAt: new Date(Date.parse(rssTag(b, "pubDate")) || Date.now()).toISOString(), source: `${name} careers (Teamtailor)`, url, skills: extractSkills(text), summary: summarize(text),
+    }, raw);
+  }).filter((j) => j.title && j.url.startsWith("https://"));
+}
+export async function fetchTeamtailor(sub: string, company?: string): Promise<Job[]> {
+  return parseTeamtailor(await getText(`https://${encodeURIComponent(sub)}.teamtailor.com/jobs.rss`, 20000, "application/rss+xml"), sub, company);
+}
+
+/* Pinpoint: public JSON at <company>.pinpointhq.com/postings.json */
+interface PinpointJob { id: string | number; title: string; url: string; description?: string; employment_type_text?: string; workplace_type?: string; location?: { name?: string; city?: string; province?: string; country?: string }; department?: { name?: string }; compensation_minimum?: number; compensation_maximum?: number; compensation_currency?: string }
+export function mapPinpoint(p: PinpointJob, sub: string, company = prettyName(sub)): Job {
+  const wt = (p.workplace_type || "").toLowerCase();
+  const loc = p.location || {};
+  const mode: WorkMode = wt.includes("remote") ? "Remote" : wt.includes("hybrid") ? "Hybrid" : detectMode(p.title, loc.name);
+  const { city, country, region } = splitLocation([loc.city, loc.province, loc.country].filter(Boolean).join(", ") || loc.name, mode);
+  const text = htmlToText(p.description || "");
+  const pay = p.compensation_minimum && p.compensation_maximum ? `${p.compensation_currency || ""} ${p.compensation_minimum.toLocaleString("en")}–${p.compensation_maximum.toLocaleString("en")}`.trim() : null;
+  return withDetails({
+    id: `pinpoint-${sub}-${p.id}`, title: p.title.trim(), company, city, ...(region ? { region } : {}), country, mode, role: classifyRole(p.title, p.department?.name), type: p.employment_type_text || "Full Time",
+    pay, postedAt: new Date().toISOString(), source: `${company} careers (Pinpoint)`, url: p.url, skills: extractSkills(text), summary: summarize(text),
+  }, p.description);
+}
+export async function fetchPinpoint(sub: string, company?: string): Promise<Job[]> {
+  const d = await getJSON<{ data: PinpointJob[] }>(`https://${encodeURIComponent(sub)}.pinpointhq.com/postings.json`);
+  return (d.data || []).filter((j) => j.url?.startsWith("https://")).map((j) => mapPinpoint(j, sub, company));
+}
+
+/* Workday (used by many large retailers, e-commerce and consumer brands): the public job search behind
+   <tenant>.wdN.myworkdayjobs.com/<site>. Board id is "<tenant>.wdN/<site>". The list has no description. */
+interface WorkdayPosting { title: string; externalPath: string; locationsText?: string; postedOn?: string; remoteType?: string; bulletFields?: string[] }
+export function workdayPosted(s: string | undefined, now = Date.now()): string {
+  const t = (s || "").toLowerCase();
+  const n = Number(t.match(/(\d+)\+?\s*day/)?.[1] ?? (t.includes("yesterday") ? 1 : 0));
+  return new Date(now - (t.includes("30+") ? 30 : n) * 86400000).toISOString();
+}
+export function mapWorkday(w: WorkdayPosting, board: string, company: string): Job {
+  const [host, site] = board.split("/");
+  const tenant = host.split(".")[0];
+  const loc = w.locationsText && !/\d+ locations/i.test(w.locationsText) ? w.locationsText : "";
+  const mode: WorkMode = /remote/i.test(w.remoteType || "") || /remote/i.test(loc) ? "Remote" : /hybrid/i.test(w.remoteType || "") ? "Hybrid" : detectMode(w.title, loc);
+  const { city, country, region } = splitLocation(loc, mode);
+  return {
+    id: `workday-${tenant}-${(w.bulletFields?.[0] || w.externalPath).replace(/[^a-z0-9]+/gi, "-").slice(-50)}`, title: w.title.trim(), company, city, ...(region ? { region } : {}), country, mode,
+    role: classifyRole(w.title), type: "Full Time", pay: null, postedAt: workdayPosted(w.postedOn), source: `${company} careers (Workday)`,
+    url: `https://${host}.myworkdayjobs.com/${site}${w.externalPath}`, skills: extractSkills(w.title), summary: `${company} is hiring a ${w.title.trim()}${loc ? ` in ${loc}` : ""}. See the full description on the company's careers site.`,
+  };
+}
+export async function fetchWorkday(board: string, company?: string, max = 100): Promise<Job[]> {
+  const [host, site] = board.split("/");
+  if (!host || !site) throw new Error(`bad Workday board ${board}`);
+  const tenant = host.split(".")[0];
+  const name = company || prettyName(tenant);
+  const out: Job[] = [];
+  for (let offset = 0; offset < max; offset += 20) {
+    const res = await fetch(`https://${host}.myworkdayjobs.com/wday/cxs/${tenant}/${site}/jobs`, {
+      method: "POST", headers: { "User-Agent": UA, Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ appliedFacets: {}, limit: 20, offset, searchText: "" }), signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText} for Workday ${board}`);
+    const d = (await res.json()) as { total?: number; jobPostings?: WorkdayPosting[] };
+    const page = d.jobPostings ?? [];
+    out.push(...page.filter((w) => w.title && w.externalPath).map((w) => mapWorkday(w, board, name)));
+    if (page.length < 20 || (d.total ?? 0) <= offset + 20) break;
+  }
+  return out;
+}
+
 /* Finding boards: links to these systems inside any job URL or description. */
-export type BoardKind = "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "smartrecruiters" | "personio" | "breezy" | "bamboohr";
+export type BoardKind = "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "smartrecruiters" | "personio" | "breezy" | "bamboohr" | "teamtailor" | "pinpoint" | "workday";
 const BOARD_PATTERNS: [BoardKind, RegExp][] = [
   ["greenhouse", /(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io\/(?:embed\/job_board\?for=)?([a-z0-9_-]+)/gi],
   ["lever", /jobs\.(?:eu\.)?lever\.co\/([a-z0-9_.-]+)/gi],
@@ -127,14 +212,22 @@ const BOARD_PATTERNS: [BoardKind, RegExp][] = [
   ["smartrecruiters", /(?:jobs|careers)\.smartrecruiters\.com\/([A-Za-z0-9_-]+)/g],
   ["personio", /([a-z0-9-]+)\.jobs\.personio\.(?:de|com)/gi],
   ["breezy", /([a-z0-9-]+)\.breezy\.hr/gi],
-  ["bamboohr", /([a-z0-9-]+)\.bamboohr\.com\/(?:careers|jobs)/gi],
+  ["bamboohr", /([a-z0-9-]+)\.bamboohr\.com(?:\/(?:careers|jobs|hiring)|\/?(?=["'\s?#]|$))/gi],
+  ["teamtailor", /([a-z0-9-]+)\.teamtailor\.com/gi],
+  ["pinpoint", /([a-z0-9-]+)\.pinpointhq\.com/gi],
+  ["workday", /([a-z0-9-]+\.wd\d{1,2})\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([A-Za-z0-9_-]+)/g],
 ];
-const NOT_BOARDS = new Set(["embed", "api", "v1", "j", "jobs", "careers", "www", "static", "assets", "oneclick-ui", "app", "help", "support", "docs"]);
+const NOT_BOARDS = new Set(["embed", "api", "v1", "j", "jobs", "careers", "www", "static", "assets", "oneclick-ui", "app", "help", "support", "docs", "wday", "career", "status", "blog", "marketplace", "partners", "go", "info"]);
 
 export function findBoards(text: string): { kind: BoardKind; id: string }[] {
   const out = new Map<string, { kind: BoardKind; id: string }>();
   for (const [kind, re] of BOARD_PATTERNS) {
     for (const m of text.matchAll(re)) {
+      if (kind === "workday") {
+        const id = `${m[1].toLowerCase()}/${m[2]}`;
+        if (!NOT_BOARDS.has(m[2].toLowerCase())) out.set(`workday:${id}`, { kind, id });
+        continue;
+      }
       const id = decodeURIComponent(m[1]).replace(/[.]+$/, "");
       if (!id || NOT_BOARDS.has(id.toLowerCase())) continue;
       const key = `${kind}:${kind === "smartrecruiters" ? id : id.toLowerCase()}`;

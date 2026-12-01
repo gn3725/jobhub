@@ -27,7 +27,7 @@ import { fetchAdzuna } from "../lib/sources/adzuna";
 import { fetchCareerSite, type CareerSite } from "../lib/sources/careersite";
 import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
 import { fetchHimalayas, fetchJobicy, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
-import { fetchAshby, fetchBamboo, fetchBreezy, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
+import { fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
 import { discoveredBoards } from "../lib/sources/discover";
 import { recordSkillStats } from "../lib/skills";
 import { refreshSkills } from "../lib/normalize";
@@ -71,6 +71,9 @@ const BOARD_FETCH: Record<BoardKind, (id: string, company?: string) => Promise<J
   personio: fetchPersonio,
   breezy: fetchBreezy,
   bamboohr: fetchBamboo,
+  teamtailor: fetchTeamtailor,
+  pinpoint: fetchPinpoint,
+  workday: (id, c) => fetchWorkday(id, c),
 };
 
 async function main() {
@@ -109,7 +112,7 @@ async function main() {
   console.log(`• Boards: ${seeds.length} seeds, ${registry.length} discovered (${add.added} new this run)`);
 
   const perBoard = cfg.boardLimits?.jobsPerBoard ?? 25;
-  const batch = pickBatch(registry, cfg.boardLimits?.discoveredPerRun ?? 300, now);
+  const batch = pickBatch(registry, cfg.boardLimits?.discoveredPerRun ?? 300, now, cfg.boardLimits?.refreshDays ?? 5);
   const toFetch = [...seeds.map((s) => ({ ...s, seed: true })), ...batch.map((b) => ({ ...b, seed: false }))];
   let boardJobs = 0, boardsWithJobs = 0;
   // A board read in full lets us mark its missing jobs as expired straight away.
@@ -182,6 +185,9 @@ async function main() {
   const all = mergeJobs([expire(rec.jobs, gone, now)], cfg.maxAgeDays ?? 90, Date.now(), useDb ? (cfg.dbMaxJobs ?? 300000) : (cfg.maxJobs ?? 12000));
   if (useDb) {
     await upsertJobs(all);
+    // Neon's free plan has 0.5 GB; log the size so we notice before it fills up.
+    const [{ mb }] = await q<{ mb: number }>("select round(pg_database_size(current_database()) / 1048576.0)::int as mb").catch(() => [{ mb: -1 }]);
+    if (mb >= 0) console.log(`• Database size: ${mb} MB of 512 MB (free plan)`);
     const keep = new Set(all.map((j) => j.id));
     const drop = prev.filter((j) => !keep.has(j.id)).map((j) => j.id);
     await deleteJobs(drop);
