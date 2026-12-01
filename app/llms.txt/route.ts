@@ -49,6 +49,7 @@ ${latest.jobs.map((j) => `- [${j.title} at ${j.company}](${abs(`/jobs/${encodeUR
 ## Optional
 
 - [Sitemap of every job page](${abs("/sitemap.xml")})
+- [Contact us](${abs("/contact")}), [Privacy Policy](${abs("/privacy")}), [Terms and Conditions](${abs("/terms")})
 `;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
