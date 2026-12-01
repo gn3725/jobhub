@@ -9,15 +9,10 @@ import { skillSlug, trends, type SkillStats } from "@/lib/skills";
 // Skills that have their own page this month; others link to the skills overview.
 const TRACKED = new Set(trends(stats as unknown as SkillStats).rows.map((r) => r.name));
 import { ago, brandColor, where } from "@/lib/format";
-import type { SectionKind } from "@/lib/types";
 import { BRAND } from "@/lib/brand";
-
-const HEADINGS: Record<SectionKind, string> = {
-  Responsibilities: "What you'll do",
-  Requirements: "What they're looking for",
-  "Nice to have": "Nice to have",
-  Benefits: "Benefits and perks",
-};
+import { breadcrumbLd, countryPath, HEADINGS, jobPostingLd, ldJson, rolePath } from "@/lib/seo";
+import { AD_SLOTS } from "@/lib/site";
+import AdSlot from "@/components/AdSlot";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -32,7 +27,17 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const job = await getJob((await params).id);
   if (!job) return { title: "Opening not found" };
-  return { title: `${job.title} at ${job.company}`, description: job.summary.slice(0, 160) };
+  const path = `/jobs/${encodeURIComponent(job.id)}`;
+  const title = `${job.title} at ${job.company}${job.expiredAt ? " (closed)" : ""}`;
+  const description = (job.summary || `${job.company} is hiring a ${job.title} (${job.mode}, ${where(job)}).`).replace(/\s+/g, " ").slice(0, 158);
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: { type: "article", title, description, url: path },
+    // Closed jobs stay readable but drop out of search results.
+    ...(job.expiredAt ? { robots: { index: false, follow: true } } : {}),
+  };
 }
 
 export default async function JobPage({ params }: Props) {
@@ -41,35 +46,31 @@ export default async function JobPage({ params }: Props) {
   const similar = await similarJobs(job);
   const sourceName = job.source.replace(/\s*\((sample|Greenhouse|Lever)\)$/, "");
 
-  // Structured data so search engines can show the opening; it points at our page, and Apply goes to the original.
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "JobPosting",
-    title: job.title,
-    description: [job.summary, ...(job.details ?? []).map((d) => `${HEADINGS[d.kind]}: ${d.items.join("; ")}`)].filter(Boolean).join("\n\n"),
-    datePosted: job.postedAt,
-    ...(job.expiredAt ? { validThrough: job.expiredAt } : {}),
-    hiringOrganization: { "@type": "Organization", name: job.company },
-    employmentType: job.type.toUpperCase().replace(/[\s-]+/g, "_"),
-    ...(job.mode === "Remote"
-      ? { jobLocationType: "TELECOMMUTE", applicantLocationRequirements: { "@type": "Country", name: job.country } }
-      : { jobLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: job.city, addressCountry: job.country } } }),
-  };
+  // Google for Jobs markup (closed jobs carry a past validThrough so they drop out), plus breadcrumbs.
+  const jsonLd = [
+    jobPostingLd(job),
+    breadcrumbLd([
+      { name: "Jobs", path: "/jobs" },
+      { name: job.role, path: rolePath(job.role) },
+      ...(job.country && job.country !== "—" ? [{ name: job.country, path: countryPath(job.country) }] : []),
+      { name: job.title, path: `/jobs/${encodeURIComponent(job.id)}` },
+    ]),
+  ];
 
   const applyTo = sourceName === "Remotive" || sourceName === "Arbeitnow" || sourceName === "Adzuna" ? sourceName : job.company;
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(jsonLd) }} />
       <section className="ohero ohero-job wrap">
         <div className="in">
           <nav className="crumbs" aria-label="Breadcrumb">
-            <Link href="/">Jobs</Link>
+            <Link href="/jobs">Jobs</Link>
             <span aria-hidden="true">/</span>
-            <Link href={`/?role=${encodeURIComponent(job.role)}`}>{job.role}</Link>
+            <Link href={rolePath(job.role)}>{job.role}</Link>
             {job.country && job.country !== "—" && (
               <>
                 <span aria-hidden="true">/</span>
-                <Link href={`/?country=${encodeURIComponent(job.country)}`}>{job.country}</Link>
+                <Link href={countryPath(job.country)}>{job.country}</Link>
               </>
             )}
           </nav>
@@ -117,6 +118,7 @@ export default async function JobPage({ params }: Props) {
                 </>
               )}
             </article>
+            {!job.expiredAt && <AdSlot slot={AD_SLOTS.article} />}
             {similar.length > 0 && (
               <>
                 <h2 className="sec-title">Similar openings</h2>
@@ -151,6 +153,7 @@ export default async function JobPage({ params }: Props) {
               <span>Upload it and get a clean new design in a minute. Free, no sign-up.</span>
               <Link href="/resume">Open resume builder →</Link>
             </div>
+            {!job.expiredAt && <AdSlot slot={AD_SLOTS.side} format="rectangle" className="ad-side" />}
           </aside>
         </div>
       </section>

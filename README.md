@@ -65,3 +65,18 @@ Without `DATABASE_URL` everything keeps working from `data/jobs.json`.
 ## Deploying
 
 Any Next.js host works. With Vercel, import the repo; every push (including the daily jobs commit) redeploys the site.
+
+## Ads and search engines
+
+**Google AdSense.** Set these in Vercel (Project → Settings → Environment Variables), then redeploy:
+
+| Variable | What |
+| --- | --- |
+| `NEXT_PUBLIC_ADSENSE_CLIENT` | Your publisher id, `ca-pub-…` or `pub-…`. Loads the AdSense script, adds the `google-adsense-account` tag and fills `/ads.txt`. |
+| `NEXT_PUBLIC_ADSENSE_SLOT_FEED` | Ad unit under job lists (home, /jobs, browse pages). |
+| `NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE` | Ad unit below a job's details, and on skill pages. |
+| `NEXT_PUBLIC_ADSENSE_SLOT_SIDE` | Ad unit in the job page sidebar, below the resume card. |
+
+Ad units are labelled "Advertisement", never next to Apply buttons, and not shown on closed jobs, the resume builder or error pages. Without slot ids you can still turn on Auto ads in AdSense.
+
+**SEO and AI crawlers.** `/robots.txt` welcomes search engines and AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended and others). `/sitemap.xml` is an index of `/sitemaps/pages.xml` and `/sitemaps/jobs-N.xml` (every open job, plus jobs closed in the last 30 days). Every job page has Google for Jobs `JobPosting` data; closed jobs get a past `validThrough` and `noindex`. `/llms.txt` summarises the site for AI assistants. Browse pages: `/jobs`, `/jobs/role/<field>`, `/jobs/in/<country>`, `/remote-jobs`. Set `NEXT_PUBLIC_SITE_URL` when you move to your own domain, and submit `/sitemap.xml` in Google Search Console (`NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` adds its verification tag).

@@ -1,0 +1,69 @@
+import Link from "next/link";
+import JobCard from "./JobCard";
+import AdSlot from "./AdSlot";
+import type { LiteJob } from "@/lib/lite";
+import { AD_SLOTS } from "@/lib/site";
+import { breadcrumbLd, ldJson } from "@/lib/seo";
+
+type Crumb = { name: string; path: string };
+type Props = {
+  title: string;
+  intro: string;
+  crumbs: Crumb[];
+  jobs: LiteJob[];
+  total: number;
+  /** Link to the full, filterable jobs board for this list. */
+  filterHref: string;
+  related?: { title: string; links: { name: string; href: string; count?: number }[] }[];
+};
+
+/** A server-rendered page of openings (by role, by country, remote), built for search engines and quick reading. */
+export default function Listing({ title, intro, crumbs, jobs, total, filterHref, related = [] }: Props) {
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd(crumbs)) }} />
+      <section className="ohero wrap">
+        <div className="in">
+          <nav className="crumbs" aria-label="Breadcrumb">
+            {crumbs.slice(0, -1).map((c, i) => (
+              <span key={c.path} style={{ display: "contents" }}>
+                {i > 0 && <span aria-hidden="true">/</span>}
+                <Link href={c.path}>{c.name}</Link>
+              </span>
+            ))}
+          </nav>
+          <h1>{title}</h1>
+          <p>{intro}</p>
+        </div>
+      </section>
+      <section className="wrap">
+        <div className="in">
+          <h2 className="browse-h">
+            {total.toLocaleString("en")} open {total === 1 ? "job" : "jobs"}
+            {total > jobs.length ? `, newest ${jobs.length} below` : ""}
+          </h2>
+          <div className="list">{jobs.map((j) => <JobCard key={j.id} job={j} />)}</div>
+          <div className="browse-more">
+            <a className="btn" href={filterHref}>Search and filter all {total.toLocaleString("en")} →</a>
+            <Link href="/jobs">Browse by country or role</Link>
+          </div>
+          <AdSlot slot={AD_SLOTS.feed} />
+          {related.map((r) =>
+            r.links.length ? (
+              <div key={r.title}>
+                <h2 className="browse-h">{r.title}</h2>
+                <ul className="browse-grid">
+                  {r.links.map((l) => (
+                    <li key={l.href}>
+                      <Link href={l.href}>{l.name}{l.count != null && <em>{l.count.toLocaleString("en")}</em>}</Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null,
+          )}
+        </div>
+      </section>
+    </>
+  );
+}

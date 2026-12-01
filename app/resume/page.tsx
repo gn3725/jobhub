@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import ResumeBuilder from "@/components/ResumeBuilder";
 
-export const metadata: Metadata = { title: "Free resume builder", description: "Upload your resume and get it back in a striking new design, free." };
+export const metadata: Metadata = {
+  title: "Free resume builder",
+  description: "Upload your resume and get it back in a striking new design, free. Edit every field, pick a theme and download a PDF. No sign-up.",
+  alternates: { canonical: "/resume" },
+};
 
 export default function ResumePage() {
   return (

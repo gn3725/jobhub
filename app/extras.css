@@ -1,0 +1,15 @@
+/* Ad units: labelled, with space reserved so the page doesn't jump when an ad loads. */
+.ad{margin:28px auto;max-width:1240px;text-align:center;min-height:120px;display:flex;flex-direction:column;gap:6px}
+.ad ins{width:100%;min-height:100px}
+.ad-label{font:600 11px/1 Manrope,Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#6b7a99)}
+.ad-side{margin:18px 0 0;min-height:250px}
+.ad-side ins{min-height:250px}
+.ad:has(ins[data-ad-status="unfilled"]){display:none}
+
+/* Browse pages: links to jobs by country and by role. */
+.browse-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:0 0 36px;padding:0;list-style:none}
+.browse-grid a{display:flex;justify-content:space-between;gap:10px;padding:12px 16px;border-radius:14px;background:var(--card,#fff);border:1px solid var(--line,#dfe7f5);color:var(--ink,#0b1a3a);text-decoration:none;font-weight:600}
+.browse-grid a:hover{border-color:var(--g2,#2D7DFF)}
+.browse-grid em{font-style:normal;color:var(--muted,#6b7a99);font-weight:500}
+.browse-h{font:800 clamp(22px,2.4vw,28px)/1.2 Manrope,sans-serif;letter-spacing:-.02em;margin:36px 0 14px}
+.browse-more{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 40px}
