@@ -2,6 +2,7 @@
 // Terms: link back to the Remotive posting, credit Remotive as the source, and keep requests to a few per day.
 import type { Job } from "../types";
 import { classifyRole, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
+import { withDetails } from "../details";
 import { getJSON } from "./http";
 import { noteBoards } from "./discover";
 
@@ -23,7 +24,7 @@ export function mapRemotive(r: RemotiveJob): Job {
   noteBoards(r.description, r.url);
   const text = htmlToText(r.description || "");
   const { country } = splitLocation(r.candidate_required_location, "Remote");
-  return {
+  return withDetails({
     id: `remotive-${r.id}`,
     title: r.title.trim(),
     company: r.company_name.trim(),
@@ -38,7 +39,7 @@ export function mapRemotive(r: RemotiveJob): Job {
     url: r.url,
     skills: extractSkills(text, r.tags),
     summary: summarize(text),
-  };
+  }, r.description);
 }
 
 export async function fetchRemotive(limit = 150): Promise<Job[]> {

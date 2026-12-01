@@ -6,6 +6,7 @@
 import { gunzipSync } from "node:zlib";
 import type { Job } from "../types";
 import { classifyRole, extractSkills, htmlToText, summarize } from "../normalize";
+import { withDetails } from "../details";
 import { BOT_NAME, parseRobots } from "../robots";
 import { tidyCountry } from "../countries";
 import { resolvePlace } from "../places";
@@ -140,7 +141,7 @@ export function mapJobPosting(p: Ld, url: string, company: string): Job | null {
   const sv = (salary?.value ?? {}) as Ld;
   const pay = sv.minValue && sv.maxValue ? `${str(salary?.currency)} ${Number(sv.minValue).toLocaleString("en")}–${Number(sv.maxValue).toLocaleString("en")}`.trim() : null;
   const id = url.replace(/^https?:\/\//, "").replace(/[^a-z0-9]+/gi, "-").slice(-80);
-  return {
+  return withDetails({
     id: `site-${id}`,
     title,
     company,
@@ -156,7 +157,7 @@ export function mapJobPosting(p: Ld, url: string, company: string): Job | null {
     url,
     skills: extractSkills(text),
     summary: summarize(text),
-  };
+  }, [str(p.description), str(p.responsibilities), str(p.qualifications), str(p.jobBenefits)].join("\n"));
 }
 
 export async function fetchCareerSite(site: CareerSite, log: (m: string) => void = () => {}): Promise<Job[]> {

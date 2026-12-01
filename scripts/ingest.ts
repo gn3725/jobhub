@@ -164,6 +164,7 @@ async function main() {
     console.error("No jobs fetched from any source; keeping the previous data/jobs.json.");
     process.exit(1);
   }
+  console.log(`• Key points (what you'll do, requirements, benefits): ${fresh.filter((j) => j.details?.length).length} of ${fresh.length} jobs`);
   const rec = reconcile(prev, fresh, feeds, now, { staleDays: cfg.staleDays ?? 21, keepExpiredDays: cfg.keepExpiredDays ?? 30 });
 
   // Jobs we couldn't confirm today (their feed only lists the newest few): check the link itself.

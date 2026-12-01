@@ -1,6 +1,7 @@
 // Arbeitnow public job board API (mostly Europe, many remote): https://www.arbeitnow.com/api/job-board-api
 import type { Job } from "../types";
 import { classifyRole, detectMode, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
+import { withDetails } from "../details";
 import { getJSON } from "./http";
 import { noteBoards } from "./discover";
 
@@ -22,7 +23,7 @@ export function mapArbeitnow(a: ArbeitnowJob): Job {
   const text = htmlToText(a.description || "");
   const mode = a.remote ? "Remote" : detectMode(a.title, a.location, a.job_types.join(" "));
   const { city, country, region } = splitLocation(a.location, mode);
-  return {
+  return withDetails({
     id: `arbeitnow-${a.slug}`,
     title: a.title.trim(),
     company: a.company_name.trim(),
@@ -39,7 +40,7 @@ export function mapArbeitnow(a: ArbeitnowJob): Job {
     url: a.url,
     skills: extractSkills(text, a.tags),
     summary: summarize(text),
-  };
+  }, a.description);
 }
 
 export async function fetchArbeitnow(pages = 2): Promise<Job[]> {
