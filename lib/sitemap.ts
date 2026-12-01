@@ -40,6 +40,9 @@ export async function pagesSitemap(): Promise<string> {
     { loc: abs("/skills"), lastmod: today, changefreq: "weekly", priority: 0.7 },
     ...skills.map((s) => ({ loc: abs(`/skills/${skillSlug(s.name)}`), changefreq: "weekly", priority: 0.6 })),
     { loc: abs("/resume"), changefreq: "monthly", priority: 0.7 },
+    { loc: abs("/contact"), changefreq: "yearly", priority: 0.3 },
+    { loc: abs("/privacy"), changefreq: "yearly", priority: 0.2 },
+    { loc: abs("/terms"), changefreq: "yearly", priority: 0.2 },
   ]);
 }
 

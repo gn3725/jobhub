@@ -13,3 +13,44 @@
 .browse-grid em{font-style:normal;color:var(--muted,#6b7a99);font-weight:500}
 .browse-h{font:800 clamp(22px,2.4vw,28px)/1.2 Manrope,sans-serif;letter-spacing:-.02em;margin:36px 0 14px}
 .browse-more{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 40px}
+
+/* Privacy, Terms and Contact pages: readable text on a card, with an "On this page" list beside it. */
+.legal{display:grid;grid-template-columns:240px minmax(0,1fr);gap:28px;align-items:start;margin-top:calc(-1 * clamp(24px,3vw,36px));margin-bottom:48px;position:relative}
+.legal-solo{grid-template-columns:minmax(0,1fr)}
+.legal-toc{position:sticky;top:84px;background:var(--card,#fff);border:1px solid var(--line,#dfe7f5);border-radius:20px;padding:18px 18px 14px;font-size:14px}
+.legal-toc b{font:700 12px/1 Manrope,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#6b7a99)}
+.legal-toc ol{margin:12px 0 0;padding-left:20px;display:grid;gap:8px}
+.legal-toc a{color:var(--ink,#0b1a3a);text-decoration:none}.legal-toc a:hover{color:var(--acc,#2D5BFF);text-decoration:underline}
+.legal-body{background:var(--card,#fff);border:1px solid var(--line,#dfe7f5);border-radius:20px;padding:clamp(20px,4vw,44px);position:relative;overflow:hidden;line-height:1.7;font-size:16px;min-width:0}
+.legal-body::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--grad)}
+.legal-body h2{font:800 clamp(21px,2.2vw,26px)/1.25 Manrope,sans-serif;letter-spacing:-.02em;margin:36px 0 10px;scroll-margin-top:90px}
+.legal-body h2:first-child{margin-top:0}
+.legal-body h3{font:700 17px/1.3 Manrope,sans-serif;margin:22px 0 6px}
+.legal-body p,.legal-body li{max-width:72ch;overflow-wrap:anywhere}
+.legal-body ul{padding-left:22px}.legal-body li{margin:4px 0}
+.legal-body .callout{background:var(--panel,#eef4fd);border-radius:16px;padding:14px 18px;margin:16px 0}
+@media(max-width:900px){.legal{grid-template-columns:minmax(0,1fr)}.legal-toc{position:static}}
+
+/* Contact form */
+.contact-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px}
+.cform{display:grid;gap:16px}
+.cform label{display:grid;gap:6px;font-weight:600;font-size:15px}
+.cform input,.cform select,.cform textarea{font:inherit;font-weight:400;width:100%;background:var(--panel,#eef4fd);border:1px solid transparent;border-radius:14px;padding:13px 14px;color:var(--ink,#0b1a3a)}
+.cform textarea{min-height:170px;resize:vertical}
+.cform input:focus,.cform select:focus,.cform textarea:focus{outline:2px solid var(--acc,#2D5BFF);outline-offset:1px;background:var(--card,#fff)}
+.cform .row2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.cform .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.cform small{color:var(--muted,#6b7a99);font-weight:400}
+.cform .btn{justify-self:start}
+.cform-msg{border-radius:14px;padding:12px 16px;font-weight:600}
+.cform-msg.ok{background:color-mix(in srgb,var(--g1,#00C9A7) 16%,transparent);color:var(--go,#04695A)}
+.cform-msg.err{background:color-mix(in srgb,#E5484D 14%,transparent);color:light-dark(#B42318,#FF9A9A)}
+.contact-side{display:grid;gap:14px;align-content:start}
+.contact-side .callout{margin:0}
+.contact-side h3{margin:0 0 4px}
+@media(max-width:800px){.contact-grid,.cform .row2{grid-template-columns:minmax(0,1fr)}}
+
+/* Footer: copyright and legal links */
+.foot-legal{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 24px;margin-top:26px;padding-top:18px;border-top:1px solid rgba(255,255,255,.12);font-size:14px;color:#9FB0D6}
+.foot-legal nav{display:flex;flex-wrap:wrap;gap:8px 20px}
+.foot-legal a{color:#DCE6FF;text-decoration:none}.foot-legal a:hover{color:#fff;text-decoration:underline}

@@ -85,6 +85,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/resume">Resume builder</Link>
             </nav>
           </div>
+          <div className="in foot-legal">
+            <span>© {new Date().getFullYear()} {BRAND.name}</span>
+            <nav aria-label="Legal">
+              <Link href="/privacy">Privacy Policy</Link>
+              <Link href="/terms">Terms and Conditions</Link>
+              <Link href="/contact">Contact us</Link>
+            </nav>
+          </div>
         </footer>
       </body>
     </html>

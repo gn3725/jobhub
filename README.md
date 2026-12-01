@@ -80,3 +80,15 @@ Any Next.js host works. With Vercel, import the repo; every push (including the 
 Ad units are labelled "Advertisement", never next to Apply buttons, and not shown on closed jobs, the resume builder or error pages. Without slot ids you can still turn on Auto ads in AdSense.
 
 **SEO and AI crawlers.** `/robots.txt` welcomes search engines and AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended and others). `/sitemap.xml` is an index of `/sitemaps/pages.xml` and `/sitemaps/jobs-N.xml` (every open job, plus jobs closed in the last 30 days). Every job page has Google for Jobs `JobPosting` data; closed jobs get a past `validThrough` and `noindex`. `/llms.txt` summarises the site for AI assistants. Browse pages: `/jobs`, `/jobs/role/<field>`, `/jobs/in/<country>`, `/remote-jobs`. Set `NEXT_PUBLIC_SITE_URL` when you move to your own domain, and submit `/sitemap.xml` in Google Search Console (`NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` adds its verification tag).
+
+## Contact form, Privacy Policy and Terms
+
+`/privacy`, `/terms` and `/contact` are linked in the footer. Their "last updated" date and governing-law country are in `lib/legal.ts`.
+
+The contact form posts to `/api/contact`, which emails the message through [Resend](https://resend.com) (free plan, 3,000 emails a month) with **Reply-To** set to the sender, so you can answer straight from your inbox. Spam protection: a hidden honeypot field, a minimum fill time, a link limit, and at most 3 messages per visitor every 10 minutes. Setup:
+
+1. Sign up at resend.com with the email address that should receive messages.
+2. API Keys → Create API key (Sending access) and copy it.
+3. In Vercel → Settings → Environment Variables add `RESEND_API_KEY` (the key) and `CONTACT_TO_EMAIL` (your address), then redeploy.
+
+The address is read only on the server, so it never appears in page source. Until both are set, the form shows "isn't switched on yet". Without a verified domain, Resend only delivers to the address you signed up with; once you have your own domain, verify it in Resend and set `CONTACT_FROM_EMAIL`.
