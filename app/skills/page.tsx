@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/meta";
 import AdSlot from "@/components/AdSlot";
 import { AD_SLOTS } from "@/lib/site";
 import Link from "next/link";
@@ -6,12 +7,14 @@ import stats from "@/data/skill-stats.json";
 import { skillSlug, trends, type Field, type SkillStats, type TrendRow } from "@/lib/skills";
 import { growthLabel, monthName, pct } from "@/lib/skillfmt";
 import { BRAND } from "@/lib/brand";
+import { breadcrumbLd, ldJson } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "Trending skills",
   description: "The skills employers ask for most this month, counted from real job postings, with who is hiring and free places to learn them.",
-  alternates: { canonical: "/skills" },
-};
+  path: "/skills",
+  keywords: ["in-demand skills", "top skills employers want", "skills to learn", "free courses", "job market trends"],
+});
 
 export const revalidate = 3600;
 
@@ -36,6 +39,7 @@ export default function SkillsPage() {
   const remotePct = (r: TrendRow) => (info[r.name] ? Math.round((100 * info[r.name].remote) / Math.max(1, info[r.name].n ?? r.jobs)) : null);
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd([{ name: "Trending skills", path: "/skills" }])) }} />
       <section className="ohero wrap">
         <div className="in">
           <h1>Skills employers want right now</h1>

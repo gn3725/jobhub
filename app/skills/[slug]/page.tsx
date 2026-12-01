@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/meta";
 import AdSlot from "@/components/AdSlot";
 import { AD_SLOTS } from "@/lib/site";
 import { breadcrumbLd, ldJson } from "@/lib/seo";
@@ -22,11 +23,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const name = nameFor((await params).slug);
   const r = name ? skillReport(st, name) : null;
   if (!r) return { title: "Skill not found" };
-  return {
+  return pageMeta({
     title: `${r.name} jobs and demand, ${monthName(r.month)}`,
     description: `${r.name} is asked for in ${r.jobs.toLocaleString("en")} open jobs (${pct(r.share)}). See who is hiring, where, typical pay and free places to learn ${r.name}.`,
-    alternates: { canonical: `/skills/${skillSlug(r.name)}` },
-  };
+    path: `/skills/${skillSlug(r.name)}`,
+    keywords: [r.name, `${r.name} jobs`, `learn ${r.name}`, `${r.name} salary`, `${r.name} course free`],
+  });
 }
 
 export default async function SkillPage({ params }: Props) {

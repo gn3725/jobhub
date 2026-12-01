@@ -12,6 +12,7 @@ import { ago, brandColor, where } from "@/lib/format";
 import { BRAND } from "@/lib/brand";
 import { breadcrumbLd, countryPath, HEADINGS, jobPostingLd, ldJson, rolePath } from "@/lib/seo";
 import { AD_SLOTS } from "@/lib/site";
+import { pageMeta } from "@/lib/meta";
 import AdSlot from "@/components/AdSlot";
 
 type Props = { params: Promise<{ id: string }> };
@@ -28,16 +29,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const job = await getJob((await params).id);
   if (!job) return { title: "Opening not found" };
   const path = `/jobs/${encodeURIComponent(job.id)}`;
-  const title = `${job.title} at ${job.company}${job.expiredAt ? " (closed)" : ""}`;
-  const description = (job.summary || `${job.company} is hiring a ${job.title} (${job.mode}, ${where(job)}).`).replace(/\s+/g, " ").slice(0, 158);
-  return {
+  // "Data Engineer at Acme, Berlin" or "... (Remote)": the place is what people add to job searches.
+  const place = job.mode === "Remote" ? "Remote" : where(job);
+  const title = `${job.title} at ${job.company}${place && place !== "—" ? (job.mode === "Remote" ? " (Remote)" : `, ${place}`) : ""}${job.expiredAt ? " (closed)" : ""}`;
+  const description = job.summary || `${job.company} is hiring a ${job.title} (${job.mode}, ${where(job)}).${job.pay ? ` Pay: ${job.pay}.` : ""} See the details and apply on the original posting.`;
+  return pageMeta({
     title,
     description,
-    alternates: { canonical: path },
-    openGraph: { type: "article", title, description, url: path },
+    path,
+    type: "article",
+    ownImage: true,
+    keywords: [job.title, `${job.title} jobs`, job.company, `${job.company} careers`, `${job.role} jobs`, ...(job.country && job.country !== "—" ? [`jobs in ${job.country}`] : []), ...(job.mode === "Remote" ? ["remote"] : []), ...job.skills.slice(0, 6)],
     // Closed jobs stay readable but drop out of search results.
-    ...(job.expiredAt ? { robots: { index: false, follow: true } } : {}),
-  };
+    noindex: !!job.expiredAt,
+  });
 }
 
 export default async function JobPage({ params }: Props) {

@@ -13,6 +13,8 @@ export const BRAND = {
   slogan: "Jobs · Skills · Free resume",
   /** Short line used in the browser title on the home page. */
   tagline: "every opening, one search",
+  /** The home page title in Google results and share cards: say what people search for. */
+  searchTitle: "Find jobs worldwide, remote and onsite",
   /**
    * Which built-in mark to draw (see lib/logo.ts): "rise" (the u that turns into an up arrow),
    * "lens" (search lens) or "hub" (joined nodes).

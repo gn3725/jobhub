@@ -1,7 +1,7 @@
 // Structured data (schema.org) and URL helpers for search engines and AI crawlers.
 import type { Job, SectionKind } from "./types";
 import { AREAS, COUNTRIES, countryCode } from "./places";
-import { abs, SITE_NAME } from "./site";
+import { abs, SITE_DESCRIPTION, SITE_NAME } from "./site";
 
 export const HEADINGS: Record<SectionKind, string> = {
   Responsibilities: "What you'll do",
@@ -34,6 +34,37 @@ export function jobDescriptionHtml(job: Job): string {
   return parts.join("");
 }
 
+const CURRENCY: Record<string, string> = { $: "USD", "£": "GBP", "€": "EUR", "₹": "INR", "¥": "JPY" };
+
+/**
+ * Google's baseSalary from the pay text we show ("USD 90,000–120,000", "£55K – £75.5K", "$19.71 - $26.44 per hour", "12-18 LPA").
+ * Returns nothing when the currency or the period (hour, month, year) can't be told for sure, because a wrong salary is worse than none.
+ */
+export function baseSalary(pay: string | null | undefined) {
+  if (!pay) return undefined;
+  const t = pay.replace(/\u00a0/g, " ");
+  const code = t.match(/\b(USD|GBP|EUR|CAD|AUD|INR|SGD|CHF|NZD|JPY|SEK|NOK|DKK|PLN|BRL|MXN|ZAR|AED)\b/i)?.[1]?.toUpperCase();
+  const lakh = /\b(lpa|lakhs?|lacs?)\b/i.test(t);
+  const currency = code ?? (lakh ? "INR" : Object.entries(CURRENCY).find(([sym]) => t.includes(sym))?.[1]);
+  if (!currency) return undefined;
+  // "72,150" and "72.150" (European) are both seventy-two thousand; "19.71" is a decimal.
+  const num = (raw: string) => parseFloat(/^\d{1,3}(\.\d{3})+$/.test(raw) ? raw.replace(/\./g, "") : raw.replace(/,/g, ""));
+  const nums = [...t.matchAll(/(\d[\d,.]*\d|\d)\s*([kK])?/g)]
+    .map((m) => num(m[1]) * (m[2] ? 1000 : lakh ? 100000 : 1))
+    .filter((n) => n > 0);
+  if (!nums.length || nums.length > 2) return undefined;
+  const min = Math.min(...nums), max = Math.max(...nums);
+  let unit: string | undefined;
+  if (/(per|an|\/)\s*(hour|hr)\b|hourly/i.test(t)) unit = "HOUR";
+  else if (/(per|a|\/)\s*(month|mo)\b|monthly/i.test(t)) unit = "MONTH";
+  else if (/(per|a|\/)\s*(year|yr|annum)\b|annual|yearly|lpa/i.test(t) || lakh) unit = "YEAR";
+  else if (min >= 15000) unit = "YEAR";
+  else if (max <= 100) unit = "HOUR";
+  if (!unit) return undefined;
+  const value = min === max ? { value: min } : { minValue: min, maxValue: max };
+  return { "@type": "MonetaryAmount", currency, value: { "@type": "QuantitativeValue", ...value, unitText: unit } };
+}
+
 function place(name: string) {
   if (COUNTRIES.has(name)) return { "@type": "Country", name: countryCode(name) ?? name };
   return { "@type": "AdministrativeArea", name };
@@ -59,6 +90,7 @@ export function jobPostingLd(job: Job) {
     datePosted: job.postedAt,
     ...(job.expiredAt ? { validThrough: job.expiredAt } : {}),
     ...(type ? { employmentType: type } : {}),
+    ...(baseSalary(job.pay) ? { baseSalary: baseSalary(job.pay) } : {}),
     hiringOrganization: { "@type": "Organization", name: job.company },
     ...(job.mode === "Remote"
       ? { jobLocationType: "TELECOMMUTE", ...(known ? { applicantLocationRequirements: place(job.country) } : {}) }
@@ -87,7 +119,7 @@ export function websiteLd() {
       url: abs("/"),
       potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: `${abs("/")}?q={search_term_string}` }, "query-input": "required name=search_term_string" },
     },
-    { "@context": "https://schema.org", "@type": "Organization", name: SITE_NAME, url: abs("/"), logo: abs("/icon.svg") },
+    { "@context": "https://schema.org", "@type": "Organization", name: SITE_NAME, url: abs("/"), logo: abs("/logo.svg"), description: SITE_DESCRIPTION },
   ];
 }
 

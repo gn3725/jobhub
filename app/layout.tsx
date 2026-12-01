@@ -8,7 +8,10 @@ import "./globals.css";
 import "./ocean.css";
 import "./extras.css";
 import Script from "next/script";
+import { SITE_KEYWORDS } from "@/lib/meta";
 import { ADSENSE_CLIENT, GTM_ID, SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
+
+const HOME_TITLE = `${BRAND.name}: ${BRAND.searchTitle}`;
 
 const verification: Metadata["verification"] = {
   ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } : {}),
@@ -17,11 +20,12 @@ const verification: Metadata["verification"] = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: `${BRAND.name}: ${BRAND.tagline}`, template: `%s · ${BRAND.name}` },
+  title: { default: HOME_TITLE, template: `%s · ${BRAND.name}` },
   description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
   applicationName: BRAND.name,
-  openGraph: { type: "website", siteName: BRAND.name, locale: "en_US", title: `${BRAND.name}: ${BRAND.tagline}`, description: SITE_DESCRIPTION },
-  twitter: { card: "summary_large_image" },
+  openGraph: { type: "website", siteName: BRAND.name, locale: "en_US", title: HOME_TITLE, description: SITE_DESCRIPTION, url: "/" },
+  twitter: { card: "summary_large_image", title: HOME_TITLE, description: SITE_DESCRIPTION },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large", "max-video-preview": -1 } },
   alternates: { types: { "text/plain": "/llms.txt" } },
   verification,

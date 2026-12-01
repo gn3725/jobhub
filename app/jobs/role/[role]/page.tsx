@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/meta";
 import { notFound } from "next/navigation";
 import Listing from "@/components/Listing";
 import { searchJobs } from "@/lib/store";
 import { countryCounts, countryLinks, roleCounts, roleFromSlug, roleLinks, roleTitle } from "@/lib/browse";
 import { rolePath } from "@/lib/seo";
-import { BRAND } from "@/lib/brand";
 
 type Props = { params: Promise<{ role: string }> };
 export const revalidate = 3600;
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { total } = await searchJobs({ role, limit: 1 });
   const path = rolePath(role);
   const description = `${total.toLocaleString("en")} open ${role === "Other" ? "" : `${role} `}jobs from company career sites and job boards worldwide, remote and onsite, updated daily. Apply on the original posting.`;
-  return { title: roleTitle(role), description, alternates: { canonical: path }, openGraph: { title: `${roleTitle(role)} · ${BRAND.name}`, description, url: path } };
+  return pageMeta({ title: roleTitle(role), description, path, keywords: [roleTitle(role), `remote ${role} jobs`, `${role} careers`, `${role} openings`] });
 }
 
 export default async function RolePage({ params }: Props) {

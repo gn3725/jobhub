@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { employmentType, jobPostingLd, slugify } from "./seo";
+import { baseSalary, employmentType, jobPostingLd, slugify } from "./seo";
+import { pageMeta, snippet } from "./meta";
 import { adsenseClient } from "./site";
 import type { Job } from "./types";
 
@@ -45,4 +46,37 @@ test("JobPosting: remote jobs and closed jobs", () => {
 test("slugs", () => {
   assert.equal(slugify("Data & AI"), "data-ai");
   assert.equal(slugify("United States"), "united-states");
+});
+
+test("baseSalary: reads common pay formats and skips unclear ones", () => {
+  const v = (p: string) => (baseSalary(p) as any)?.value;
+  assert.deepEqual(baseSalary("USD 90,000–120,000"), { "@type": "MonetaryAmount", currency: "USD", value: { "@type": "QuantitativeValue", minValue: 90000, maxValue: 120000, unitText: "YEAR" } });
+  assert.equal(baseSalary("£55K – £75.5K")?.currency, "GBP");
+  assert.equal(v("£55K – £75.5K").maxValue, 75500);
+  assert.equal(v("$19.71 - $26.44 per hour").unitText, "HOUR");
+  assert.equal(v("USD 25–25").value, 25);
+  assert.equal(v("12-18 LPA").minValue, 1200000);
+  assert.equal(baseSalary("12-18 LPA")?.currency, "INR");
+  assert.equal(baseSalary("$1,200-$4,999"), undefined); // month or year? unclear, so left out
+  assert.equal(baseSalary("90,000 - 120,000"), undefined); // no currency
+  assert.equal(baseSalary(null), undefined);
+});
+
+test("meta: descriptions are cut at a word, and every page gets canonical, share tags and keywords", () => {
+  const long = "word ".repeat(60);
+  const s = snippet(long);
+  assert.ok(s.length <= 158 && s.endsWith("…") && !s.includes("wor…"));
+  const m = pageMeta({ title: "Remote jobs", description: "Remote work.", path: "/remote-jobs", keywords: ["wfh"] }) as any;
+  assert.equal(m.alternates.canonical, "/remote-jobs");
+  assert.equal(m.openGraph.siteName, "UrJobHub");
+  assert.equal(m.openGraph.url, "/remote-jobs");
+  assert.equal(m.twitter.title, "Remote jobs · UrJobHub");
+  assert.ok(m.keywords.includes("wfh") && m.keywords.includes("jobs"));
+  assert.equal(m.robots, undefined);
+  assert.deepEqual((pageMeta({ title: "x", description: "y", path: "/x", noindex: true }) as any).robots, { index: false, follow: true });
+});
+
+test("baseSalary: European thousands separators", () => {
+  assert.equal((baseSalary("€72.150—€96.200 EUR") as any).value.minValue, 72150);
+  assert.equal(baseSalary("€4.000–€6.500"), undefined); // 4,000-6,500: monthly or yearly unclear
 });

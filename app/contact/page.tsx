@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/meta";
 import Link from "next/link";
 import LegalPage from "@/components/LegalPage";
 import ContactForm from "@/components/ContactForm";
@@ -6,12 +7,7 @@ import { BRAND } from "@/lib/brand";
 
 const description = `Get in touch with ${BRAND.name}: questions, feedback, reporting a job, removal requests, advertising and privacy requests.`;
 
-export const metadata: Metadata = {
-  title: "Contact us",
-  description,
-  alternates: { canonical: "/contact" },
-  openGraph: { title: "Contact us", description, url: "/contact" },
-};
+export const metadata: Metadata = pageMeta({ title: "Contact us", description, path: "/contact", keywords: ["contact", "support", "report a job", "remove a job"] });
 
 export default async function ContactPage({ searchParams }: { searchParams: Promise<{ topic?: string }> }) {
   const { topic } = await searchParams;
