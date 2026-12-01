@@ -54,3 +54,4 @@
 .foot-legal{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 24px;margin-top:26px;padding-top:18px;border-top:1px solid rgba(255,255,255,.12);font-size:14px;color:#9FB0D6}
 .foot-legal nav{display:flex;flex-wrap:wrap;gap:8px 20px}
 .foot-legal a{color:#DCE6FF;text-decoration:none}.foot-legal a:hover{color:#fff;text-decoration:underline}
+

@@ -73,7 +73,7 @@ export default function ContactForm({ initialTopic }: { initialTopic?: string })
         </label>
       </div>
       <small>
-        We use your details only to reply. See our <a href="/privacy#contact">Privacy Policy</a>.
+        We use your details only to reply. See our <a href="/privacy">Privacy Policy</a>.
       </small>
       {state.msg && (
         <div className={`cform-msg ${state.kind === "ok" ? "ok" : "err"}`} role={state.kind === "ok" ? "status" : "alert"}>
