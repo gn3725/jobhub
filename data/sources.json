@@ -642,5 +642,5 @@
     "budgetMinutes": 150,
     "maxBoards": 50000
   },
-  "dbMaxJobs": 120000
+  "dbMaxJobs": 95000
 }
