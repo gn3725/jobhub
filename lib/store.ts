@@ -72,16 +72,21 @@ export function parseFilters(p: URLSearchParams): Filters {
   };
 }
 
+/** Search words: every word must appear somewhere in the job (title, company, place, field or skills), in any order. */
+export function searchWords(q?: string): string[] {
+  return [...new Set((q || "").toLowerCase().split(/[\s,;/|]+/).map((w) => w.trim()).filter(Boolean))].slice(0, 8);
+}
+
 /** The matching rules (the database query mirrors them). */
 export function matches(j: Job | LiteJob, f: Filters): boolean {
-  const term = (f.q || "").trim().toLowerCase();
+  const words = searchWords(f.q);
   return (
     (f.closed || !j.expiredAt) &&
     (!f.mode || f.mode === "All" || j.mode === f.mode) &&
     (!f.role || f.role === "All" || j.role === f.role) &&
     (!f.country || f.country === "All" || j.country === f.country) &&
     (!f.place || j.region === f.place || j.city === f.place) &&
-    (!term || [j.title, j.company, j.city, j.region ?? "", j.country, j.role, ...j.skills].join(" ").toLowerCase().includes(term))
+    (!words.length || ((text) => words.every((w) => text.includes(w)))([j.title, j.company, j.city, j.region ?? "", j.country, j.role, ...j.skills].join(" ").toLowerCase()))
   );
 }
 
@@ -140,8 +145,7 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
       if (f.role && f.role !== "All") add("role = ?", f.role);
       if (f.country && f.country !== "All") add("country = ?", f.country);
       if (f.place) add("(region = ? or city = $" + (params.length + 1) + ")", f.place);
-      const term = (f.q || "").trim().toLowerCase();
-      if (term) add("search like ?", `%${term.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
+      for (const word of searchWords(f.q)) add("search like ?", `%${word.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
       const w = where.length ? `where ${where.join(" and ")}` : "";
       const order = f.sort === "az" ? "title asc" : "posted_at desc";
       const [{ total }] = await q<{ total: number }>(`select count(*)::int as total from jobs ${w}`, params);
