@@ -36,12 +36,17 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
   const [ready, setReady] = useState(false);
   const [res, setRes] = useState<SearchResult>(initial);
   const [loading, setLoading] = useState(false);
+  // What is typed in the search box; it is applied when the person presses Search or Enter.
+  const [draft, setDraft] = useState("");
   const req = useRef(0);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const jump = useRef(false);
   const stats = { total: overview.open, countries: overview.countryCount, remotePct: overview.remotePct };
 
   // Filters live in the URL so a filtered list can be shared (and the Skills page can link to it).
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
+    setDraft(p.get("q") || "");
     setF({ q: p.get("q") || "", mode: p.get("mode") || "All", role: p.get("role") || "All", country: p.get("country") || "All", place: p.get("place") || "", sort: p.get("sort") === "az" ? "az" : "new", closed: p.get("closed") === "1" });
     setReady(true);
   }, []);
@@ -65,9 +70,30 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
         .then((d: SearchResult) => id === req.current && setRes(d))
         .catch(() => {})
         .finally(() => id === req.current && setLoading(false));
-    }, f.q ? 250 : 0);
+    }, 0);
     return () => clearTimeout(t);
   }, [f, ready, initial]);
+
+  // After a search, bring the results into view (they sit below the search box).
+  useEffect(() => {
+    if (loading || !jump.current) return;
+    jump.current = false;
+    resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [loading, res]);
+
+  function search(e?: React.FormEvent) {
+    e?.preventDefault();
+    jump.current = true;
+    const q = draft.trim();
+    if (q === f.q) {
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      jump.current = false;
+    } else set({ q });
+  }
+  function clearAll() {
+    setDraft("");
+    setF(EMPTY);
+  }
 
   function more() {
     const p = toParams(f);
@@ -103,6 +129,14 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
   const results: LiteJob[] = res.jobs;
   const fields = FIELDS.filter((x) => roles.includes(x.role));
   const set = (patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch }));
+  // The filters in use, shown above the results.
+  const active = [
+    f.q && `“${f.q}”`,
+    f.role !== "All" && f.role,
+    f.place || (f.country !== "All" && f.country),
+    f.mode !== "All" && f.mode,
+    f.closed && "incl. closed",
+  ].filter(Boolean) as string[];
 
   return (
     <>
@@ -120,8 +154,12 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
       <section className="wrap">
         <div className="in board-in">
           <div className="searchcard">
-          <div className="filters">
-            <input id="q" type="search" placeholder="Search role, company, skill or city" value={f.q} onChange={(e) => set({ q: e.target.value })} aria-label="Search" />
+          <form className="filters" role="search" onSubmit={search}>
+            <input id="q" type="search" enterKeyHint="search" placeholder="Search role, company, skill or city" value={draft} onChange={(e) => {
+              setDraft(e.target.value);
+              // The clear (×) button empties the box: show all jobs again straight away.
+              if (!e.target.value && f.q) set({ q: "" });
+            }} aria-label="Search" />
             <select id="role" aria-label="Role" value={f.role} onChange={(e) => set({ role: e.target.value })}>
               <option value="All">All roles</option>
               {roles.map((r) => <option key={r}>{r}</option>)}
@@ -157,7 +195,11 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
               <option value="new">Newest first</option>
               <option value="az">Title A–Z</option>
             </select>
-          </div>
+            <button type="submit" className="search-btn">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+              Search
+            </button>
+          </form>
           </div>
           {fields.length > 0 && (
             <div className="fieldtiles" aria-label="Browse by field">
@@ -180,14 +222,20 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
                 Include closed ({overview.expired.toLocaleString("en")})
               </button>
             )}
-            <span className="count">{res.total.toLocaleString("en")} {res.total === 1 ? "opening" : "openings"}{loading ? " · searching…" : ""}</span>
+          </div>
+          <div className="results-bar" ref={resultsRef} aria-live="polite">
+            <span>
+              <b>{loading ? "Searching…" : `${res.total.toLocaleString("en")} ${res.total === 1 ? "opening" : "openings"}`}</b>
+              {active.length > 0 && <> for {active.map((a, i) => <span key={i} className="rtag">{a}</span>)}</>}
+            </span>
+            {active.length > 0 && <button type="button" className="clear-all" onClick={clearAll}>Clear all</button>}
           </div>
           <div className="list">
             {results.length || loading ? (
               results.map((j) => <JobCard key={j.id} job={j} />)
             ) : (
               <div className="empty">
-                No openings match these filters. <button className="chip" onClick={() => setF(EMPTY)}>Clear filters</button>
+                No openings match these filters. Try fewer words or another field. <button className="chip" onClick={clearAll}>Clear filters</button>
               </div>
             )}
           </div>
