@@ -95,9 +95,9 @@ const SKILL_RE = SKILL_TERMS.filter(([, terms]) => terms.length).map(([name, ter
 const MAX_SKILLS = 8;
 
 /** Pick known skills mentioned in the text (and the source's own tags), at most 8. */
-export function extractSkills(text: string, tags: string[] = []): string[] {
+export function extractSkills(text: string, tags: string[] | null = []): string[] {
   const found = new Set<string>();
-  const hay = text + " " + tags.join(" ");
+  const hay = text + " " + (tags ?? []).join(" ");
   // "Go" and "R" are ordinary words, so they need context.
   if (/\b(golang|go(?= developer| engineer|,| and| or|\/|\)))/i.test(hay) || /\bGo\b(?![- ]to\b| through| beyond| further| live| ahead| above|-[Ll]ive)/.test(hay)) found.add("Go");
   if (/(^|[\s,(\/])R(?=[\s,)\/]|$)(?! &)/.test(hay) && /\b(statistic|data|analytics|python|sql)/i.test(hay)) found.add("R");
