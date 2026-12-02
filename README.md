@@ -53,7 +53,7 @@ data/sources.json    which sources and companies to import
 
 ## Database (optional, recommended past ~12,000 jobs)
 
-Code lives in GitHub; jobs can live in a free Postgres database (Neon, added from Vercel → Storage).
+Code lives in GitHub; jobs can live in any Postgres database (AWS RDS, Neon, …), reached with the standard `pg` driver over SSL.
 Both sides use one secret, `DATABASE_URL`:
 
 1. Vercel → jobhub → Storage → Create Database → Neon (free) → connect to the project. Vercel sets `DATABASE_URL` for the site.
