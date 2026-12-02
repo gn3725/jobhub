@@ -54,3 +54,14 @@
 .foot-legal{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 24px;margin-top:26px;padding-top:18px;border-top:1px solid rgba(255,255,255,.12);font-size:14px;color:#9FB0D6}
 .foot-legal nav{display:flex;flex-wrap:wrap;gap:8px 20px}
 .foot-legal a{color:#DCE6FF;text-decoration:none}.foot-legal a:hover{color:#fff;text-decoration:underline}
+/* City and role landing pages */
+.skill-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 28px;padding:0;list-style:none}
+.skill-chips a,.skill-chips span{display:inline-block;padding:7px 14px;border-radius:999px;border:1px solid var(--line,#dfe7f5);background:var(--card,#fff);color:var(--ink,#0b1a3a);text-decoration:none;font-weight:600;font-size:14px}
+.skill-chips a:hover{border-color:var(--g2,#2D7DFF)}
+.skill-chips span{color:var(--muted,#6b7a99);font-weight:500}
+.landing-learn{margin:0 0 28px;color:var(--muted,#6b7a99)}
+.landing-learn a{color:var(--g2,#2D7DFF);font-weight:600}
+.faq{display:grid;gap:12px;margin:0 0 36px}
+.faq>div{padding:16px 18px;border-radius:14px;background:var(--card,#fff);border:1px solid var(--line,#dfe7f5)}
+.faq h3{margin:0 0 6px;font:700 17px/1.35 Manrope,sans-serif;color:var(--ink,#0b1a3a)}
+.faq p{margin:0;color:var(--muted,#4b5a78);line-height:1.55}

@@ -8,11 +8,13 @@ import { abs, SITE_DESCRIPTION } from "@/lib/site";
 import { countryPath, rolePath } from "@/lib/seo";
 import { where } from "@/lib/format";
 import { BRAND } from "@/lib/brand";
+import { indexablePages, landingIndex, topCities } from "@/lib/landing";
 
 export const revalidate = 3600;
 
 export async function GET() {
-  const [o, roles, countries, latest, jobCount] = await Promise.all([getOverview(), roleCounts(), countryCounts(), searchJobs({ limit: 40 }), sitemapJobCount()]);
+  const [o, roles, countries, latest, jobCount, ix] = await Promise.all([getOverview(), roleCounts(), countryCounts(), searchJobs({ limit: 40 }), sitemapJobCount(), landingIndex()]);
+  const landing = indexablePages(ix).length;
   const jobFiles = Math.max(1, Math.ceil(jobCount / JOBS_PER_FILE));
   const skills = trends(stats as unknown as SkillStats).rows.slice(0, 25);
   const n = (x: number) => x.toLocaleString("en");
@@ -40,6 +42,12 @@ ${roles.map((r) => `- [${roleTitle(r.name)}](${abs(rolePath(r.name))}): ${n(r.co
 
 ${countries.slice(0, 40).map((c) => `- [${c.name}](${abs(countryPath(c.name))}): ${n(c.count)} open`).join("\n")}
 
+## Jobs by city
+
+Cities, and fields or skills in a country or city, with at least 5 openings each have their own page, e.g. ${abs("/jobs/skill/python/in/india/bengaluru")} or ${abs("/jobs/role/engineering/in/united-kingdom/london")}. All ${n(landing)} of them are listed in ${abs("/sitemaps/landing.xml")}.
+
+${topCities(ix, undefined, 30).map((c) => `- [${c.name}](${abs(c.href)}): ${n(c.count)} open`).join("\n")}
+
 ## Trending skills
 
 ${skills.map((s) => `- [${s.name}](${abs(`/skills/${skillSlug(s.name)}`)})`).join("\n")}
@@ -51,6 +59,7 @@ ${latest.jobs.map((j) => `- [${j.title} at ${j.company}](${abs(`/jobs/${encodeUR
 ## Optional
 
 - [Sitemap index](${abs("/sitemap.xml")}): every page on the site
+- [City, field and skill pages](${abs("/sitemaps/landing.xml")}): ${n(landing)} pages, biggest first
 - Every open job page, ${n(jobCount)} in all, newest first: ${Array.from({ length: jobFiles }, (_, i) => `[jobs ${i * JOBS_PER_FILE + 1}–${Math.min((i + 1) * JOBS_PER_FILE, jobCount)}](${abs(`/sitemaps/jobs-${i}.xml`)})`).join(", ")}
 - [Contact us](${abs("/contact")}), [Privacy Policy](${abs("/privacy")}), [Terms and Conditions](${abs("/terms")})
 `;

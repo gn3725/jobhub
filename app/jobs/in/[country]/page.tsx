@@ -6,6 +6,7 @@ import { searchJobs } from "@/lib/store";
 import { countryCounts, countryFromSlug, countryLinks, roleCounts, roleLinks } from "@/lib/browse";
 import { countryPath } from "@/lib/seo";
 import { COUNTRIES } from "@/lib/places";
+import { byWhat, landingIndex, topCities } from "@/lib/landing";
 
 type Props = { params: Promise<{ country: string }> };
 export const revalidate = 3600;
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CountryPage({ params }: Props) {
   const country = await countryFromSlug((await params).country);
   if (!country) notFound();
-  const [{ total, jobs }, countries, roles] = await Promise.all([searchJobs({ country, limit: 60 }), countryCounts(), roleCounts()]);
+  const [{ total, jobs }, countries, roles, ix] = await Promise.all([searchJobs({ country, limit: 60 }), countryCounts(), roleCounts(), landingIndex()]);
   if (!total) notFound();
   return (
     <Listing
@@ -39,7 +40,10 @@ export default async function CountryPage({ params }: Props) {
       total={total}
       filterHref={`/?country=${encodeURIComponent(country)}`}
       related={[
-        { title: "Jobs by field", links: roleLinks(roles) },
+        { title: `Jobs by city in ${country}`, links: topCities(ix, country, 40) },
+        { title: `Jobs by field in ${country}`, links: byWhat(ix, "role", { country }) },
+        { title: `Skills in demand in ${country}`, links: byWhat(ix, "skill", { country }) },
+        { title: "Jobs by field worldwide", links: roleLinks(roles) },
         { title: "Other countries", links: countryLinks(countries.filter((c) => c.name !== country).slice(0, 24)) },
       ]}
     />
