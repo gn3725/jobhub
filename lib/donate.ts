@@ -9,7 +9,7 @@ export const DONATE = {
   /** PayPal.me link where donors choose their own amount. */
   anyAmount: "https://paypal.me/zytrasolution",
   /** Razorpay Payment Page or UPI link for donors in India (optional). */
-  india: "",
+  india: "https://razorpay.me/@sparto",
   /** QR code image in /public for the PayPal link, so desktop visitors can pay by phone. "" hides it. */
   qr: "/donate-qr.png",
   /** Short ask shown on the button. */
