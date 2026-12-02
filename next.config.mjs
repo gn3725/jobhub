@@ -18,6 +18,8 @@ async function customDomainIsLive() {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Inlined into browser code too, so share links built in client components use the same site address as the server.
+  env: { VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL || "" },
   // Once urjobhub.com is connected and working, visits to the old *.vercel.app address are sent there for good,
   // so search engines index one address only. Preview deployments are left alone.
   async redirects() {
