@@ -1,10 +1,11 @@
-// Sitemap pieces: one index at /sitemap.xml pointing at /sitemaps/pages.xml and /sitemaps/jobs-N.xml.
+// Sitemap pieces: one index at /sitemap.xml pointing at /sitemaps/pages.xml, /sitemaps/landing.xml and /sitemaps/jobs-N.xml.
 import stats from "@/data/skill-stats.json";
 import { skillSlug, trends, type SkillStats } from "./skills";
 import { sitemapJobCount, sitemapJobs } from "./store";
 import { countryCounts, roleCounts } from "./browse";
 import { abs } from "./site";
 import { countryPath, rolePath } from "./seo";
+import { indexablePages, landingIndex } from "./landing";
 
 /** Jobs per sitemap file (the limit is 50,000; smaller files are quicker to build and fetch). */
 export const JOBS_PER_FILE = 10000;
@@ -23,7 +24,7 @@ export function urlset(entries: Entry[]): string {
 export async function sitemapIndex(): Promise<string> {
   const files = Math.max(1, Math.ceil((await sitemapJobCount()) / JOBS_PER_FILE));
   const now = new Date().toISOString();
-  const locs = [abs("/sitemaps/pages.xml"), ...Array.from({ length: files }, (_, i) => abs(`/sitemaps/jobs-${i}.xml`))];
+  const locs = [abs("/sitemaps/pages.xml"), abs("/sitemaps/landing.xml"), ...Array.from({ length: files }, (_, i) => abs(`/sitemaps/jobs-${i}.xml`))];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${locs.map((l) => `<sitemap><loc>${esc(l)}</loc><lastmod>${now}</lastmod></sitemap>`).join("\n")}\n</sitemapindex>\n`;
 }
 
@@ -44,6 +45,13 @@ export async function pagesSitemap(): Promise<string> {
     { loc: abs("/privacy"), changefreq: "yearly", priority: 0.2 },
     { loc: abs("/terms"), changefreq: "yearly", priority: 0.2 },
   ]);
+}
+
+/** City pages and field or skill pages per country and city, only those with enough jobs to be worth a visit. */
+export async function landingSitemap(): Promise<string> {
+  const today = new Date().toISOString().slice(0, 10);
+  const pages = indexablePages(await landingIndex());
+  return urlset(pages.map((p) => ({ loc: abs(p.path), lastmod: today, changefreq: "daily", priority: p.count >= 50 ? 0.7 : 0.6 })));
 }
 
 export async function jobsSitemap(n: number): Promise<string> {

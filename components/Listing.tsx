@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import JobCard from "./JobCard";
 import AdSlot from "./AdSlot";
@@ -15,13 +16,18 @@ type Props = {
   /** Link to the full, filterable jobs board for this list. */
   filterHref: string;
   related?: { title: string; links: { name: string; href: string; count?: number }[] }[];
+  /** More content after the jobs (facts, questions and answers). */
+  extra?: ReactNode;
+  /** More structured data for the page. */
+  ld?: unknown[];
 };
 
 /** A server-rendered page of openings (by role, by country, remote), built for search engines and quick reading. */
-export default function Listing({ title, intro, crumbs, jobs, total, filterHref, related = [] }: Props) {
+export default function Listing({ title, intro, crumbs, jobs, total, filterHref, related = [], extra, ld = [] }: Props) {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd(crumbs)) }} />
+      {ld.map((d, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(d) }} />)}
       <section className="ohero wrap">
         <div className="in">
           <nav className="crumbs" aria-label="Breadcrumb">
@@ -48,6 +54,7 @@ export default function Listing({ title, intro, crumbs, jobs, total, filterHref,
             <Link href="/jobs">Browse by country or role</Link>
           </div>
           <AdSlot slot={AD_SLOTS.feed} />
+          {extra}
           {related.map((r) =>
             r.links.length ? (
               <div key={r.title}>

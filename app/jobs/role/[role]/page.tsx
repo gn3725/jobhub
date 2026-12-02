@@ -5,6 +5,7 @@ import Listing from "@/components/Listing";
 import { searchJobs } from "@/lib/store";
 import { countryCounts, countryLinks, roleCounts, roleFromSlug, roleLinks, roleTitle } from "@/lib/browse";
 import { rolePath } from "@/lib/seo";
+import { byWhere, landingIndex } from "@/lib/landing";
 
 type Props = { params: Promise<{ role: string }> };
 export const revalidate = 3600;
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function RolePage({ params }: Props) {
   const role = await roleFromSlug((await params).role);
   if (!role) notFound();
-  const [{ total, jobs }, roles, countries] = await Promise.all([searchJobs({ role, limit: 60 }), roleCounts(), countryCounts()]);
+  const [{ total, jobs }, roles, countries, ix] = await Promise.all([searchJobs({ role, limit: 60 }), roleCounts(), countryCounts(), landingIndex()]);
   if (!total) notFound();
   return (
     <Listing
@@ -36,6 +37,7 @@ export default async function RolePage({ params }: Props) {
       total={total}
       filterHref={`/?role=${encodeURIComponent(role)}`}
       related={[
+        { title: `${role} jobs by country`, links: role === "Other" ? [] : byWhere(ix, { role }, undefined, 40) },
         { title: "Other fields", links: roleLinks(roles.filter((r) => r.name !== role)) },
         { title: "Jobs by country", links: countryLinks(countries.slice(0, 24)) },
       ]}

@@ -23,6 +23,10 @@ export interface Filters {
   country?: string;
   /** A state/province or city inside the chosen country. */
   place?: string;
+  /** Any of these city names (spellings of one city, e.g. "Bengaluru" and "Bangalore"). */
+  cities?: string[];
+  /** Jobs that ask for this skill. */
+  skill?: string;
   closed?: boolean;
   sort?: "new" | "az";
   offset?: number;
@@ -86,6 +90,8 @@ export function matches(j: Job | LiteJob, f: Filters): boolean {
     (!f.role || f.role === "All" || j.role === f.role) &&
     (!f.country || f.country === "All" || j.country === f.country) &&
     (!f.place || j.region === f.place || j.city === f.place) &&
+    (!f.cities?.length || f.cities.includes(j.city)) &&
+    (!f.skill || j.skills.includes(f.skill)) &&
     (!words.length || ((text) => words.every((w) => text.includes(w)))([j.title, j.company, j.city, j.region ?? "", j.country, j.role, ...j.skills].join(" ").toLowerCase()))
   );
 }
@@ -129,24 +135,31 @@ export async function getOverview(): Promise<Overview> {
   };
 }
 
+/** The SQL "where" clause for the filters (mirrors matches()). */
+function whereSql(f: Filters): { w: string; params: unknown[] } {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const add = (sql: string, v: unknown) => {
+    params.push(v);
+    where.push(sql.replaceAll("?", `$${params.length}`));
+  };
+  if (!f.closed) where.push("expired_at is null");
+  if (f.mode && f.mode !== "All") add("mode = ?", f.mode);
+  if (f.role && f.role !== "All") add("role = ?", f.role);
+  if (f.country && f.country !== "All") add("country = ?", f.country);
+  if (f.place) add("(region = ? or city = ?)", f.place);
+  if (f.cities?.length) add("city = any(?::text[])", f.cities);
+  if (f.skill) add("? = any(skills)", f.skill);
+  for (const word of searchWords(f.q)) add("search like ?", `%${word.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
+  return { w: where.length ? `where ${where.join(" and ")}` : "", params };
+}
+
 export async function searchJobs(f: Filters): Promise<SearchResult> {
   const offset = f.offset ?? 0;
   const limit = f.limit ?? 60;
   if (dbOn()) {
     try {
-      const where: string[] = [];
-      const params: unknown[] = [];
-      const add = (sql: string, v: unknown) => {
-        params.push(v);
-        where.push(sql.replace("?", `$${params.length}`));
-      };
-      if (!f.closed) where.push("expired_at is null");
-      if (f.mode && f.mode !== "All") add("mode = ?", f.mode);
-      if (f.role && f.role !== "All") add("role = ?", f.role);
-      if (f.country && f.country !== "All") add("country = ?", f.country);
-      if (f.place) add("(region = ? or city = $" + (params.length + 1) + ")", f.place);
-      for (const word of searchWords(f.q)) add("search like ?", `%${word.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
-      const w = where.length ? `where ${where.join(" and ")}` : "";
+      const { w, params } = whereSql(f);
       const order = f.sort === "az" ? "title asc" : "posted_at desc";
       const [{ total }] = await q<{ total: number }>(`select count(*)::int as total from jobs ${w}`, params);
       const rows = await q(`select ${LITE_COLS} from jobs ${w} order by ${order}, id limit ${limit} offset ${offset}`, params);
@@ -258,4 +271,84 @@ export async function sitemapJobs(offset: number, limit: number): Promise<Sitema
     .jobs.filter((j) => inSitemap(j))
     .slice(offset, offset + limit)
     .map((j) => ({ id: j.id, lastmod: lastmodOf(j) }));
+}
+
+/** What a set of jobs looks like: who is hiring, how many are remote or hybrid, which skills come up, how many show pay. */
+export interface FacetStats {
+  companies: { name: string; count: number }[];
+  modes: Record<string, number>;
+  skills: { name: string; count: number }[];
+  withPay: number;
+  newest: string | null;
+}
+
+export async function facetStats(f: Filters): Promise<FacetStats> {
+  if (dbOn()) {
+    try {
+      const { w, params } = whereSql(f);
+      const [companies, modes, skills, [x]] = await Promise.all([
+        q<{ name: string; n: number }>(`select company as name, count(*)::int as n from jobs ${w} group by company order by n desc, company limit 8`, params),
+        q<{ mode: string; n: number }>(`select mode, count(*)::int as n from jobs ${w} group by mode`, params),
+        q<{ name: string; n: number }>(`select s as name, count(*)::int as n from jobs cross join lateral unnest(skills) s ${w} group by s order by n desc, s limit 12`, params),
+        q<{ pay: number; newest: string | Date | null }>(`select count(pay)::int as pay, max(posted_at) as newest from jobs ${w}`, params),
+      ]);
+      return {
+        companies: companies.map((r) => ({ name: r.name, count: r.n })),
+        modes: Object.fromEntries(modes.map((r) => [r.mode, r.n])),
+        skills: skills.map((r) => ({ name: r.name, count: r.n })),
+        withPay: x?.pay ?? 0,
+        newest: x?.newest ? new Date(x.newest).toISOString() : null,
+      };
+    } catch (e) {
+      dbFailed(e);
+    }
+  }
+  const jobs = getJobData().jobs.filter((j) => matches(j, f));
+  const tally = (names: string[], n: number) => {
+    const m = new Map<string, number>();
+    for (const k of names) m.set(k, (m.get(k) ?? 0) + 1);
+    return [...m].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, n);
+  };
+  return {
+    companies: tally(jobs.map((j) => j.company), 8),
+    modes: Object.fromEntries(tally(jobs.map((j) => j.mode), 3).map((r) => [r.name, r.count])),
+    skills: tally(jobs.flatMap((j) => j.skills), 12),
+    withPay: jobs.filter((j) => j.pay).length,
+    newest: jobs.reduce<string | null>((a, j) => (!a || j.postedAt > a ? j.postedAt : a), null),
+  };
+}
+
+/** One count of open jobs for a field (or skill) in one city. The raw input for the city and role landing pages. */
+export interface PlaceRow {
+  key: string;
+  country: string;
+  city: string;
+  region: string | null;
+  n: number;
+}
+export async function placeRows(): Promise<{ roles: PlaceRow[]; skills: PlaceRow[] }> {
+  if (dbOn()) {
+    try {
+      const [roles, skills] = await Promise.all([
+        q<PlaceRow>("select role as key, country, city, region, count(*)::int as n from jobs where expired_at is null group by 1, 2, 3, 4"),
+        q<PlaceRow>("select s as key, country, city, region, count(*)::int as n from jobs cross join lateral unnest(skills) s where expired_at is null group by 1, 2, 3, 4"),
+      ]);
+      return { roles, skills };
+    } catch (e) {
+      dbFailed(e);
+    }
+  }
+  const roles = new Map<string, PlaceRow>(), skills = new Map<string, PlaceRow>();
+  const bump = (m: Map<string, PlaceRow>, key: string, j: Job) => {
+    const k = [key, j.country, j.city, j.region ?? ""].join("|");
+    let r = m.get(k);
+    if (!r) m.set(k, (r = { key, country: j.country, city: j.city, region: j.region ?? null, n: 0 }));
+    r.n++;
+  };
+  for (const j of getJobData().jobs) {
+    if (j.expiredAt) continue;
+    bump(roles, j.role, j);
+    for (const s of j.skills) bump(skills, s, j);
+  }
+  return { roles: [...roles.values()], skills: [...skills.values()] };
 }
