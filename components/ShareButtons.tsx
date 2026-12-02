@@ -10,10 +10,10 @@ const ICONS: Record<ShareNetwork, string> = {
 };
 
 /** WhatsApp, LinkedIn and X buttons that open each network's own share screen in a new tab. */
-export default function ShareButtons({ path, text, className = "" }: { path: string; text: string; className?: string }) {
+export default function ShareButtons({ path, text, className = "", compact = false }: { path: string; text: string; className?: string; compact?: boolean }) {
   return (
-    <div className={`share ${className}`.trim()}>
-      <span className="share-label">Share</span>
+    <div className={`share${compact ? " share-compact" : ""} ${className}`.trim()}>
+      {!compact && <span className="share-label">Share</span>}
       {shareLinks(path, text).map((l) => (
         <a
           key={l.network}
@@ -24,10 +24,10 @@ export default function ShareButtons({ path, text, className = "" }: { path: str
           aria-label={`Share on ${l.label}`}
           title={`Share on ${l.label}`}
         >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+          <svg viewBox="0 0 24 24" width={compact ? 15 : 18} height={compact ? 15 : 18} aria-hidden="true" focusable="false">
             <path fill="currentColor" d={ICONS[l.network]} />
           </svg>
-          <span>{l.label}</span>
+          {!compact && <span>{l.label}</span>}
         </a>
       ))}
     </div>
