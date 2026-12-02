@@ -3,6 +3,7 @@ import { pageMeta } from "@/lib/meta";
 import ResumeBuilder from "@/components/ResumeBuilder";
 import { ldJson } from "@/lib/seo";
 import { abs } from "@/lib/site";
+import DonateLink from "@/components/DonateLink";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = pageMeta({
@@ -38,6 +39,7 @@ export default function ResumePage() {
           <div>
             <h1>Free resume, redesigned</h1>
             <p>Upload or paste your current resume. We read it into fields you can edit, then set it in a design made just for you. Shuffle until you love it, download a PDF, and pay nothing. Everything stays in your browser.</p>
+            <DonateLink withQr />
           </div>
         </div>
         <ResumeBuilder />

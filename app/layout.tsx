@@ -1,3 +1,4 @@
+import DonateLink from "@/components/DonateLink";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import Header from "@/components/Header";
@@ -80,6 +81,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div className="foot-brand">
               <Logo />
               <p>{BRAND.name} lists openings from career sites and job boards worldwide and sends you to the original posting to apply. We never take applications ourselves.</p>
+              <DonateLink variant="footer" />
             </div>
             <nav className="foot-links" aria-label="Footer">
               <Link href="/">Find jobs</Link>
