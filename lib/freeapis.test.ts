@@ -60,3 +60,11 @@ test("IndianAPI budget never passes 8 calls a month, 3 days apart", () => {
   assert.ok(calls <= 8 && calls >= 7, `calls ${calls}`);
   assert.equal(indianApiDue(u, "2027-01-01T01:30:00.000Z"), true);
 });
+
+import { mapHimalayas } from "./sources/portals";
+
+test("mapHimalayas copes with null categories and locations", () => {
+  const j = mapHimalayas({ title: "Backend Engineer", companyName: "Acme", description: "<p>Node.js and Postgres</p>", categories: null, locationRestrictions: null, pubDate: 1764633600, applicationLink: "https://himalayas.app/companies/acme/jobs/backend" } as never);
+  assert.equal(j.country, "Worldwide");
+  assert.ok(j.skills.length > 0);
+});

@@ -51,7 +51,7 @@ export async function fetchJobicy(count = 100): Promise<Job[]> {
 }
 
 /* Himalayas: https://himalayas.app/jobs/api (public, paged). */
-interface Himalayas { guid?: string; title: string; companyName: string; excerpt?: string; description?: string; employmentType?: string; locationRestrictions?: string[]; categories?: string[]; pubDate: number | string; applicationLink: string; minSalary?: number | null; maxSalary?: number | null; currency?: string }
+interface Himalayas { guid?: string; title: string; companyName: string; excerpt?: string; description?: string; employmentType?: string; locationRestrictions?: string[]; categories?: string[] | null; pubDate: number | string; applicationLink: string; minSalary?: number | null; maxSalary?: number | null; currency?: string }
 export function mapHimalayas(h: Himalayas): Job {
   noteBoards(h.description, h.applicationLink);
   const text = htmlToText(h.description || h.excerpt || "");
@@ -60,7 +60,7 @@ export function mapHimalayas(h: Himalayas): Job {
     id: `himalayas-${(h.guid || h.applicationLink).replace(/[^a-z0-9]+/gi, "-").slice(-60)}`, title: h.title.trim(), company: h.companyName.trim(), city: "Remote",
     country: where, mode: "Remote", role: classifyRole(h.title, (h.categories || []).join(" ")), type: h.employmentType || "Full Time",
     pay: money(h.minSalary, h.maxSalary, h.currency || "USD"), postedAt: iso(h.pubDate), source: "Himalayas", url: h.applicationLink,
-    skills: extractSkills(text, h.categories), summary: summarize(text),
+    skills: extractSkills(text, h.categories ?? []), summary: summarize(text),
   }, h.description);
 }
 export async function fetchHimalayas(pages = 3): Promise<Job[]> {
