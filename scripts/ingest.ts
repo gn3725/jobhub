@@ -185,6 +185,8 @@ async function main() {
   const all = mergeJobs([expire(rec.jobs, gone, now)], cfg.maxAgeDays ?? 90, Date.now(), useDb ? (cfg.dbMaxJobs ?? 300000) : (cfg.maxJobs ?? 12000));
   if (useDb) {
     await upsertJobs(all);
+    // Let Postgres reuse the space of deleted and rewritten rows now rather than whenever it gets round to it.
+    await q("vacuum jobs").catch((e) => console.warn(`  vacuum skipped: ${e instanceof Error ? e.message : e}`));
     // Neon's free plan has 0.5 GB; log the size so we notice before it fills up.
     const [{ mb }] = await q<{ mb: number }>("select round(pg_database_size(current_database()) / 1048576.0)::int as mb").catch(() => [{ mb: -1 }]);
     if (mb >= 0) console.log(`• Database size: ${mb} MB of 512 MB (free plan)`);

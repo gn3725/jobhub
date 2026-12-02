@@ -65,9 +65,13 @@ export async function setupSchema(sqlText: string) {
 export async function upsertJobs(jobs: Job[]) {
   const cols = Object.keys(toRow(jobs[0] ?? ({ skills: [] } as unknown as Job)));
   const set = cols.filter((c) => c !== "id").map((c) => `${c} = excluded.${c}`).join(", ");
+  // Rewrite a row only when something changed, or its "last seen" date is 3+ days old. Every rewrite leaves an old
+  // copy behind until Postgres cleans up, so rewriting all rows twice a day was filling the free 512 MB.
+  const cmp = cols.filter((c) => c !== "id" && c !== "last_seen");
+  const changed = `(${cmp.map((c) => `jobs.${c}`).join(",")}) is distinct from (${cmp.map((c) => `excluded.${c}`).join(",")}) or jobs.last_seen is null or jobs.last_seen < excluded.last_seen - interval '3 days'`;
   for (let i = 0; i < jobs.length; i += 400) {
     const batch = JSON.stringify(jobs.slice(i, i + 400).map(toRow));
-    await q(`insert into jobs (${cols.join(",")}) select ${cols.join(",")} from json_populate_recordset(null::jobs, $1::json) on conflict (id) do update set ${set}`, [batch]);
+    await q(`insert into jobs (${cols.join(",")}) select ${cols.join(",")} from json_populate_recordset(null::jobs, $1::json) on conflict (id) do update set ${set} where ${changed}`, [batch]);
   }
 }
 
