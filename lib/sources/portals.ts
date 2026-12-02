@@ -96,3 +96,56 @@ export async function fetchWWR(): Promise<Job[]> {
   if (!res.ok) throw new Error(`${res.status} for We Work Remotely RSS`);
   return parseRss(await res.text()).map(mapWWR).filter((j): j is Job => !!j);
 }
+
+/* The Muse: public API https://www.themuse.com/developers/api/v2 (500 requests/hour without a key). */
+interface MuseJob { id: number; name: string; contents?: string; publication_date: string; locations?: { name: string }[]; levels?: { name: string }[]; categories?: { name: string }[]; company?: { name?: string }; refs?: { landing_page?: string } }
+export function mapMuse(m: MuseJob): Job | null {
+  const url = m.refs?.landing_page;
+  if (!url?.startsWith("https://")) return null;
+  const loc = m.locations?.[0]?.name || "";
+  const text = htmlToText(m.contents || "");
+  const mode = /flexible|remote/i.test(loc) ? "Remote" : detectMode(m.name, loc);
+  const { city, country, region } = splitLocation(loc.replace(/flexible \/ remote/i, "Remote"), mode);
+  return withDetails({
+    id: `muse-${m.id}`, title: m.name.trim(), company: m.company?.name?.trim() || "—", city, ...(region ? { region } : {}), country: country === "—" && mode === "Remote" ? "Worldwide" : country, mode,
+    role: classifyRole(m.name, (m.categories || []).map((c) => c.name).join(" ")), type: /intern/i.test((m.levels || []).map((l) => l.name).join(" ")) ? "Internship" : "Full Time",
+    pay: null, postedAt: iso(m.publication_date), source: "The Muse", url, skills: extractSkills(text), summary: summarize(text),
+  }, m.contents);
+}
+export async function fetchMuse(pages = 40): Promise<Job[]> {
+  const out: Job[] = [];
+  for (let p = 0; p < pages; p++) {
+    const d = await getJSON<{ results: MuseJob[]; page_count?: number }>(`https://www.themuse.com/api/public/jobs?page=${p}&descending=true`);
+    out.push(...d.results.map(mapMuse).filter((j): j is Job => !!j));
+    if (!d.results.length || (d.page_count ?? 0) <= p + 1) break;
+  }
+  return out;
+}
+
+/* DevITjobs UK: public XML job feed https://devitjobs.uk/job_feed.xml (tech jobs in the UK). */
+export function parseDevIT(xml: string): Job[] {
+  const tag = (b: string, t: string) => decodeEntities((b.match(new RegExp(`<${t}>([\\s\\S]*?)</${t}>`, "i"))?.[1] ?? "").replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, "").trim());
+  return [...xml.matchAll(/<job[\s>][\s\S]*?<\/job>/gi)].map(([b]) => {
+    const url = tag(b, "link") || tag(b, "url");
+    const title = tag(b, "title") || tag(b, "name");
+    if (!url.startsWith("https://") || !title) return null;
+    const raw = tag(b, "description");
+    const text = htmlToText(raw);
+    const loc = tag(b, "location");
+    const mode = /remote/i.test(loc) ? (/hybrid/i.test(loc) ? "Hybrid" : "Remote") : detectMode(title, loc);
+    const { city, region } = splitLocation([tag(b, "city"), tag(b, "region")].filter(Boolean).join(", "), mode);
+    const [d, mo, y] = tag(b, "pubdate").split(".").map(Number);
+    const posted = y ? new Date(Date.UTC(y, mo - 1, d)).toISOString() : new Date().toISOString();
+    return withDetails({
+      id: `devit-${tag(b, "id").replace(/[^a-z0-9]+/gi, "-").slice(-40)}`, title, company: tag(b, "company") || tag(b, "company-name") || "—", city: mode === "Remote" ? "Remote" : city, ...(region ? { region } : {}),
+      country: "United Kingdom", mode, role: classifyRole(title), type: tag(b, "jobtype") || tag(b, "job-type") || "Full Time", pay: tag(b, "salary") || null, postedAt: posted,
+      source: "DevITjobs UK", url, skills: extractSkills(text), summary: summarize(text),
+    }, raw);
+  }).filter((j): j is Job => !!j);
+}
+export async function fetchDevIT(): Promise<Job[]> {
+  const res = await fetch("https://devitjobs.uk/job_feed.xml", { headers: { "User-Agent": "JobhubBot/0.1 (+https://jobhub-rho-eight.vercel.app)" }, signal: AbortSignal.timeout(60000) });
+  if (!res.ok) throw new Error(`${res.status} for DevITjobs feed`);
+  const cutoff = Date.now() - 60 * 86400000; // the feed also carries old postings
+  return parseDevIT(await res.text()).filter((j) => Date.parse(j.postedAt) >= cutoff);
+}

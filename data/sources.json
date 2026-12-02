@@ -511,6 +511,8 @@
     }
   ],
   "portals": {
+    "themuse": true,
+    "devitjobs": true,
     "_comment": "Job portals with free public feeds. Portals whose terms forbid automated access (Naukri, LinkedIn, Indeed, Glassdoor, Monster, foundit, Shine) are deliberately not here.",
     "remoteok": true,
     "jobicy": true,
