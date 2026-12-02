@@ -35,7 +35,9 @@ jobs:
   ingest:
     needs: check
     if: needs.check.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    # Runs on our own runner on the AWS EC2 server, which can reach the private RDS database.
+    # Setup: docs/aws-crawler-setup.md
+    runs-on: [self-hosted, jobhub]
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
