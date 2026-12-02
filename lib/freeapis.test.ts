@@ -32,3 +32,31 @@ test("parseDevIT reads the DevITjobs XML feed", () => {
   assert.equal(j.postedAt.slice(0, 10), "2026-11-28");
   assert.ok(j.skills.includes("React"));
 });
+
+import { countCall, indianApiDue, mapIndianApi } from "./sources/portals";
+
+test("mapIndianApi maps an IndianAPI job with key points", () => {
+  const j = mapIndianApi({
+    id: 7, title: "Software Engineer - Fresher", company: "TechCorp", location: "Bangalore", job_type: "Full Time",
+    job_description: "Join our platform team.", role_and_responsibility: "Write Java services\nReview code",
+    education_and_skills: "B.Tech in CS\nKnowledge of SQL", apply_link: "https://techcorp.com/careers/se", posted_date: "2026-11-27T02:15:00",
+  })!;
+  assert.equal(j.id, "inapi-7");
+  assert.equal(j.country, "India");
+  assert.equal(j.source, "IndianAPI");
+  assert.deepEqual(j.details?.map((d) => d.kind), ["Responsibilities", "Requirements"]);
+  assert.ok(j.skills.includes("Java"));
+  assert.equal(mapIndianApi({ id: 1, title: "x" }), null);
+});
+
+test("IndianAPI budget never passes 8 calls a month, 3 days apart", () => {
+  let u = null as ReturnType<typeof countCall> | null;
+  let calls = 0;
+  // Two runs a day for a whole month, plus a few manual runs.
+  for (let d = 1; d <= 31; d++) for (const h of ["01:30", "13:30", "15:00"]) {
+    const now = `2026-12-${String(d).padStart(2, "0")}T${h}:00.000Z`;
+    if (indianApiDue(u, now)) { u = countCall(u, now); calls++; }
+  }
+  assert.ok(calls <= 8 && calls >= 7, `calls ${calls}`);
+  assert.equal(indianApiDue(u, "2027-01-01T01:30:00.000Z"), true);
+});

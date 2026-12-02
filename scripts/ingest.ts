@@ -26,7 +26,7 @@ import { fetchLever } from "../lib/sources/lever";
 import { fetchAdzuna } from "../lib/sources/adzuna";
 import { fetchCareerSite, type CareerSite } from "../lib/sources/careersite";
 import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
-import { fetchDevIT, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
+import { countCall, fetchDevIT, fetchIndianApi, indianApiDue, type ApiUsage, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
 import { fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
 import { discoveredBoards } from "../lib/sources/discover";
 import { recordSkillStats } from "../lib/skills";
@@ -92,6 +92,16 @@ async function main() {
   if (portals.weworkremotely) tasks.push(run("We Work Remotely", fetchWWR));
   if (portals.themuse) tasks.push(run("The Muse", () => fetchMuse()));
   if (portals.devitjobs) tasks.push(run("DevITjobs UK", fetchDevIT));
+  // IndianAPI's free plan allows 10 calls a month: call at most 8 times, 3+ days apart, and record every call.
+  const inKey = process.env.INDIANAPI_KEY;
+  const usageFile = path.join(root, "data/indianapi-usage.json");
+  if (inKey && portals.indianapi) {
+    const usage: ApiUsage | null = existsSync(usageFile) ? JSON.parse(await readFile(usageFile, "utf8")) : null;
+    if (indianApiDue(usage, now)) {
+      await writeFile(usageFile, JSON.stringify(countCall(usage, now)) + "\n");
+      tasks.push(run("IndianAPI", () => fetchIndianApi(inKey)));
+    } else console.log(`• IndianAPI: skipped to stay within the monthly limit (${usage?.calls ?? 0} calls this month)`);
+  }
   for (const c of (cfg.careerSites ?? []) as CareerSite[]) tasks.push(run(`Site:${c.company}`, () => fetchCareerSite(c, (m) => console.log(`  ${m}`))));
   const { ADZUNA_APP_ID: aid, ADZUNA_APP_KEY: akey } = process.env;
   if (aid && akey && cfg.adzuna) for (const cc of cfg.adzuna.countries) tasks.push(run(`Adzuna:${cc}`, () => fetchAdzuna(cc, cfg.adzuna.what, aid, akey, cfg.adzuna.results)));
