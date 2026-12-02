@@ -65,3 +65,22 @@
 .faq>div{padding:16px 18px;border-radius:14px;background:var(--card,#fff);border:1px solid var(--line,#dfe7f5)}
 .faq h3{margin:0 0 6px;font:700 17px/1.35 Manrope,sans-serif;color:var(--ink,#0b1a3a)}
 .faq p{margin:0;color:var(--muted,#4b5a78);line-height:1.55}
+
+/* Donate link (lib/donate.ts): quiet, on-brand, never a popup */
+.donate{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0;font-size:14px}
+.donate-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;font-weight:600;text-decoration:none;white-space:nowrap;transition:filter .15s}
+.donate-btn span{color:var(--g1)}
+.donate-footer .donate-btn{color:#fff;background:linear-gradient(light-dark(#0B1B3F,#040B1E),light-dark(#0B1B3F,#040B1E)) padding-box,var(--grad) border-box;border:1.5px solid transparent}
+.donate-footer .donate-btn:hover{background:var(--grad) border-box}.donate-footer .donate-btn:hover span{color:#fff}
+.donate-footer .donate-note,.donate-footer .donate-note a{color:#9FB0D6}
+.donate-inline{margin-top:10px;color:var(--muted)}
+.donate-inline .donate-btn{color:var(--ink);background:linear-gradient(var(--bg),var(--bg)) padding-box,var(--grad) border-box;border:1.5px solid transparent}
+.donate-inline .donate-btn:hover{background:var(--grad) border-box;color:#fff}
+.donate-inline .donate-btn:hover span{color:#fff}
+.donate-note a{color:inherit}
+.donate-box{display:flex;align-items:center;gap:16px;margin-top:12px}
+.donate-box .donate-inline{margin-top:8px}
+.donate-why{margin:0;font-size:14px;color:var(--muted)}
+.donate-qr{margin:0;text-align:center;font-size:11px;color:inherit;opacity:.85;flex:none}
+.donate-qr img{display:block;border-radius:8px;background:#fff;border:1px solid var(--line)}
+@media(max-width:700px){.donate-qr{display:none}}
