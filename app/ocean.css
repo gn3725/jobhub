@@ -234,3 +234,18 @@ footer.foot{background:light-dark(#0B1B3F,#040B1E);color:#B9C6E4;border-top:0;pa
 .rtag{display:inline-block;margin:2px 0 2px 6px;padding:2px 10px;border-radius:999px;background:color-mix(in srgb,var(--g2) 12%,var(--card));color:var(--ink);font-weight:600;font-size:14px}
 .clear-all{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}
 @media (max-width:900px){.searchcard .filters>.search-btn{flex-basis:100%}}
+
+/* Share buttons on job pages (WhatsApp, LinkedIn, X): plain links, white chips on the hero gradient. */
+.share{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.share-label{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.8;margin-right:2px}
+.share-btn{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:700;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);transition:transform .15s,filter .15s}
+.share-btn:hover{transform:translateY(-1px);filter:brightness(1.05)}
+.share-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.share-whatsapp svg{color:#25D366}
+.share-linkedin svg{color:#0A66C2}
+.share-hero{margin-top:16px;color:#fff}
+.share-hero .share-btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:#fff;backdrop-filter:blur(6px)}
+.share-hero .share-btn svg{color:#fff}
+.share-hero .share-btn:hover{background:rgba(255,255,255,.24);color:#fff}
+@media(prefers-reduced-motion:reduce){.share-btn{transition:none}.share-btn:hover{transform:none}}
+@media(max-width:600px){.share{gap:6px}.share-label{font-size:12px}.share-btn{padding:7px 11px;font-size:13px;gap:6px;min-height:36px}.share-btn svg{width:16px;height:16px}}

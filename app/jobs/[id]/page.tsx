@@ -14,6 +14,8 @@ import { breadcrumbLd, countryPath, HEADINGS, jobPostingLd, ldJson, rolePath } f
 import { AD_SLOTS } from "@/lib/site";
 import { pageMeta } from "@/lib/meta";
 import AdSlot from "@/components/AdSlot";
+import ShareButtons from "@/components/ShareButtons";
+import { shareText } from "@/lib/share";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -62,6 +64,8 @@ export default async function JobPage({ params }: Props) {
     ]),
   ];
 
+  const path = `/jobs/${encodeURIComponent(job.id)}`;
+  const share = shareText({ title: job.title, company: job.company, mode: job.mode, place: where(job) });
   const applyTo = sourceName === "Remotive" || sourceName === "Arbeitnow" || sourceName === "Adzuna" ? sourceName : job.company;
   return (
     <>
@@ -83,6 +87,7 @@ export default async function JobPage({ params }: Props) {
           <p className="ohero-sub">
             <b>{job.company}</b> · {where(job)} · {job.expiredAt ? `Closed ${ago(job.expiredAt).toLowerCase()}` : `Posted ${ago(job.postedAt).toLowerCase()}`}
           </p>
+          {!job.expiredAt && <ShareButtons path={path} text={share} className="share-hero" />}
         </div>
       </section>
       <section className="wrap">
