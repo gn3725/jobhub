@@ -96,3 +96,98 @@ export async function fetchWWR(): Promise<Job[]> {
   if (!res.ok) throw new Error(`${res.status} for We Work Remotely RSS`);
   return parseRss(await res.text()).map(mapWWR).filter((j): j is Job => !!j);
 }
+
+/* The Muse: public API https://www.themuse.com/developers/api/v2 (500 requests/hour without a key). */
+interface MuseJob { id: number; name: string; contents?: string; publication_date: string; locations?: { name: string }[]; levels?: { name: string }[]; categories?: { name: string }[]; company?: { name?: string }; refs?: { landing_page?: string } }
+export function mapMuse(m: MuseJob): Job | null {
+  const url = m.refs?.landing_page;
+  if (!url?.startsWith("https://")) return null;
+  const loc = m.locations?.[0]?.name || "";
+  const text = htmlToText(m.contents || "");
+  const mode = /flexible|remote/i.test(loc) ? "Remote" : detectMode(m.name, loc);
+  const { city, country, region } = splitLocation(loc.replace(/flexible \/ remote/i, "Remote"), mode);
+  return withDetails({
+    id: `muse-${m.id}`, title: m.name.trim(), company: m.company?.name?.trim() || "—", city, ...(region ? { region } : {}), country: country === "—" && mode === "Remote" ? "Worldwide" : country, mode,
+    role: classifyRole(m.name, (m.categories || []).map((c) => c.name).join(" ")), type: /intern/i.test((m.levels || []).map((l) => l.name).join(" ")) ? "Internship" : "Full Time",
+    pay: null, postedAt: iso(m.publication_date), source: "The Muse", url, skills: extractSkills(text), summary: summarize(text),
+  }, m.contents);
+}
+export async function fetchMuse(pages = 40): Promise<Job[]> {
+  const out: Job[] = [];
+  for (let p = 0; p < pages; p++) {
+    const d = await getJSON<{ results: MuseJob[]; page_count?: number }>(`https://www.themuse.com/api/public/jobs?page=${p}&descending=true`);
+    out.push(...d.results.map(mapMuse).filter((j): j is Job => !!j));
+    if (!d.results.length || (d.page_count ?? 0) <= p + 1) break;
+  }
+  return out;
+}
+
+/* DevITjobs UK: public XML job feed https://devitjobs.uk/job_feed.xml (tech jobs in the UK). */
+export function parseDevIT(xml: string): Job[] {
+  const tag = (b: string, t: string) => decodeEntities((b.match(new RegExp(`<${t}>([\\s\\S]*?)</${t}>`, "i"))?.[1] ?? "").replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, "").trim());
+  return [...xml.matchAll(/<job[\s>][\s\S]*?<\/job>/gi)].map(([b]) => {
+    const url = tag(b, "link") || tag(b, "url");
+    const title = tag(b, "title") || tag(b, "name");
+    if (!url.startsWith("https://") || !title) return null;
+    const raw = tag(b, "description");
+    const text = htmlToText(raw);
+    const loc = tag(b, "location");
+    const mode = /remote/i.test(loc) ? (/hybrid/i.test(loc) ? "Hybrid" : "Remote") : detectMode(title, loc);
+    const { city, region } = splitLocation([tag(b, "city"), tag(b, "region")].filter(Boolean).join(", "), mode);
+    const [d, mo, y] = tag(b, "pubdate").split(".").map(Number);
+    const posted = y ? new Date(Date.UTC(y, mo - 1, d)).toISOString() : new Date().toISOString();
+    return withDetails({
+      id: `devit-${tag(b, "id").replace(/[^a-z0-9]+/gi, "-").slice(-40)}`, title, company: tag(b, "company") || tag(b, "company-name") || "—", city: mode === "Remote" ? "Remote" : city, ...(region ? { region } : {}),
+      country: "United Kingdom", mode, role: classifyRole(title), type: tag(b, "jobtype") || tag(b, "job-type") || "Full Time", pay: tag(b, "salary") || null, postedAt: posted,
+      source: "DevITjobs UK", url, skills: extractSkills(text), summary: summarize(text),
+    }, raw);
+  }).filter((j): j is Job => !!j);
+}
+export async function fetchDevIT(): Promise<Job[]> {
+  const res = await fetch("https://devitjobs.uk/job_feed.xml", { headers: { "User-Agent": "JobhubBot/0.1 (+https://jobhub-rho-eight.vercel.app)" }, signal: AbortSignal.timeout(60000) });
+  if (!res.ok) throw new Error(`${res.status} for DevITjobs feed`);
+  const cutoff = Date.now() - 60 * 86400000; // the feed also carries old postings
+  return parseDevIT(await res.text()).filter((j) => Date.parse(j.postedAt) >= cutoff);
+}
+
+/* IndianAPI Jobs (https://jobs.indianapi.in/jobs): Indian jobs, key in the INDIANAPI_KEY secret.
+   The free plan allows only 10 calls a month, so each call is budgeted with indianApiDue(). */
+interface IndianJob {
+  id: number | string; title?: string; job_title?: string; company?: string; location?: string; job_type?: string; experience?: string;
+  job_description?: string; role_and_responsibility?: string; education_and_skills?: string; about_company?: string; apply_link?: string; posted_date?: string; salary?: string;
+}
+export function mapIndianApi(m: IndianJob): Job | null {
+  const url = m.apply_link?.trim();
+  const title = (m.title || m.job_title || "").trim();
+  if (!url?.startsWith("https://") || !title) return null;
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const block = (h: string, s?: string) => (s?.trim() ? `<h3>${h}</h3>` + (/<[a-z]/i.test(s) ? s : s.split(/\n+/).map((l) => `<li>${esc(l.replace(/^[•\-*]\s*/, ""))}</li>`).join("")) : "");
+  const raw = [m.job_description?.trim() ? `<p>${m.job_description}</p>` : "", block("Responsibilities", m.role_and_responsibility), block("Requirements", m.education_and_skills)].join("");
+  const text = htmlToText(raw);
+  const loc = m.location?.trim() || "India";
+  const mode = /remote|work from home|wfh/i.test(loc) ? "Remote" : detectMode(title, loc);
+  const { city, region } = splitLocation(loc, mode);
+  return withDetails({
+    id: `inapi-${String(m.id).replace(/[^a-z0-9]+/gi, "-")}`, title, company: m.company?.trim() || "—", city: mode === "Remote" ? "Remote" : city, ...(region ? { region } : {}),
+    country: "India", mode, role: classifyRole(title, m.job_title), type: /intern/i.test(`${m.job_type} ${title}`) ? "Internship" : m.job_type?.trim() || "Full Time",
+    pay: m.salary?.trim() || null, postedAt: iso(m.posted_date), source: "IndianAPI", url, skills: extractSkills(text), summary: summarize(text),
+  }, raw);
+}
+export interface ApiUsage { month: string; calls: number; last?: string }
+/** True when a call fits the budget: under `perMonth` calls this month and at least `gapDays` since the last one. */
+export function indianApiDue(u: ApiUsage | null, now: string, perMonth = 8, gapDays = 3): boolean {
+  if (!u || u.month !== now.slice(0, 7)) return true;
+  if (u.calls >= perMonth) return false;
+  return !u.last || Date.parse(now) - Date.parse(u.last) >= gapDays * 86400000 - 3600000;
+}
+export function countCall(u: ApiUsage | null, now: string): ApiUsage {
+  const month = now.slice(0, 7);
+  return { month, calls: (u?.month === month ? u.calls : 0) + 1, last: now };
+}
+export async function fetchIndianApi(key: string, limit = 100): Promise<Job[]> {
+  const res = await fetch(`https://jobs.indianapi.in/jobs?limit=${limit}`, { headers: { "X-Api-Key": key, "User-Agent": "JobhubBot/0.1 (+https://jobhub-rho-eight.vercel.app)" }, signal: AbortSignal.timeout(60000) });
+  if (!res.ok) throw new Error(`${res.status} for IndianAPI jobs`);
+  const d = (await res.json()) as IndianJob[] | { jobs?: IndianJob[]; data?: IndianJob[] };
+  const list = Array.isArray(d) ? d : d.jobs ?? d.data ?? [];
+  return list.map(mapIndianApi).filter((j): j is Job => !!j);
+}

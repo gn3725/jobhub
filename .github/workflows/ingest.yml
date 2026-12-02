@@ -26,9 +26,12 @@ jobs:
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
           # Optional: when set, jobs are stored in Postgres and the site reads from there.
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # IndianAPI jobs key (free plan: 10 calls a month; ingest makes at most 8).
+          INDIANAPI_KEY: ${{ secrets.INDIANAPI_KEY }}
       - name: Commit if changed
         run: |
           git config user.name "jobhub-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/jobs.json data/boards.json data/skill-stats.json
+          if [ -f data/indianapi-usage.json ]; then git add data/indianapi-usage.json; fi
           git diff --cached --quiet || (git commit -m "Update jobs $(date -u +%F)" && git pull --rebase && git push)
