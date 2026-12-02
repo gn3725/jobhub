@@ -1,6 +1,8 @@
-// Postgres storage (Neon, or any Postgres reachable over Neon's HTTP driver).
+// Postgres storage (AWS RDS or any standard Postgres) over node-postgres.
 // Used when DATABASE_URL is set; otherwise the site falls back to data/jobs.json.
-import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+// Remote databases are reached over SSL. Set DB_SSL_CA to the RDS certificate bundle (global-bundle.pem) to also verify the server.
+import { readFileSync } from "node:fs";
+import { Pool } from "pg";
 import type { Job, JobSection, Role, WorkMode } from "./types";
 import type { LiteJob } from "./lite";
 
@@ -15,17 +17,29 @@ export function cleanDbUrl(raw: string | undefined): string {
 
 export const hasDb = () => !!cleanDbUrl(process.env.DATABASE_URL) || runner !== null;
 
-let client: NeonQueryFunction<false, false> | null = null;
+let pool: Pool | null = null;
 export function db() {
   const url = cleanDbUrl(process.env.DATABASE_URL);
   if (!url) throw new Error("DATABASE_URL is not set");
-  return (client ??= neon(url));
+  if (pool) return pool;
+  const ca = process.env.DB_SSL_CA ? readFileSync(process.env.DB_SSL_CA, "utf8") : undefined;
+  const local = /@(localhost|127\.0\.0\.1)(:|\/)/.test(url);
+  pool = new Pool({
+    // SSL comes from the settings below, not from ?sslmode= in the URL.
+    connectionString: url.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, ""),
+    ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
+    max: Number(process.env.DB_POOL_MAX) || 5,
+    idleTimeoutMillis: 30_000,
+    allowExitOnIdle: true, // let scripts (ingest, db:setup) exit as soon as they finish
+  });
+  return pool;
 }
 type Runner = (text: string, params: unknown[]) => Promise<unknown[]>;
 let runner: Runner | null = null;
 /** Tests can point queries at a local Postgres. */
 export const setRunner = (r: Runner | null) => (runner = r);
-export const q = <T = Record<string, unknown>>(text: string, params: unknown[] = []) => (runner ? runner(text, params) : db().query(text, params)) as Promise<T[]>;
+export const q = <T = Record<string, unknown>>(text: string, params: unknown[] = []) =>
+  (runner ? runner(text, params) : db().query(text, params).then((r) => r.rows)) as Promise<T[]>;
 
 type Row = {
   id: string; title: string; company: string; city: string; region?: string | null; country: string; mode: string; role: string; type: string; pay: string | null;
