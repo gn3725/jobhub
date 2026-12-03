@@ -68,3 +68,12 @@ test("mapHimalayas copes with null categories and locations", () => {
   assert.equal(j.country, "Worldwide");
   assert.ok(j.skills.length > 0);
 });
+
+import { readCa } from "./db";
+
+test("readCa falls back instead of throwing when the certificate can't be read", () => {
+  assert.equal(readCa(undefined), undefined);
+  assert.equal(readCa("/x.pem", () => "CERT"), "CERT");
+  const err = console.error; console.error = () => {};
+  try { assert.equal(readCa("/root/x.pem", () => { throw new Error("EACCES"); }), undefined); } finally { console.error = err; }
+});
