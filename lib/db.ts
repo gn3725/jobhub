@@ -18,11 +18,22 @@ export function cleanDbUrl(raw: string | undefined): string {
 export const hasDb = () => !!cleanDbUrl(process.env.DATABASE_URL) || runner !== null;
 
 let pool: Pool | null = null;
+/** Read the RDS certificate bundle. If it can't be read (wrong path, no permission), say so loudly and still connect
+ *  over SSL without verifying the server, instead of failing every query and quietly showing the backup jobs file. */
+export function readCa(file: string | undefined, read: (f: string) => string = (f) => readFileSync(f, "utf8")): string | undefined {
+  if (!file) return undefined;
+  try {
+    return read(file);
+  } catch (e) {
+    console.error(`DB_SSL_CA could not be read (${e instanceof Error ? e.message : e}); connecting with SSL but without certificate checks. Fix the path or file permissions.`);
+    return undefined;
+  }
+}
 export function db() {
   const url = cleanDbUrl(process.env.DATABASE_URL);
   if (!url) throw new Error("DATABASE_URL is not set");
   if (pool) return pool;
-  const ca = process.env.DB_SSL_CA ? readFileSync(process.env.DB_SSL_CA, "utf8") : undefined;
+  const ca = readCa(process.env.DB_SSL_CA);
   const local = /@(localhost|127\.0\.0\.1)(:|\/)/.test(url);
   pool = new Pool({
     // SSL comes from the settings below, not from ?sslmode= in the URL.
