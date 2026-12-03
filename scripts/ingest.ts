@@ -199,9 +199,9 @@ async function main() {
     await upsertJobs(all);
     // Let Postgres reuse the space of deleted and rewritten rows now rather than whenever it gets round to it.
     await q("vacuum jobs").catch((e) => console.warn(`  vacuum skipped: ${e instanceof Error ? e.message : e}`));
-    // Neon's free plan has 0.5 GB; log the size so we notice before it fills up.
+    // Log the size so we notice before the database (AWS RDS, 20 GB) fills up.
     const [{ mb }] = await q<{ mb: number }>("select round(pg_database_size(current_database()) / 1048576.0)::int as mb").catch(() => [{ mb: -1 }]);
-    if (mb >= 0) console.log(`• Database size: ${mb} MB of 512 MB (free plan)`);
+    if (mb >= 0) console.log(`• Database size: ${mb} MB`);
     const keep = new Set(all.map((j) => j.id));
     const drop = prev.filter((j) => !keep.has(j.id)).map((j) => j.id);
     await deleteJobs(drop);
@@ -219,6 +219,8 @@ async function main() {
   const statsFile = path.join(root, "data/skill-stats.json");
   const prevStats = existsSync(statsFile) ? JSON.parse(await readFile(statsFile, "utf8")) : null;
   await writeFile(statsFile, JSON.stringify(recordSkillStats(prevStats, all, now)) + "\n");
+  // The EC2 runner has little memory, so log how much this run used before raising dbMaxJobs.
+  console.log(`• Memory: ${Math.round(process.memoryUsage().rss / 1048576)} MB in use, heap ${Math.round(process.memoryUsage().heapUsed / 1048576)} MB`);
   console.log(`Wrote ${jobs.length} jobs to data/jobs.json and ${registry.length} boards to data/boards.json`);
 }
 
