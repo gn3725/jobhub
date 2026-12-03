@@ -22,7 +22,7 @@ export function urlset(entries: Entry[]): string {
 }
 
 export async function sitemapIndex(): Promise<string> {
-  const files = Math.max(1, Math.ceil((await sitemapJobCount()) / JOBS_PER_FILE));
+  const files = Math.max(1, Math.ceil((await sitemapJobCount(true)) / JOBS_PER_FILE));
   const now = new Date().toISOString();
   const locs = [abs("/sitemaps/pages.xml"), abs("/sitemaps/landing.xml"), ...Array.from({ length: files }, (_, i) => abs(`/sitemaps/jobs-${i}.xml`))];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${locs.map((l) => `<sitemap><loc>${esc(l)}</loc><lastmod>${now}</lastmod></sitemap>`).join("\n")}\n</sitemapindex>\n`;

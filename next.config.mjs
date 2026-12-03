@@ -1,16 +1,23 @@
-// The site's public address, worked out the same way as SITE_URL in lib/site.ts.
-const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "")).replace(/\/+$/, "");
+// The site's public address, worked out the same way as siteUrl() in lib/site.ts (www.urjobhub.com unless set).
+const DOMAIN = "urjobhub.com"; // keep in step with BRAND.domain in lib/brand.ts
+const siteUrl =
+  [process.env.NEXT_PUBLIC_SITE_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : ""]
+    .map((u) => (u || "").trim().replace(/\/+$/, ""))
+    .find((u) => /^https?:\/\/[^/]+$/.test(u) && !/\.vercel\.app$/i.test(u)) || `https://www.${DOMAIN}`;
+const siteHost = new URL(siteUrl).host;
+const bareHost = siteHost.replace(/^www\./, "");
+const esc = (s) => s.replace(/[.]/g, "\\.");
 
 /**
- * True only when the custom domain already answers from Vercel over HTTPS. Checked at build time, so a domain that is
- * set but not yet connected (DNS pending, no certificate) never gets traffic; the next deploy picks it up once it works.
+ * True only when the main address answers 200 over HTTPS (wherever it is hosted: AWS or Vercel). Checked at build
+ * time, so the redirects below never send visitors to an address that doesn't work yet, and never fight a redirect
+ * the web server (nginx) already does: if the main address itself redirects, this is false and nothing is added.
  */
-async function customDomainIsLive() {
-  if (process.env.VERCEL_ENV !== "production" || !/^https:\/\/[^/]+$/.test(siteUrl) || siteUrl.endsWith(".vercel.app")) return false;
+async function mainAddressIsLive() {
+  if (process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview" || !siteUrl.startsWith("https://")) return false;
   try {
     const res = await fetch(`${siteUrl}/robots.txt`, { redirect: "manual", signal: AbortSignal.timeout(8000) });
-    const onVercel = /vercel/i.test(res.headers.get("server") || "") || res.headers.has("x-vercel-id");
-    return res.ok && onVercel;
+    return res.status === 200;
   } catch {
     return false;
   }
@@ -20,11 +27,15 @@ async function customDomainIsLive() {
 const nextConfig = {
   // Inlined into browser code too, so share links built in client components use the same site address as the server.
   env: { VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL || "" },
-  // Once urjobhub.com is connected and working, visits to the old *.vercel.app address are sent there for good,
-  // so search engines index one address only. Preview deployments are left alone.
+  // Search engines should index one address only. Visits to the other spelling of the domain (urjobhub.com vs
+  // www.urjobhub.com) and to the old *.vercel.app address are sent to the main address for good.
   async redirects() {
-    if (!(await customDomainIsLive())) return [];
-    return [{ source: "/:path*", has: [{ type: "host", value: ".+\\.vercel\\.app" }], destination: `${siteUrl}/:path*`, permanent: true }];
+    if (!(await mainAddressIsLive())) return [];
+    const other = siteHost === bareHost ? `www.${bareHost}` : bareHost;
+    return [
+      { source: "/:path*", has: [{ type: "host", value: esc(other) }], destination: `${siteUrl}/:path*`, permanent: true },
+      { source: "/:path*", has: [{ type: "host", value: ".+\\.vercel\\.app" }], destination: `${siteUrl}/:path*`, permanent: true },
+    ];
   },
   // Without a database, the search API reads data/jobs.json at request time.
   outputFileTracingIncludes: {
