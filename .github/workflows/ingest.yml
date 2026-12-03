@@ -46,6 +46,8 @@ jobs:
       - run: npm ci
       - run: npm run ingest
         env:
+          # The EC2 server has little memory, so let Node use up to 3.5 GB (RAM plus swap).
+          NODE_OPTIONS: --max-old-space-size=3584
           ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
           # Optional: when set, jobs are stored in Postgres and the site reads from there.
