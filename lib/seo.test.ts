@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { baseSalary, employmentType, jobPostingLd, slugify } from "./seo";
 import { pageMeta, snippet } from "./meta";
-import { adsenseClient } from "./site";
+import { adsenseClient, siteUrl } from "./site";
 import type { Job } from "./types";
 
 test("employment types map to Google's values", () => {
@@ -79,4 +79,12 @@ test("meta: descriptions are cut at a word, and every page gets canonical, share
 test("baseSalary: European thousands separators", () => {
   assert.equal((baseSalary("€72.150—€96.200 EUR") as any).value.minValue, 72150);
   assert.equal(baseSalary("€4.000–€6.500"), undefined); // 4,000-6,500: monthly or yearly unclear
+});
+
+test("site address defaults to www and never uses a vercel.app address", () => {
+  assert.equal(siteUrl({}), "https://www.urjobhub.com");
+  assert.equal(siteUrl({ VERCEL_PROJECT_PRODUCTION_URL: "jobhub-rho-eight.vercel.app" }), "https://www.urjobhub.com");
+  assert.equal(siteUrl({ NEXT_PUBLIC_SITE_URL: "https://jobhub-rho-eight.vercel.app" }), "https://www.urjobhub.com");
+  assert.equal(siteUrl({ NEXT_PUBLIC_SITE_URL: "https://urjobhub.com/" }), "https://urjobhub.com");
+  assert.equal(siteUrl({ VERCEL_PROJECT_PRODUCTION_URL: "www.urjobhub.com" }), "https://www.urjobhub.com");
 });

@@ -1,12 +1,20 @@
 // Site-wide settings for search engines and ads. Values come from environment variables (see .env.example).
 import { BRAND } from "./brand";
 
-const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "";
+/** The site's main address when nothing else says otherwise. www is the address search engines already know the site by. */
+export const DEFAULT_SITE_URL = `https://www.${BRAND.domain}`;
+
 /**
  * The public address of the site, used for canonical links, sitemaps and structured data.
- * On Vercel this follows the production domain (urjobhub.com once it is connected); NEXT_PUBLIC_SITE_URL overrides it.
+ * NEXT_PUBLIC_SITE_URL wins, then Vercel's production domain, then https://www.urjobhub.com.
+ * A *.vercel.app address is never used, so an old Vercel copy of the site can't claim to be the real one.
  */
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || vercelUrl || `https://${BRAND.domain}`).replace(/\/+$/, "");
+export function siteUrl(env: Record<string, string | undefined> = process.env): string {
+  const vercel = env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : "";
+  const pick = [env.NEXT_PUBLIC_SITE_URL, vercel].map((u) => (u || "").trim().replace(/\/+$/, "")).find((u) => /^https?:\/\/[^/]+$/.test(u) && !/\.vercel\.app$/i.test(u));
+  return pick || DEFAULT_SITE_URL;
+}
+export const SITE_URL = siteUrl();
 export const abs = (path: string) => SITE_URL + (path.startsWith("/") ? path : `/${path}`);
 
 export const SITE_DESCRIPTION =

@@ -173,13 +173,23 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
   return { total: all.length, jobs: sorted.slice(offset, offset + limit).map(toLite) };
 }
 
+/**
+ * When the database is set up but a query fails, pages that search engines cache (job pages, job sitemaps) must fail
+ * too, instead of quietly using the small backup file: a job missing from that file would be cached as "not found"
+ * and dropped from Google. A failed page is retried on the next visit and the last good copy keeps being served.
+ */
+function strictFail(e: unknown): never {
+  dbFailed(e);
+  throw new Error("Database unavailable", { cause: e });
+}
+
 export async function getJob(id: string): Promise<Job | undefined> {
-  if (dbOn()) {
+  if (hasDb()) {
     try {
       const [r] = await q("select * from jobs where id = $1", [id]);
       return r ? fromRow(r as never) : undefined;
     } catch (e) {
-      dbFailed(e);
+      strictFail(e);
     }
   }
   return getJobData().jobs.find((j) => j.id === id);
@@ -243,12 +253,14 @@ const SITEMAP_WHERE = "expired_at is null or expired_at > now() - interval '30 d
 const inSitemap = (j: Job, now = Date.now()) => !j.expiredAt || now - Date.parse(j.expiredAt) < 30 * 86400000;
 const lastmodOf = (j: Pick<Job, "postedAt" | "lastSeen" | "expiredAt">) => j.expiredAt ?? j.lastSeen ?? j.postedAt;
 
-export async function sitemapJobCount(): Promise<number> {
-  if (dbOn()) {
+/** strict: fail rather than count the backup file when the database is down (the sitemap index). */
+export async function sitemapJobCount(strict = false): Promise<number> {
+  if (strict ? hasDb() : dbOn()) {
     try {
       const [r] = await q<{ n: number }>(`select count(*)::int as n from jobs where ${SITEMAP_WHERE}`);
       return r.n;
     } catch (e) {
+      if (strict) strictFail(e);
       dbFailed(e);
     }
   }
@@ -256,7 +268,7 @@ export async function sitemapJobCount(): Promise<number> {
 }
 
 export async function sitemapJobs(offset: number, limit: number): Promise<SitemapJob[]> {
-  if (dbOn()) {
+  if (hasDb()) {
     try {
       const rows = await q<{ id: string; lastmod: string | Date }>(
         `select id, coalesce(expired_at, last_seen, posted_at) as lastmod from jobs where ${SITEMAP_WHERE} order by posted_at desc, id limit $1 offset $2`,
@@ -264,7 +276,7 @@ export async function sitemapJobs(offset: number, limit: number): Promise<Sitema
       );
       return rows.map((r) => ({ id: r.id, lastmod: new Date(r.lastmod).toISOString() }));
     } catch (e) {
-      dbFailed(e);
+      strictFail(e);
     }
   }
   return getJobData()
