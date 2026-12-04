@@ -129,6 +129,15 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
     resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [loading, res]);
 
+  // Search as the person types: apply the box a moment after they stop typing (Enter or Search applies it at once).
+  useEffect(() => {
+    if (!ready) return;
+    const q = draft.trim();
+    if (q === f.q || (q.length === 1 && !f.q)) return;
+    const t = setTimeout(() => setF((x) => (x.q === q ? x : { ...x, q })), 400);
+    return () => clearTimeout(t);
+  }, [draft, ready, f.q]);
+
   function search(e?: React.FormEvent) {
     e?.preventDefault();
     jump.current = true;
@@ -327,7 +336,9 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
               results.map((j) => <JobCard key={j.id} job={j} />)
             ) : (
               <div className="empty">
-                No openings match these filters. Try fewer words or another field. <button className="chip" onClick={clearAll}>Clear filters</button>
+                No openings match these filters. Try fewer words or another field.{" "}
+                {f.country !== "All" && f.q && <button className="chip" onClick={worldwide}>Search all countries</button>}{" "}
+                <button className="chip" onClick={clearAll}>Clear filters</button>
               </div>
             )}
           </div>
