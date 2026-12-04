@@ -208,9 +208,33 @@ function whereSql(f: Filters, deep = false): { w: string; params: unknown[]; ran
   if (f.region) add("region = ?", f.region);
   if (f.cities?.length) add("city = any(?::text[])", f.cities);
   if (f.skill) add("? = any(skills)", f.skill);
+  if (!ftsOn) {
+    // Until the database has the word index: each word as plain text in the title, company, place, field or skills.
+    for (const t of searchTerms(f.q)) {
+      const ors = t.map((w) => {
+        params.push(`%${w}%`);
+        return `search like $${params.length}`;
+      });
+      where.push(`(${ors.join(" or ")})`);
+    }
+    return { w: where.length ? `where ${where.join(" and ")}` : "", params, rank: null };
+  }
   const rank = searchSql(f, deep, params);
   if (rank) where.push(`fts @@ ${rank}`);
   return { w: where.length ? `where ${where.join(" and ")}` : "", params, rank };
+}
+
+/**
+ * Whether the database has the word-search column yet. The nightly crawl adds it (db/schema.sql); until then, a site
+ * deployed first keeps searching the old way instead of failing. Checked again every 10 minutes until it's there.
+ */
+let ftsOn = false;
+let ftsCheckedAt = 0;
+async function checkFts() {
+  if (ftsOn || Date.now() - ftsCheckedAt < 600_000) return;
+  ftsCheckedAt = Date.now();
+  const [r] = await q<{ n: number }>("select count(*)::int as n from information_schema.columns where table_name = 'jobs' and column_name = 'fts'");
+  ftsOn = (r?.n ?? 0) > 0;
 }
 
 /**
@@ -239,6 +263,7 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
   const order = f.sort === "az" ? "title asc" : "posted_at desc";
   if (dbOn()) {
     try {
+      if (f.q) await checkFts();
       // Words in the title, field, skills, company or place; only if that finds nothing, also the summary.
       let s = whereSql(f);
       let [{ total }] = await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
@@ -386,6 +411,7 @@ export interface FacetStats {
 export async function facetStats(f: Filters): Promise<FacetStats> {
   if (dbOn()) {
     try {
+      if (f.q) await checkFts();
       const { w, params } = whereSql(f);
       const [companies, modes, skills, [x]] = await Promise.all([
         q<{ name: string; n: number }>(`select company as name, count(*)::int as n from jobs ${w} group by company order by n desc, company limit 8`, params),
