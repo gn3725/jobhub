@@ -7,11 +7,12 @@ export const DEFAULT_SITE_URL = `https://www.${BRAND.domain}`;
 /**
  * The public address of the site, used for canonical links, sitemaps and structured data.
  * NEXT_PUBLIC_SITE_URL wins, then Vercel's production domain, then https://www.urjobhub.com.
+ * https://urjobhub.com (no www) is skipped too, so a leftover .env line can't split the site across two addresses.
  * A *.vercel.app address is never used, so an old Vercel copy of the site can't claim to be the real one.
  */
 export function siteUrl(env: Record<string, string | undefined> = process.env): string {
   const vercel = env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : "";
-  const pick = [env.NEXT_PUBLIC_SITE_URL, vercel].map((u) => (u || "").trim().replace(/\/+$/, "")).find((u) => /^https?:\/\/[^/]+$/.test(u) && !/\.vercel\.app$/i.test(u));
+  const pick = [env.NEXT_PUBLIC_SITE_URL, vercel].map((u) => (u || "").trim().replace(/\/+$/, "")).find((u) => /^https?:\/\/[^/]+$/.test(u) && !/\.vercel\.app$/i.test(u) && new URL(u).host !== BRAND.domain);
   return pick || DEFAULT_SITE_URL;
 }
 export const SITE_URL = siteUrl();

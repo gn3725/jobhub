@@ -3,7 +3,7 @@ const DOMAIN = "urjobhub.com"; // keep in step with BRAND.domain in lib/brand.ts
 const siteUrl =
   [process.env.NEXT_PUBLIC_SITE_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : ""]
     .map((u) => (u || "").trim().replace(/\/+$/, ""))
-    .find((u) => /^https?:\/\/[^/]+$/.test(u) && !/\.vercel\.app$/i.test(u)) || `https://www.${DOMAIN}`;
+    .find((u) => /^https?:\/\/[^/]+$/.test(u) && !/\.vercel\.app$/i.test(u) && new URL(u).host !== DOMAIN) || `https://www.${DOMAIN}`;
 const siteHost = new URL(siteUrl).host;
 const bareHost = siteHost.replace(/^www\./, "");
 const esc = (s) => s.replace(/[.]/g, "\\.");

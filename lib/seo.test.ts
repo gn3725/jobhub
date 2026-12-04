@@ -43,6 +43,12 @@ test("JobPosting: remote jobs and closed jobs", () => {
   assert.equal(ld.jobLocation, undefined);
 });
 
+test("JobPosting: left out when the job has no place, since Google would reject it", () => {
+  assert.equal(jobPostingLd({ ...base, city: "—", region: undefined, country: "—" }), null);
+  assert.equal(jobPostingLd({ ...base, mode: "Remote", city: "Remote", region: undefined, country: "—" }), null);
+  assert.equal((jobPostingLd({ ...base, country: "—", region: undefined }) as any).jobLocation.address.addressLocality, "Bengaluru");
+});
+
 test("slugs", () => {
   assert.equal(slugify("Data & AI"), "data-ai");
   assert.equal(slugify("United States"), "united-states");
@@ -85,6 +91,7 @@ test("site address defaults to www and never uses a vercel.app address", () => {
   assert.equal(siteUrl({}), "https://www.urjobhub.com");
   assert.equal(siteUrl({ VERCEL_PROJECT_PRODUCTION_URL: "jobhub-rho-eight.vercel.app" }), "https://www.urjobhub.com");
   assert.equal(siteUrl({ NEXT_PUBLIC_SITE_URL: "https://jobhub-rho-eight.vercel.app" }), "https://www.urjobhub.com");
-  assert.equal(siteUrl({ NEXT_PUBLIC_SITE_URL: "https://urjobhub.com/" }), "https://urjobhub.com");
+  assert.equal(siteUrl({ NEXT_PUBLIC_SITE_URL: "https://urjobhub.com/" }), "https://www.urjobhub.com", "the bare domain always becomes www");
+  assert.equal(siteUrl({ NEXT_PUBLIC_SITE_URL: "https://jobs.example.com" }), "https://jobs.example.com");
   assert.equal(siteUrl({ VERCEL_PROJECT_PRODUCTION_URL: "www.urjobhub.com" }), "https://www.urjobhub.com");
 });

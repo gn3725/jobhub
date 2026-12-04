@@ -300,3 +300,31 @@ export function byWhere(ix: LandingIndex, what: { role?: string; skill?: string 
   }
   return rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, n);
 }
+
+/**
+ * Links from one job's page to the landing pages it belongs to ("Engineering jobs in Bengaluru", "Jobs in Bengaluru",
+ * "Python jobs in India"...), so search engines reach those pages, and the jobs on them, from every job page.
+ * Only pages with enough jobs to be indexed are linked.
+ */
+export function jobLinks(ix: LandingIndex, job: { role: string; skills: string[]; city: string; country: string; region?: string | null }, n = 8): LinkRow[] {
+  const country = COUNTRIES.has(job.country) ? job.country : undefined;
+  if (!country) return [];
+  const city = isCity(job.city, job.country, job.region ?? null) ? ix.cityBy.get(`${slugify(country)}/${citySlug(job.city)}`) : undefined;
+  const facets: Facet[] = [];
+  if (city) facets.push({ role: job.role, country, city }, { country, city });
+  facets.push({ role: job.role, country });
+  for (const skill of job.skills.slice(0, 4)) {
+    if (city) facets.push({ skill, country, city });
+    facets.push({ skill, country });
+  }
+  const seen = new Set<string>();
+  const rows: LinkRow[] = [];
+  for (const f of facets) {
+    const count = countOf(ix, f);
+    const href = facetPath(f);
+    if (count < MIN_LANDING_JOBS || seen.has(href)) continue;
+    seen.add(href);
+    rows.push({ name: facetHeading(f), href, count });
+  }
+  return rows.slice(0, n);
+}

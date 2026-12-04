@@ -46,10 +46,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        {/* Only the site's own typefaces load on every page; the resume designs' extra ones load on /resume. */}
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Archivo:wght@500;700;800;900&family=Inter:wght@400;500;600;700&family=DM+Serif+Display&family=JetBrains+Mono:wght@400;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Archivo:wght@500;700;800;900&family=Inter:wght@400;500;600;700&display=swap"
         />
         {ADSENSE_CLIENT && (
           // Google AdSense. Loads only when NEXT_PUBLIC_ADSENSE_CLIENT is set; units are placed by <AdSlot>, and Auto ads can be turned on in AdSense.
