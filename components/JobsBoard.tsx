@@ -3,6 +3,26 @@ import { useEffect, useRef, useState } from "react";
 import type { LiteJob } from "@/lib/lite";
 import type { Overview, Places, SearchResult } from "@/lib/store";
 import JobCard from "./JobCard";
+import { isBot } from "@/lib/geo";
+
+/** The visitor's country and its biggest job cities and states (from /api/local). */
+type Local = { country: string; count: number; href: string; regionWord: string; cities: Link[]; regions: Link[] };
+type Link = { name: string; href: string; count: number };
+// Remembered when someone picks "All countries", so the next visit opens worldwide too.
+const SCOPE_KEY = "jh-scope";
+const getScope = () => {
+  try {
+    return localStorage.getItem(SCOPE_KEY);
+  } catch {
+    return null;
+  }
+};
+const setScope = (v: "world" | null) => {
+  try {
+    if (v) localStorage.setItem(SCOPE_KEY, v);
+    else localStorage.removeItem(SCOPE_KEY);
+  } catch {}
+};
 
 type Filters = { q: string; mode: string; role: string; country: string; place: string; sort: "new" | "az"; closed: boolean };
 const EMPTY: Filters = { q: "", mode: "All", role: "All", country: "All", place: "", sort: "new", closed: false };
@@ -42,6 +62,9 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
   const resultsRef = useRef<HTMLDivElement>(null);
   const jump = useRef(false);
   const stats = { total: overview.open, countries: overview.countryCount, remotePct: overview.remotePct };
+  const [local, setLocal] = useState<Local | null>(null);
+  // The country the board opened on by itself (the visitor's own). It stays out of the address bar.
+  const [auto, setAuto] = useState<string | null>(null);
 
   // Filters live in the URL so a filtered list can be shared (and the Skills page can link to it).
   useEffect(() => {
@@ -49,6 +72,28 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
     setDraft(p.get("q") || "");
     setF({ q: p.get("q") || "", mode: p.get("mode") || "All", role: p.get("role") || "All", country: p.get("country") || "All", place: p.get("place") || "", sort: p.get("sort") === "az" ? "az" : "new", closed: p.get("closed") === "1" });
     setReady(true);
+    // Open on the visitor's own country, unless the link already picks a country or they chose worldwide before.
+    // Search engines always see the worldwide list, the same one the server sends.
+    if (isBot(navigator.userAgent)) return;
+    let tz = "";
+    try {
+      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    } catch {}
+    let live = true;
+    fetch(`/api/local?tz=${encodeURIComponent(tz)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d: Local | { country: null }) => {
+        if (!live || !d.country) return;
+        const l = d as Local;
+        setLocal(l);
+        if (p.get("country") || getScope() === "world") return;
+        setAuto(l.country);
+        setF((x) => (x.country === "All" ? { ...x, country: l.country, place: "" } : x));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
   }, []);
 
   // Search runs on the server, so it works the same for a few thousand jobs or a few hundred thousand.
@@ -56,7 +101,10 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
     if (!ready) return;
     const p = toParams(f);
     const qs = p.toString();
-    window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
+    const shown = new URLSearchParams(p);
+    if (auto && f.country === auto && !f.place) shown.delete("country");
+    const sq = shown.toString();
+    window.history.replaceState(null, "", sq ? `?${sq}` : window.location.pathname);
     if (!qs) {
       setRes(initial);
       return;
@@ -72,7 +120,7 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
         .finally(() => id === req.current && setLoading(false));
     }, 0);
     return () => clearTimeout(t);
-  }, [f, ready, initial]);
+  }, [f, ready, initial, auto]);
 
   // After a search, bring the results into view (they sit below the search box).
   useEffect(() => {
@@ -92,7 +140,21 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
   }
   function clearAll() {
     setDraft("");
-    setF(EMPTY);
+    // "Clear all" keeps the visitor's own country when the board opened on it.
+    setF(auto ? { ...EMPTY, country: auto } : EMPTY);
+  }
+  /** Show every country, and remember it for next time. */
+  function worldwide() {
+    setScope("world");
+    setAuto(null);
+    set({ country: "All", place: "" });
+  }
+  /** Back to the visitor's own country. */
+  function goLocal() {
+    if (!local) return;
+    setScope(null);
+    setAuto(local.country);
+    set({ country: local.country, place: "" });
   }
 
   function more() {
@@ -133,7 +195,7 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
   const active = [
     f.q && `“${f.q}”`,
     f.role !== "All" && f.role,
-    f.place || (f.country !== "All" && f.country),
+    f.place || (f.country !== "All" && f.country !== auto && f.country),
     f.mode !== "All" && f.mode,
     f.closed && "incl. closed",
   ].filter(Boolean) as string[];
@@ -164,7 +226,15 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
               <option value="All">All roles</option>
               {roles.map((r) => <option key={r}>{r}</option>)}
             </select>
-            <select id="country" aria-label="Country" value={f.country} onChange={(e) => set({ country: e.target.value, place: "" })}>
+            <select id="country" aria-label="Country" value={f.country} onChange={(e) => {
+              const c = e.target.value;
+              if (c === "All") worldwide();
+              else {
+                if (local && c === local.country) setScope(null);
+                setAuto(null);
+                set({ country: c, place: "" });
+              }
+            }}>
               <option value="All">All countries</option>
               <optgroup label="Countries">
                 {realCountries.map((c) => <option key={c.name} value={c.name}>{c.name} ({fmt(c.count)})</option>)}
@@ -223,6 +293,28 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
               </button>
             )}
           </div>
+          {local && (f.country === local.country ? (
+            <div className="localbar">
+              <p>
+                <span aria-hidden="true">📍</span> Showing jobs in <b>{local.country}</b> first, because you seem to be there.{" "}
+                <button type="button" className="linkbtn" onClick={worldwide}>Show all countries</button>
+              </p>
+              {local.cities.length + local.regions.length > 0 && (
+                <ul className="localchips" aria-label={`Jobs by place in ${local.country}`}>
+                  {local.cities.map((c) => <li key={c.href}><a href={c.href}>{c.name} <em>{fmt(c.count)}</em></a></li>)}
+                  {local.regions.slice(0, Math.max(0, 12 - local.cities.length)).map((c) => <li key={c.href}><a href={c.href}>{c.name} <em>{fmt(c.count)}</em></a></li>)}
+                  <li><a href={local.href}>All of {local.country} →</a></li>
+                </ul>
+              )}
+            </div>
+          ) : f.country === "All" ? (
+            <div className="localbar">
+              <p>
+                Showing jobs from every country.{" "}
+                <button type="button" className="linkbtn" onClick={goLocal}>Show jobs in {local.country} ({fmt(local.count)})</button>
+              </p>
+            </div>
+          ) : null)}
           <div className="results-bar" ref={resultsRef} aria-live="polite">
             <span>
               <b>{loading ? "Searching…" : `${res.total.toLocaleString("en")} ${res.total === 1 ? "opening" : "openings"}`}</b>

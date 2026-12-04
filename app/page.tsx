@@ -8,6 +8,9 @@ import type { Metadata } from "next";
 import AdSlot from "@/components/AdSlot";
 import { AD_SLOTS } from "@/lib/site";
 import { ldJson, websiteLd } from "@/lib/seo";
+import { countryCounts, countryLinks } from "@/lib/browse";
+import { landingIndex, topCities } from "@/lib/landing";
+import { COUNTRIES } from "@/lib/places";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -15,7 +18,10 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const revalidate = 3600;
 
 export default async function Home() {
-  const [overview, first] = await Promise.all([getOverview(), searchJobs({ limit: 60 })]);
+  const [overview, first, countries, ix] = await Promise.all([getOverview(), searchJobs({ limit: 60 }), countryCounts(), landingIndex().catch(() => null)]);
+  // Links to the biggest country and city pages, so people and search engines can go straight to them.
+  const topCountries = countryLinks(countries.filter((c) => COUNTRIES.has(c.name)).slice(0, 16));
+  const cities = ix ? topCities(ix, undefined, 24) : [];
   const top = trends(stats as unknown as SkillStats).rows.slice(0, 6);
   const max = Math.max(0.0001, ...top.map((r) => r.share));
   return (
@@ -49,6 +55,23 @@ export default async function Home() {
             <p>Upload or paste your resume, pick a design, change the colours and download a PDF. No sign-up, and it stays in your browser.</p>
             <Link className="btn-light" href="/resume">Build my resume</Link>
           </div>
+        </div>
+      </section>
+      <section className="wrap">
+        <div className="in home-places">
+          <h2 className="browse-h">Jobs by country</h2>
+          <ul className="browse-grid">
+            {topCountries.map((l) => <li key={l.href}><Link href={l.href}>{l.name}<em>{l.count.toLocaleString("en")}</em></Link></li>)}
+          </ul>
+          {cities.length > 0 && (
+            <>
+              <h2 className="browse-h">Popular cities</h2>
+              <ul className="browse-grid">
+                {cities.map((l) => <li key={l.href}><Link href={l.href}>{l.name}<em>{l.count.toLocaleString("en")}</em></Link></li>)}
+              </ul>
+            </>
+          )}
+          <p className="note"><Link href="/jobs">Browse every country, city, field and skill →</Link></p>
         </div>
       </section>
     </>
