@@ -83,7 +83,11 @@ export const toLiteRow = (r: Row): LiteJob => {
 
 /** Create tables and indexes if they don't exist yet. */
 export async function setupSchema(sqlText: string) {
-  for (const stmt of sqlText.replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await q(stmt);
+  for (const stmt of sqlText.replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) {
+    // Indexes only make things faster: if one can't be made (e.g. the login doesn't own the table), carry on without it.
+    if (/^create index/i.test(stmt)) await q(stmt).catch((e) => console.warn(`! Skipped index: ${e instanceof Error ? e.message : e}`));
+    else await q(stmt);
+  }
 }
 
 /** Insert or update jobs, 400 at a time. */

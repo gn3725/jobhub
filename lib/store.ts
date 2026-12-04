@@ -78,14 +78,43 @@ export function parseFilters(p: URLSearchParams): Filters {
   };
 }
 
-/** Search words: every word must appear somewhere in the job (title, company, place, field or skills), in any order. */
+/** Search words: every word must appear somewhere in the job (title, company, place, field, skills or summary), in any order.
+ *  Part of a word is enough ("market" finds "marketing"). */
 export function searchWords(q?: string): string[] {
-  return [...new Set((q || "").toLowerCase().split(/[\s,;/|]+/).map((w) => w.trim()).filter(Boolean))].slice(0, 8);
+  return [...new Set((q || "").toLowerCase().split(/[\s,;/|]+/).map((w) => w.trim().replace(/^[^\p{L}\p{N}+#.]+|[^\p{L}\p{N}+#]+$/gu, "")).filter(Boolean))].slice(0, 8);
+}
+
+/** Common job-ad short forms: a search for one also finds the others. */
+const ALIASES: Record<string, string[]> = {
+  ads: ["advertising", "ppc"],
+  advertising: ["ads", "ppc"],
+  ppc: ["pay per click", "paid search", "google ads"],
+  sem: ["search engine marketing", "paid search"],
+  seo: ["search engine optimi"],
+  smm: ["social media"],
+  hr: ["human resources", "people ops"],
+  qa: ["quality assurance", "tester", "testing"],
+  ux: ["user experience"],
+  ml: ["machine learning"],
+  js: ["javascript"],
+};
+/** Each search word with the other spellings that count as a match for it. */
+export function searchTerms(q?: string): string[][] {
+  return searchWords(q).map((w) => [w, ...(ALIASES[w] ?? [])]);
+}
+
+const searchText = (j: Job | LiteJob) => [j.title, j.company, j.city, j.region ?? "", j.country, j.role, ...j.skills].join(" ").toLowerCase();
+const hasAll = (text: string, terms: string[][]) => terms.every((t) => t.some((w) => text.includes(w)));
+
+/** How well a job fits the words: 0 = all in the title, 1 = all in title/company/place/field/skills, 2 = needs the summary. */
+export function searchRank(j: Job | LiteJob, terms: string[][]): number {
+  if (hasAll(j.title.toLowerCase(), terms)) return 0;
+  return hasAll(searchText(j), terms) ? 1 : 2;
 }
 
 /** The matching rules (the database query mirrors them). */
 export function matches(j: Job | LiteJob, f: Filters): boolean {
-  const words = searchWords(f.q);
+  const terms = searchTerms(f.q);
   return (
     (f.closed || !j.expiredAt) &&
     (!f.mode || f.mode === "All" || j.mode === f.mode) &&
@@ -95,7 +124,7 @@ export function matches(j: Job | LiteJob, f: Filters): boolean {
     (!f.region || j.region === f.region) &&
     (!f.cities?.length || f.cities.includes(j.city)) &&
     (!f.skill || j.skills.includes(f.skill)) &&
-    (!words.length || ((text) => words.every((w) => text.includes(w)))([j.title, j.company, j.city, j.region ?? "", j.country, j.role, ...j.skills].join(" ").toLowerCase()))
+    (!terms.length || hasAll(searchText(j) + " " + ("summary" in j ? j.summary || "" : "").toLowerCase(), terms))
   );
 }
 
@@ -154,8 +183,28 @@ function whereSql(f: Filters): { w: string; params: unknown[] } {
   if (f.region) add("region = ?", f.region);
   if (f.cities?.length) add("city = any(?::text[])", f.cities);
   if (f.skill) add("? = any(skills)", f.skill);
-  for (const word of searchWords(f.q)) add("search like ?", `%${word.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
+  // Each word (or one of its other spellings) must be in the search column or the summary. Both have trigram indexes.
+  for (const t of searchTerms(f.q)) {
+    const ors: string[] = [];
+    for (const w of t) {
+      params.push(like(w));
+      ors.push(`search like $${params.length}`, `lower(summary) like $${params.length}`);
+    }
+    where.push(`(${ors.join(" or ")})`);
+  }
   return { w: where.length ? `where ${where.join(" and ")}` : "", params };
+}
+const like = (w: string) => `%${w.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+
+/** Order for a word search (mirrors searchRank): jobs with every word in the title first, then the rest. */
+function rankSql(f: Filters, params: unknown[]): string {
+  const terms = searchTerms(f.q);
+  if (!terms.length) return "";
+  const all = (col: string) =>
+    terms
+      .map((t) => `(${t.map((w) => { params.push(like(w)); return `${col} like $${params.length}`; }).join(" or ")})`)
+      .join(" and ");
+  return `case when ${all("lower(title)")} then 0 when ${all("search")} then 1 else 2 end, `;
 }
 
 export async function searchJobs(f: Filters): Promise<SearchResult> {
@@ -166,14 +215,17 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
       const { w, params } = whereSql(f);
       const order = f.sort === "az" ? "title asc" : "posted_at desc";
       const [{ total }] = await q<{ total: number }>(`select count(*)::int as total from jobs ${w}`, params);
-      const rows = await q(`select ${LITE_COLS} from jobs ${w} order by ${order}, id limit ${limit} offset ${offset}`, params);
+      const p2 = [...params];
+      const rank = rankSql(f, p2);
+      const rows = await q(`select ${LITE_COLS} from jobs ${w} order by ${rank}${order}, id limit ${limit} offset ${offset}`, p2);
       return { total, jobs: rows.map((r) => toLiteRow(r as never)) };
     } catch (e) {
       dbFailed(e);
     }
   }
   const all = getJobData().jobs.filter((j) => matches(j, f));
-  const sorted = f.sort === "az" ? [...all].sort((a, b) => a.title.localeCompare(b.title)) : all;
+  const terms = searchTerms(f.q);
+  const sorted = [...all].sort((a, b) => (terms.length ? searchRank(a, terms) - searchRank(b, terms) : 0) || (f.sort === "az" ? a.title.localeCompare(b.title) : 0));
   return { total: all.length, jobs: sorted.slice(offset, offset + limit).map(toLite) };
 }
 

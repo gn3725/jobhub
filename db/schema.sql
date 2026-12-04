@@ -31,3 +31,4 @@ create index if not exists jobs_expired on jobs (expired_at) where expired_at is
 create index if not exists jobs_country_region on jobs (country, region);
 create index if not exists jobs_role on jobs (role);
 create index if not exists jobs_search on jobs using gin (search gin_trgm_ops);
+create index if not exists jobs_summary_search on jobs using gin (lower(summary) gin_trgm_ops);
