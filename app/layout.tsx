@@ -90,6 +90,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/remote-jobs">Remote jobs</Link>
               <Link href="/skills">Trending skills</Link>
               <Link href="/resume">Resume builder</Link>
+              <Link href="/interview-questions">Interview questions</Link>
             </nav>
           </div>
           <div className="in foot-legal">

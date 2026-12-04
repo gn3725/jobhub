@@ -84,3 +84,31 @@
 .donate-qr{margin:0;text-align:center;font-size:11px;color:inherit;opacity:.85;flex:none}
 .donate-qr img{display:block;border-radius:8px;background:#fff;border:1px solid var(--line)}
 @media(max-width:700px){.donate-qr{display:none}}
+
+/* Interview question pages (/interview-questions) */
+.iq-roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:0 0 28px;padding:0;list-style:none}
+.iq-roles a{display:grid;gap:4px;height:100%;padding:16px 18px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--line,#dfe7f5);color:var(--ink,#0b1a3a);text-decoration:none;position:relative;overflow:hidden}
+.iq-roles a::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--grad)}
+.iq-roles a:hover{border-color:var(--g2,#2D7DFF)}
+.iq-roles b{font:700 17px/1.3 Manrope,sans-serif}
+.iq-roles span{color:var(--muted,#6b7a99);font-size:14px}
+.iq-grid{padding-top:8px}
+.iq-main{min-width:0}
+.iq-group{scroll-margin-top:90px}
+.iq-list{list-style:none;padding:0;margin:0 0 28px;display:grid;gap:12px}
+.iq-item{padding:16px 18px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--line,#dfe7f5)}
+.iq-item h3{display:flex;gap:12px;align-items:flex-start;margin:0 0 8px;font:700 17px/1.4 Manrope,sans-serif;color:var(--ink,#0b1a3a)}
+.iq-n{flex:none;display:inline-grid;place-items:center;min-width:28px;height:28px;border-radius:999px;background:var(--grad);color:#fff;font-size:13px;font-weight:800}
+.iq-item p{margin:0 0 0 40px;color:var(--muted,#4b5a78);line-height:1.6}
+.iq-item p b{color:var(--ink,#0b1a3a);font-weight:700}
+.iq-side{display:grid;gap:12px}
+.iq-side h3{margin:0;font:800 17px/1.3 Manrope,sans-serif}
+.iq-tips{margin:0;padding-left:18px;display:grid;gap:8px;font-size:14px;line-height:1.5}
+.iq-skill{font-size:14px;padding:6px 10px;border-radius:7px;border:1px solid var(--line)}
+.iq-cta{border-radius:16px;padding:16px 18px;background:var(--hero,var(--grad));color:#fff;display:grid;gap:8px}
+.iq-cta p{margin:0;color:#DCE7FF;font-size:14px;line-height:1.5}
+.iq-cta b{font:800 17px/1.3 Manrope,sans-serif}
+.iq-cta .btn{background:#fff;color:var(--ink,#0b1a3a);justify-self:start}
+.iq-cta .browse-more a:not(.btn){color:#fff}
+.iq-cta-wide{margin:8px 0 40px;padding:24px}
+@media(max-width:600px){.iq-item p{margin-left:0}}

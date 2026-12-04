@@ -6,6 +6,7 @@ import { countryCounts, roleCounts } from "./browse";
 import { abs } from "./site";
 import { countryPath, rolePath } from "./seo";
 import { indexablePages, landingIndex } from "./landing";
+import { INTERVIEW_BASE, INTERVIEW_ROLES, interviewPath } from "./interview";
 
 /** Jobs per sitemap file (the limit is 50,000; smaller files are quicker to build and fetch). */
 export const JOBS_PER_FILE = 10000;
@@ -41,6 +42,8 @@ export async function pagesSitemap(): Promise<string> {
     { loc: abs("/skills"), lastmod: today, changefreq: "weekly", priority: 0.7 },
     ...skills.map((s) => ({ loc: abs(`/skills/${skillSlug(s.name)}`), changefreq: "weekly", priority: 0.6 })),
     { loc: abs("/resume"), changefreq: "monthly", priority: 0.7 },
+    { loc: abs(INTERVIEW_BASE), changefreq: "monthly", priority: 0.7 },
+    ...INTERVIEW_ROLES.map((r) => ({ loc: abs(interviewPath(r)), changefreq: "monthly", priority: 0.6 })),
     { loc: abs("/contact"), changefreq: "yearly", priority: 0.3 },
     { loc: abs("/privacy"), changefreq: "yearly", priority: 0.2 },
     { loc: abs("/terms"), changefreq: "yearly", priority: 0.2 },
