@@ -260,3 +260,12 @@ footer.foot{background:light-dark(#0B1B3F,#040B1E);color:#B9C6E4;border-top:0;pa
 .share-compact .share-btn{min-height:0;width:32px;height:32px;padding:0;justify-content:center;gap:0;background:var(--panel);border-color:transparent;color:var(--muted)}
 .share-compact .share-btn:hover{background:var(--card);border-color:var(--line);color:var(--ink)}
 .share-compact .share-btn:focus-visible{outline:2px solid var(--acc)}
+
+/* Home: the visitor's own country first */
+.localbar{margin:0 0 16px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--g1) 7%,var(--card))}
+.localbar p{margin:0;color:var(--ink);font-size:15px;line-height:1.5}
+.linkbtn{border:0;background:none;padding:0;color:var(--acc);font:600 15px Inter,system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.localchips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.localchips a{display:inline-block;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.localchips a:hover{border-color:var(--g2)}
+.localchips em{font-style:normal;color:var(--muted);font-weight:500;margin-left:2px}

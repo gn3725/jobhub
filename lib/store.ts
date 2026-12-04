@@ -23,6 +23,8 @@ export interface Filters {
   country?: string;
   /** A state/province or city inside the chosen country. */
   place?: string;
+  /** Exactly this state/province/emirate (the landing page for a state). */
+  region?: string;
   /** Any of these city names (spellings of one city, e.g. "Bengaluru" and "Bangalore"). */
   cities?: string[];
   /** Jobs that ask for this skill. */
@@ -90,6 +92,7 @@ export function matches(j: Job | LiteJob, f: Filters): boolean {
     (!f.role || f.role === "All" || j.role === f.role) &&
     (!f.country || f.country === "All" || j.country === f.country) &&
     (!f.place || j.region === f.place || j.city === f.place) &&
+    (!f.region || j.region === f.region) &&
     (!f.cities?.length || f.cities.includes(j.city)) &&
     (!f.skill || j.skills.includes(f.skill)) &&
     (!words.length || ((text) => words.every((w) => text.includes(w)))([j.title, j.company, j.city, j.region ?? "", j.country, j.role, ...j.skills].join(" ").toLowerCase()))
@@ -148,6 +151,7 @@ function whereSql(f: Filters): { w: string; params: unknown[] } {
   if (f.role && f.role !== "All") add("role = ?", f.role);
   if (f.country && f.country !== "All") add("country = ?", f.country);
   if (f.place) add("(region = ? or city = ?)", f.place);
+  if (f.region) add("region = ?", f.region);
   if (f.cities?.length) add("city = any(?::text[])", f.cities);
   if (f.skill) add("? = any(skills)", f.skill);
   for (const word of searchWords(f.q)) add("search like ?", `%${word.replace(/[\\%_]/g, (c) => "\\" + c)}%`);

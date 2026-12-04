@@ -1,4 +1,4 @@
-// Landing pages for a city, and for a field or skill in a country or city ("Python jobs in Bengaluru").
+// Landing pages for a city or a state/province, and for a field or skill in a country, state or city ("Python jobs in Bengaluru").
 // Only combinations with at least MIN_LANDING_JOBS open jobs are linked, indexed and listed in the sitemap,
 // so search engines never see thin or empty pages. Smaller ones still open (marked noindex); empty ones 404.
 import { placeRows, type Filters, type PlaceRow } from "./store";
@@ -46,18 +46,42 @@ export interface City {
   count: number;
 }
 
+/** A state, province, emirate or other part of a country ("Karnataka", "California", "Ontario"). */
+export interface Region {
+  country: string;
+  /** Shares the URL space with cities: /jobs/in/india/karnataka. "-state" is added when a big city has the same name. */
+  slug: string;
+  name: string;
+  count: number;
+}
+
+/** What a part of a country is called there. */
+export function regionWord(country: string, plural = false): string {
+  const w = ({ Canada: "province", UAE: "emirate", "United Kingdom": "nation", Germany: "state", "United States": "state", India: "state", Australia: "state" } as Record<string, string>)[country] ?? "region";
+  return plural ? `${w}s` : w;
+}
+
+/** Whether a job's region is a real state/province worth a page. */
+export const isRegion = (region: string | null, country: string) => !!region && region !== country && COUNTRIES.has(country) && !AREAS.has(region) && slugify(plain(region)).length > 1;
+
 export interface LandingIndex {
   cities: City[];
   /** "india/bengaluru" → city */
   cityBy: Map<string, City>;
+  /** States and provinces, biggest first. */
+  regions: Region[];
+  /** "india/karnataka" → region */
+  regionBy: Map<string, Region>;
   /** Open jobs per combination; see comboKey(). */
   counts: Map<string, number>;
 }
 
-export type Facet = { role?: string; skill?: string; country?: string; city?: City };
-/** "r:Engineering|India|bengaluru", "s:Python|India|", "s:Python||", "c:India|bengaluru" */
-export const comboKey = (f: { role?: string; skill?: string; country?: string; city?: City | string }) => {
-  const city = typeof f.city === "string" ? f.city : f.city?.slug ?? "";
+export type Facet = { role?: string; skill?: string; country?: string; city?: City; region?: Region };
+/** The city's or state's slug, which is the last part of the page's address. */
+const placeSlug = (f: { city?: City; region?: Region }) => f.city?.slug ?? f.region?.slug ?? "";
+/** "r:Engineering|India|bengaluru", "s:Python|India|", "s:Python||", "c:|India|bengaluru", "c:|India|karnataka" */
+export const comboKey = (f: { role?: string; skill?: string; country?: string; city?: City | string; region?: Region }) => {
+  const city = typeof f.city === "string" ? f.city : f.city?.slug ?? f.region?.slug ?? "";
   return `${f.role ? `r:${f.role}` : f.skill ? `s:${f.skill}` : "c:"}|${f.country ?? ""}|${city}`;
 };
 
@@ -67,6 +91,31 @@ const SKILLS = new Set(ALL_SKILLS);
 export function buildIndex(roles: PlaceRow[], skills: PlaceRow[]): LandingIndex {
   const counts = new Map<string, number>();
   const bump = (k: string, n: number) => counts.set(k, (counts.get(k) ?? 0) + n);
+
+  // States first, so they can share the city URL space: /jobs/in/india/karnataka next to /jobs/in/india/bengaluru.
+  const cityTotal = new Map<string, number>();
+  const regionAgg = new Map<string, Region>();
+  for (const r of roles) {
+    if (isCity(r.city, r.country, r.region)) {
+      const id = `${slugify(r.country)}/${citySlug(r.city)}`;
+      cityTotal.set(id, (cityTotal.get(id) ?? 0) + r.n);
+    }
+    if (!isRegion(r.region, r.country)) continue;
+    const id = `${r.country}|${r.region}`;
+    const g = regionAgg.get(id) ?? regionAgg.set(id, { country: r.country, name: r.region!, slug: slugify(plain(r.region!)), count: 0 }).get(id)!;
+    g.count += r.n;
+  }
+  /** "India|Karnataka" → "karnataka" */
+  const regionSlug = new Map<string, string>();
+  for (const [id, g] of regionAgg) {
+    const same = cityTotal.get(`${slugify(g.country)}/${g.slug}`) ?? 0;
+    // A city-state (Berlin, Delhi, Dubai) is the same jobs as its city: keep only the city page.
+    if (same >= 0.8 * g.count) continue;
+    // New York state next to New York City: /jobs/in/united-states/new-york-state.
+    if (same) g.slug = `${g.slug}-state`;
+    regionSlug.set(id, g.slug);
+  }
+  const regionOf = (r: PlaceRow) => (isRegion(r.region, r.country) ? regionSlug.get(`${r.country}|${r.region}`) ?? "" : "");
   const cityAgg = new Map<string, { country: string; slug: string; names: Map<string, number>; region: Map<string, number>; count: number }>();
 
   for (const r of roles) {
@@ -81,9 +130,12 @@ export function buildIndex(roles: PlaceRow[], skills: PlaceRow[]): LandingIndex 
       c.count += r.n;
       bump(`c:|${r.country}|${city}`, r.n);
     }
+    const region = regionOf(r);
+    if (region) bump(`c:|${r.country}|${region}`, r.n);
     if (r.key === "Other" || !COUNTRIES.has(r.country)) continue;
     bump(`r:${r.key}|${r.country}|`, r.n);
     if (city) bump(`r:${r.key}|${r.country}|${city}`, r.n);
+    if (region) bump(`r:${r.key}|${r.country}|${region}`, r.n);
   }
   for (const r of skills) {
     if (!SKILLS.has(r.key)) continue;
@@ -91,6 +143,8 @@ export function buildIndex(roles: PlaceRow[], skills: PlaceRow[]): LandingIndex 
     if (!COUNTRIES.has(r.country)) continue;
     bump(`s:${r.key}|${r.country}|`, r.n);
     if (isCity(r.city, r.country, r.region)) bump(`s:${r.key}|${r.country}|${citySlug(r.city)}`, r.n);
+    const region = regionOf(r);
+    if (region) bump(`s:${r.key}|${r.country}|${region}`, r.n);
   }
 
   // Every spelling seen for a city, including ones that only show up on skill rows.
@@ -110,7 +164,15 @@ export function buildIndex(roles: PlaceRow[], skills: PlaceRow[]): LandingIndex 
     count: c.count,
   }));
   cities.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  return { cities, cityBy: new Map(cities.map((c) => [`${slugify(c.country)}/${c.slug}`, c])), counts };
+  const regions = [...regionAgg].filter(([id]) => regionSlug.has(id)).map(([, g]) => g);
+  regions.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return {
+    cities,
+    cityBy: new Map(cities.map((c) => [`${slugify(c.country)}/${c.slug}`, c])),
+    regions,
+    regionBy: new Map(regions.map((g) => [`${slugify(g.country)}/${g.slug}`, g])),
+    counts,
+  };
 }
 
 let cache: { at: number; p: Promise<LandingIndex> } | null = null;
@@ -124,12 +186,21 @@ export function landingIndex(): Promise<LandingIndex> {
   return cache.p;
 }
 
-export const countOf = (ix: LandingIndex, f: Facet) => (f.city || f.country || f.role || f.skill ? ix.counts.get(comboKey(f)) ?? 0 : 0);
+export const countOf = (ix: LandingIndex, f: Facet) => (f.city || f.region || f.country || f.role || f.skill ? ix.counts.get(comboKey(f)) ?? 0 : 0);
+
+/** The city or state with this slug in a country (a city wins if both exist, which buildIndex avoids). */
+export function placeAt(ix: LandingIndex, country: string, slug: string): { city?: City; region?: Region } | undefined {
+  const id = `${slugify(country)}/${slug}`;
+  const city = ix.cityBy.get(id);
+  if (city) return { city };
+  const region = ix.regionBy.get(id);
+  return region ? { region } : undefined;
+}
 
 /* ---------- URLs ---------- */
 
 export const skillFromSlug = (slug: string) => ALL_SKILLS.find((s) => skillSlug(s) === slug);
-const wherePath = (f: Facet) => (f.country ? `/in/${slugify(f.country)}${f.city ? `/${f.city.slug}` : ""}` : "");
+const wherePath = (f: Facet) => (f.country ? `/in/${slugify(f.country)}${placeSlug(f) ? `/${placeSlug(f)}` : ""}` : "");
 /** The page's one true address. */
 export function facetPath(f: Facet): string {
   if (f.role) return `/jobs/role/${slugify(f.role)}${wherePath(f)}`;
@@ -143,6 +214,7 @@ export const facetFilters = (f: Facet): Filters => ({
   ...(f.skill ? { skill: f.skill } : {}),
   ...(f.country ? { country: f.country } : {}),
   ...(f.city ? { cities: f.city.spellings } : {}),
+  ...(f.region && !f.city ? { region: f.region.name } : {}),
 });
 
 /** Link to the full search board with the same filters. */
@@ -152,6 +224,7 @@ export function boardHref(f: Facet): string {
   if (f.role) p.set("role", f.role);
   if (f.country) p.set("country", f.country);
   if (f.city) p.set("place", f.city.name);
+  else if (f.region) p.set("place", f.region.name);
   return `/?${p}`;
 }
 
@@ -160,9 +233,9 @@ export function boardHref(f: Facet): string {
 /** "Python", "Data & AI", or "" for a plain city page. */
 export const facetWhat = (f: Facet) => f.role ?? f.skill ?? "";
 /** "Bengaluru", "India" */
-export const facetWhere = (f: Facet) => f.city?.name ?? f.country ?? "";
-/** "Bengaluru, India" (city pages name the country so "Cambridge" is clear) */
-export const facetWhereLong = (f: Facet) => (f.city ? `${f.city.name}, ${f.country}` : f.country ?? "");
+export const facetWhere = (f: Facet) => f.city?.name ?? f.region?.name ?? f.country ?? "";
+/** "Bengaluru, India" (city and state pages name the country so "Cambridge" or "Georgia" is clear) */
+export const facetWhereLong = (f: Facet) => (f.city || f.region ? `${facetWhere(f)}, ${f.country}` : f.country ?? "");
 
 /** "Python jobs in Bengaluru", "Jobs in Bengaluru", "Python jobs" */
 export function facetHeading(f: Facet): string {
@@ -222,7 +295,7 @@ export function facetFaq(f: Facet, count: number, s: FacetSummary): { q: string;
   }
   const remote = s.modes.Remote ?? 0, hybrid = s.modes.Hybrid ?? 0, onsite = s.modes.Onsite ?? 0;
   out.push({
-    q: `Are there remote ${kind}${f.city || f.country ? ` in ${where}` : ""}?`,
+    q: `Are there remote ${kind}${f.city || f.region || f.country ? ` in ${where}` : ""}?`,
     a: remote + hybrid
       ? `${remote ? `${remote.toLocaleString("en")} are fully remote` : "None are fully remote"}, ${hybrid.toLocaleString("en")} hybrid and ${onsite.toLocaleString("en")} onsite.`
       : `Not at the moment: all ${count.toLocaleString("en")} are onsite.`,
@@ -244,29 +317,36 @@ export function indexablePages(ix: LandingIndex): { path: string; count: number 
     if (n < MIN_LANDING_JOBS) continue;
     const m = /^(r|s|c):([^|]*)\|([^|]*)\|(.*)$/.exec(k);
     if (!m) continue;
-    const [, kind, key, country, citySlugPart] = m;
-    const city = citySlugPart ? ix.cityBy.get(`${slugify(country)}/${citySlugPart}`) : undefined;
-    if (citySlugPart && !city) continue;
+    const [, kind, key, country, slugPart] = m;
+    const place = slugPart ? placeAt(ix, country, slugPart) : {};
+    if (!place) continue;
     // Plain country pages and plain field pages already exist elsewhere in the sitemap.
-    if (kind === "c" && !city) continue;
+    if (kind === "c" && !slugPart) continue;
     if (kind === "r" && !country) continue;
-    const f: Facet = { ...(kind === "r" ? { role: key } : kind === "s" ? { skill: key } : {}), ...(country ? { country } : {}), ...(city ? { city } : {}) };
+    const f: Facet = { ...(kind === "r" ? { role: key } : kind === "s" ? { skill: key } : {}), ...(country ? { country } : {}), ...place };
     out.push({ path: facetPath(f), count: n });
   }
   return out.sort((a, b) => b.count - a.count || a.path.localeCompare(b.path)).slice(0, MAX_LANDING_URLS);
 }
 
-/** Cities in a country (or anywhere) with enough jobs for a page. */
-export const topCities = (ix: LandingIndex, country?: string, n = 24): LinkRow[] =>
+/** Cities in a country or state (or anywhere) with enough jobs for a page. */
+export const topCities = (ix: LandingIndex, country?: string, n = 24, region?: string): LinkRow[] =>
   ix.cities
-    .filter((c) => (!country || c.country === country) && c.count >= MIN_LANDING_JOBS)
+    .filter((c) => (!country || c.country === country) && (!region || c.region === region) && c.count >= MIN_LANDING_JOBS)
     .slice(0, n)
     .map((c) => ({ name: country ? `Jobs in ${c.name}` : `Jobs in ${c.name}, ${c.country}`, href: facetPath({ country: c.country, city: c }), count: c.count }));
 
+/** States and provinces in a country with enough jobs for a page. */
+export const topRegions = (ix: LandingIndex, country: string, n = 40): LinkRow[] =>
+  ix.regions
+    .filter((g) => g.country === country && g.count >= MIN_LANDING_JOBS)
+    .slice(0, n)
+    .map((g) => ({ name: `Jobs in ${g.name}`, href: facetPath({ country, region: g }), count: g.count }));
+
 /** Pages for the same place, one per field or skill (e.g. all fields hiring in Bengaluru). */
-export function byWhat(ix: LandingIndex, kind: "role" | "skill", where: { country?: string; city?: City }, n = 24, skip?: string): LinkRow[] {
+export function byWhat(ix: LandingIndex, kind: "role" | "skill", where: { country?: string; city?: City; region?: Region }, n = 24, skip?: string): LinkRow[] {
   const prefix = kind === "role" ? "r:" : "s:";
-  const suffix = `|${where.country ?? ""}|${where.city?.slug ?? ""}`;
+  const suffix = `|${where.country ?? ""}|${placeSlug(where)}`;
   const rows: LinkRow[] = [];
   for (const [k, count] of ix.counts) {
     if (!k.startsWith(prefix) || !k.endsWith(suffix) || count < MIN_LANDING_JOBS) continue;
@@ -278,12 +358,12 @@ export function byWhat(ix: LandingIndex, kind: "role" | "skill", where: { countr
   return rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, n);
 }
 
-/** Pages for the same field or skill in other places (countries, or cities inside one country). */
-export function byWhere(ix: LandingIndex, what: { role?: string; skill?: string }, country?: string, n = 24, skipCity?: string): LinkRow[] {
+/** Pages for the same field or skill in other places (countries, or cities inside one country or state). */
+export function byWhere(ix: LandingIndex, what: { role?: string; skill?: string }, country?: string, n = 24, skipCity?: string, region?: string): LinkRow[] {
   const rows: LinkRow[] = [];
   if (country) {
     for (const c of ix.cities) {
-      if (c.country !== country || c.slug === skipCity) continue;
+      if (c.country !== country || c.slug === skipCity || (region && c.region !== region)) continue;
       const f: Facet = { ...what, country, city: c };
       const count = countOf(ix, f);
       if (count >= MIN_LANDING_JOBS) rows.push({ name: facetHeading(f), href: facetPath(f), count });
@@ -301,6 +381,22 @@ export function byWhere(ix: LandingIndex, what: { role?: string; skill?: string 
   return rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, n);
 }
 
+/** Pages for the same field or skill in each state of a country. */
+export function byRegion(ix: LandingIndex, what: { role?: string; skill?: string }, country: string, n = 24, skip?: string): LinkRow[] {
+  const rows: LinkRow[] = [];
+  for (const g of ix.regions) {
+    if (g.country !== country || g.slug === skip) continue;
+    const f: Facet = { ...what, country, region: g };
+    const count = countOf(ix, f);
+    if (count >= MIN_LANDING_JOBS) rows.push({ name: facetHeading(f), href: facetPath(f), count });
+  }
+  return rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, n);
+}
+
+/** The state a city belongs to, when that state has its own page. */
+export const regionOfCity = (ix: LandingIndex, city: City): Region | undefined =>
+  city.region ? ix.regions.find((g) => g.country === city.country && g.name === city.region) : undefined;
+
 /**
  * Links from one job's page to the landing pages it belongs to ("Engineering jobs in Bengaluru", "Jobs in Bengaluru",
  * "Python jobs in India"...), so search engines reach those pages, and the jobs on them, from every job page.
@@ -310,8 +406,10 @@ export function jobLinks(ix: LandingIndex, job: { role: string; skills: string[]
   const country = COUNTRIES.has(job.country) ? job.country : undefined;
   if (!country) return [];
   const city = isCity(job.city, job.country, job.region ?? null) ? ix.cityBy.get(`${slugify(country)}/${citySlug(job.city)}`) : undefined;
+  const region = isRegion(job.region ?? null, country) ? ix.regions.find((g) => g.country === country && g.name === job.region) : undefined;
   const facets: Facet[] = [];
   if (city) facets.push({ role: job.role, country, city }, { country, city });
+  if (region) facets.push({ country, region });
   facets.push({ role: job.role, country });
   for (const skill of job.skills.slice(0, 4)) {
     if (city) facets.push({ skill, country, city });

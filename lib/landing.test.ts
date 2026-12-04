@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildIndex, byWhat, byWhere, canonCity, citySlug, countOf, facetDescription, facetFaq, facetHeading, facetPath, facetTitle, indexablePages, isCity, jobLinks, MIN_LANDING_JOBS, topCities } from "./landing";
+import { buildIndex, byRegion, byWhat, byWhere, canonCity, citySlug, countOf, facetDescription, facetFaq, facetHeading, facetPath, facetTitle, indexablePages, isCity, jobLinks, MIN_LANDING_JOBS, placeAt, regionOfCity, regionWord, topCities, topRegions } from "./landing";
 import { matches } from "./store";
 import type { PlaceRow } from "./store";
 
@@ -86,6 +86,7 @@ test("a job page links to the landing pages it belongs to", () => {
   assert.deepEqual(jobLinks(ix, job).map((l) => l.href), [
     "/jobs/role/engineering/in/india/bengaluru",
     "/jobs/in/india/bengaluru",
+    "/jobs/in/india/karnataka",
     "/jobs/role/engineering/in/india",
     "/jobs/skill/python/in/india/bengaluru",
     "/jobs/skill/python/in/india",
@@ -114,4 +115,59 @@ test("search filters for a city match every spelling, and skills", () => {
   assert.equal(matches(job, { cities: ["Bangalore", "Bengaluru"], skill: "Python" }), true);
   assert.equal(matches(job, { cities: ["Pune"] }), false);
   assert.equal(matches(job, { skill: "Go" }), false);
+});
+
+test("states get pages next to cities, without clashing with city names", () => {
+  const ka = ix.regionBy.get("india/karnataka")!;
+  assert.equal(ka.name, "Karnataka");
+  assert.equal(ka.count, 30 + 12 + 6 + 9 + 3, "every job in the state, including ones with no city");
+  assert.equal(facetPath({ country: "India", region: ka }), "/jobs/in/india/karnataka");
+  assert.equal(facetTitle({ country: "India", region: ka }, 60), "Jobs in Karnataka, India: 60 openings");
+  assert.equal(countOf(ix, { role: "Engineering", country: "India", region: ka }), 45);
+  assert.equal(countOf(ix, { skill: "Python", country: "India", region: ka }), 11);
+  assert.deepEqual(placeAt(ix, "India", "karnataka"), { region: ka });
+  assert.equal(placeAt(ix, "India", "bengaluru")!.city!.name, "Bengaluru");
+  assert.equal(regionOfCity(ix, ix.cityBy.get("india/bengaluru")!), ka);
+  assert.deepEqual(topRegions(ix, "India").map((l) => l.href), ["/jobs/in/india/karnataka", "/jobs/in/germany/bavaria"].slice(0, 1));
+  const paths = indexablePages(ix).map((p) => p.path);
+  assert.ok(paths.includes("/jobs/in/india/karnataka"));
+  assert.ok(paths.includes("/jobs/role/engineering/in/india/karnataka"));
+  assert.ok(paths.includes("/jobs/skill/python/in/india/karnataka"));
+  assert.ok(paths.includes("/jobs/in/germany/bavaria"));
+  assert.ok(!paths.includes("/jobs/in/india/maharashtra"), "2 jobs");
+  assert.deepEqual(topCities(ix, "India", 24, "Karnataka").map((l) => l.href), ["/jobs/in/india/bengaluru"]);
+  assert.equal(regionWord("Canada"), "province");
+  assert.equal(regionWord("India", true), "states");
+});
+
+test("a state named like a city", () => {
+  const ix2 = buildIndex(
+    [
+      // "New York, NY" and plain "NY" both come out as city = state = New York: one state page holds them.
+      row("Engineering", "United States", "New York", 20, "New York"),
+      row("Engineering", "United States", "Albany", 15, "New York"),
+      // Washington DC (a city) and Washington state: the state moves to /washington-state.
+      row("Engineering", "United States", "Washington", 12, "District of Columbia"),
+      row("Engineering", "United States", "Seattle", 40, "Washington"),
+      // A city with most of a same-named state's jobs: only the city page.
+      row("Engineering", "Mexico", "Puebla", 9, "Puebla"),
+      row("Engineering", "Mexico", "Cholula", 1, "Puebla"),
+    ],
+    [],
+  );
+  assert.equal(ix2.regionBy.get("united-states/new-york")?.count, 35);
+  assert.equal(ix2.cityBy.has("united-states/new-york"), false);
+  assert.equal(ix2.cityBy.get("united-states/washington")?.count, 12);
+  assert.equal(ix2.regionBy.get("united-states/washington-state")?.count, 40);
+  assert.deepEqual(byRegion(ix2, { role: "Engineering" }, "United States").map((l) => l.href), [
+    "/jobs/role/engineering/in/united-states/washington-state",
+    "/jobs/role/engineering/in/united-states/new-york",
+    "/jobs/role/engineering/in/united-states/district-of-columbia",
+  ]);
+});
+
+test("the state filter matches the state only", () => {
+  const job = { title: "Dev", company: "A", city: "Mysuru", region: "Karnataka", country: "India", role: "Engineering", skills: [], mode: "Onsite" } as never;
+  assert.equal(matches(job, { region: "Karnataka" }), true);
+  assert.equal(matches(job, { region: "Kerala" }), false);
 });
