@@ -73,13 +73,16 @@ function place(name: string) {
 /**
  * Google for Jobs markup. Closed jobs keep the markup with a past validThrough date,
  * which is how Google says to take an expired posting out of job search.
+ * Returns null when the job has no place at all (no country, city or state): Google rejects a JobPosting
+ * without a location, and an invalid one only adds errors to Search Console.
  */
 export function jobPostingLd(job: Job) {
-  const known = job.country && job.country !== "—";
+  const known = !!job.country && job.country !== "—";
   const address: Record<string, string> = { "@type": "PostalAddress" };
   if (job.city && job.city !== "Remote" && job.city !== "—" && job.city !== job.country) address.addressLocality = job.city;
   if (job.region) address.addressRegion = job.region;
   if (known && !AREAS.has(job.country)) address.addressCountry = countryCode(job.country) ?? job.country;
+  if (job.mode === "Remote" ? !known : Object.keys(address).length === 1) return null;
   const type = employmentType(job.type);
   return {
     "@context": "https://schema.org",
@@ -119,7 +122,7 @@ export function websiteLd() {
       url: abs("/"),
       potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: `${abs("/")}?q={search_term_string}` }, "query-input": "required name=search_term_string" },
     },
-    { "@context": "https://schema.org", "@type": "Organization", name: SITE_NAME, url: abs("/"), logo: abs("/logo.svg"), description: SITE_DESCRIPTION },
+    { "@context": "https://schema.org", "@type": "Organization", name: SITE_NAME, url: abs("/"), logo: abs("/logo.png"), description: SITE_DESCRIPTION },
   ];
 }
 

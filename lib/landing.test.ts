@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildIndex, byWhat, byWhere, canonCity, citySlug, countOf, facetDescription, facetFaq, facetHeading, facetPath, facetTitle, indexablePages, isCity, MIN_LANDING_JOBS, topCities } from "./landing";
+import { buildIndex, byWhat, byWhere, canonCity, citySlug, countOf, facetDescription, facetFaq, facetHeading, facetPath, facetTitle, indexablePages, isCity, jobLinks, MIN_LANDING_JOBS, topCities } from "./landing";
 import { matches } from "./store";
 import type { PlaceRow } from "./store";
 
@@ -79,6 +79,19 @@ test("links between pages", () => {
   assert.deepEqual(byWhat(ix, "role", { country: "India", city: blr }).map((l) => l.name), ["Engineering jobs in Bengaluru", "Data & AI jobs in Bengaluru"]);
   assert.deepEqual(byWhere(ix, { role: "Engineering" }).map((l) => l.href), ["/jobs/role/engineering/in/india", "/jobs/role/engineering/in/germany"]);
   assert.deepEqual(byWhere(ix, { skill: "Python" }, "India").map((l) => l.href), ["/jobs/skill/python/in/india/bengaluru"]);
+});
+
+test("a job page links to the landing pages it belongs to", () => {
+  const job = { role: "Engineering", skills: ["Python", "Go"], city: "Bangalore", country: "India", region: "Karnataka" };
+  assert.deepEqual(jobLinks(ix, job).map((l) => l.href), [
+    "/jobs/role/engineering/in/india/bengaluru",
+    "/jobs/in/india/bengaluru",
+    "/jobs/role/engineering/in/india",
+    "/jobs/skill/python/in/india/bengaluru",
+    "/jobs/skill/python/in/india",
+  ]);
+  assert.deepEqual(jobLinks(ix, { ...job, city: "Pune", region: "Maharashtra" }).map((l) => l.href), ["/jobs/role/engineering/in/india", "/jobs/skill/python/in/india"]);
+  assert.deepEqual(jobLinks(ix, { ...job, country: "—" }), []);
 });
 
 test("titles, descriptions and questions use the page's own numbers", () => {

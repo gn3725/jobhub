@@ -16,6 +16,7 @@ import { pageMeta } from "@/lib/meta";
 import AdSlot from "@/components/AdSlot";
 import ShareButtons from "@/components/ShareButtons";
 import { shareText } from "@/lib/share";
+import { jobLinks, landingIndex } from "@/lib/landing";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -50,12 +51,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function JobPage({ params }: Props) {
   const job = await getJob((await params).id);
   if (!job) notFound();
-  const similar = await similarJobs(job);
+  const [similar, more] = await Promise.all([
+    similarJobs(job),
+    // Links to this job's city, field and skill pages; a page without them is still fine if the counts can't load.
+    landingIndex().then((ix) => jobLinks(ix, job)).catch(() => []),
+  ]);
   const sourceName = job.source.replace(/\s*\((sample|Greenhouse|Lever)\)$/, "");
 
   // Google for Jobs markup (closed jobs carry a past validThrough so they drop out), plus breadcrumbs.
   const jsonLd = [
-    jobPostingLd(job),
+    ...[jobPostingLd(job)].filter(Boolean),
     breadcrumbLd([
       { name: "Jobs", path: "/jobs" },
       { name: job.role, path: rolePath(job.role) },
@@ -133,6 +138,18 @@ export default async function JobPage({ params }: Props) {
               <>
                 <h2 className="sec-title">Similar openings</h2>
                 <div className="list" style={{ paddingBottom: 0 }}>{similar.map((j) => <JobCard key={j.id} job={j} />)}</div>
+              </>
+            )}
+            {more.length > 0 && (
+              <>
+                <h2 className="sec-title">More jobs like this</h2>
+                <ul className="browse-grid">
+                  {more.map((l) => (
+                    <li key={l.href}>
+                      <Link href={l.href}>{l.name}<em>{l.count.toLocaleString("en")}</em></Link>
+                    </li>
+                  ))}
+                </ul>
               </>
             )}
           </div>

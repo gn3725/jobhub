@@ -54,7 +54,7 @@ export default function ResumePage() {
         }}
       />
       {/* Extra typefaces used only by the one-of-a-kind designs */}
-      <link rel="stylesheet" precedence="default" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;700&family=IBM+Plex+Sans:wght@400;600;700&family=Space+Grotesk:wght@400;700&family=Syne:wght@400;800&family=Playfair+Display:wght@400;800&family=Source+Serif+4:wght@400;600;700&family=Bricolage+Grotesque:wght@400;800&display=swap" />
+      <link rel="stylesheet" precedence="default" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;700&family=IBM+Plex+Sans:wght@400;600;700&family=Space+Grotesk:wght@400;700&family=Syne:wght@400;800&family=Playfair+Display:wght@400;800&family=Source+Serif+4:wght@400;600;700&family=Bricolage+Grotesque:wght@400;800&family=DM+Serif+Display&family=JetBrains+Mono:wght@400;600&display=swap" />
       <div className="in">
         <div className="sec-h">
           <div>
