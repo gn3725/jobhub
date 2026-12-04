@@ -1,6 +1,7 @@
 import type { Job } from "./types";
 
-const key = (j: Job) => `${j.title}|${j.company}|${j.city}`.toLowerCase().replace(/[^a-z0-9|]/g, "");
+/** One key per opening: the same title, company and city on several sources is one job. The database keeps it in `dkey`. */
+export const dedupeKey = (j: Pick<Job, "title" | "company" | "city">) => `${j.title}|${j.company}|${j.city}`.toLowerCase().replace(/[^a-z0-9|]/g, "");
 const better = (a: Job, b: Job) => (!a.expiredAt !== !b.expiredAt ? !a.expiredAt : a.postedAt > b.postedAt);
 
 /**
@@ -14,7 +15,7 @@ export function mergeJobs(lists: Job[][], maxAgeDays = 45, now = Date.now(), max
     if (!job.url?.startsWith("https://")) continue;
     const age = (now - Date.parse(job.postedAt)) / 86400000;
     if (!job.expiredAt && !(age <= maxAgeDays)) continue;
-    const k = key(job);
+    const k = dedupeKey(job);
     const prev = seen.get(k);
     if (!prev || better(job, prev)) seen.set(k, job);
   }

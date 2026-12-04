@@ -512,12 +512,15 @@
   ],
   "portals": {
     "themuse": true,
-    "devitjobs": true, "indianapi": true,
+    "devitjobs": true,
+    "indianapi": true,
     "_comment": "Job portals with free public feeds. Portals whose terms forbid automated access (Naukri, LinkedIn, Indeed, Glassdoor, Monster, foundit, Shine) are deliberately not here.",
     "remoteok": true,
     "jobicy": true,
     "himalayas": true,
-    "weworkremotely": true
+    "weworkremotely": true,
+    "jobtech": true,
+    "arbeitsagentur": true
   },
   "_comment_boards": "Small and medium companies and agencies on public job-board systems. Seeds below are fetched every run; more are discovered automatically from links in other listings and saved to data/boards.json.",
   "boards": {
@@ -627,11 +630,12 @@
     ]
   },
   "boardLimits": {
-    "jobsPerBoard": 60,
+    "jobsPerBoard": 2000,
     "discoveredPerRun": 6000,
-    "jobsPerSeed": 300,
+    "jobsPerSeed": 2000,
     "parallel": 12,
-    "refreshDays": 1
+    "refreshDays": 1,
+    "budgetMinutes": 150
   },
   "maxJobs": 12000,
   "maxAgeDays": 90,
@@ -640,9 +644,19 @@
   "verifyPerRun": 600,
   "discovery": {
     "collections": 3,
-    "maxPagesPerPattern": 40,
+    "maxPagesPerPattern": 100,
     "budgetMinutes": 150,
-    "maxBoards": 50000
+    "maxBoards": 100000
   },
-  "dbMaxJobs": 120000
+  "dbMaxJobs": 1500000,
+  "dbMaxMb": 9000,
+  "jobtechDays": 60,
+  "_comment_limits": "boardLimits: each company board is read in full up to jobsPerBoard (Workday stops at 2,000). dbMaxJobs caps stored jobs (about 3.3 KB each in Postgres, so 1.5M is about 5 GB); dbMaxMb trims the oldest jobs if the whole database grows past it (RDS is 20 GB and shared).",
+  "arbeitsagentur": {
+    "_comment": "Germany's Federal Employment Agency job search (approved by gopi Dec 4 2026). Searches are split until each has at most 10,000 results; 3 run at a time.",
+    "days": 60,
+    "parallel": 3,
+    "budgetMinutes": 150,
+    "maxJobs": 1000000
+  }
 }

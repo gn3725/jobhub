@@ -15,7 +15,7 @@ export interface BoardEntry {
 export const boardKey = (b: { kind: string; id: string }) => `${b.kind}:${b.id}`;
 
 /** Add newly found boards; keep the registry bounded. */
-export function addDiscovered(reg: BoardEntry[], found: { kind: BoardKind; id: string }[], now: string, max = 50000): { reg: BoardEntry[]; added: number } {
+export function addDiscovered(reg: BoardEntry[], found: { kind: BoardKind; id: string }[], now: string, max = 100000): { reg: BoardEntry[]; added: number } {
   const have = new Set(reg.map(boardKey));
   const fresh = found.filter((b) => !have.has(boardKey(b))).map((b) => ({ ...b, discoveredAt: now }));
   return { reg: [...reg, ...fresh].slice(0, max), added: fresh.length };
@@ -44,4 +44,20 @@ export function recordResult(reg: BoardEntry[], key: string, ok: boolean, count:
   const b = reg[i];
   const next = { ...b, lastFetched: now, lastCount: ok ? count : b.lastCount, failures: ok ? 0 : (b.failures ?? 0) + 1 };
   return next.failures >= 3 ? [...reg.slice(0, i), ...reg.slice(i + 1)] : Object.assign([...reg], { [i]: next });
+}
+
+/** Record many fetches at once (one pass, so a big registry stays quick). Same rules as recordResult. */
+export function recordResults(reg: BoardEntry[], results: { key: string; ok: boolean; count: number }[], now: string): BoardEntry[] {
+  const by = new Map(results.map((r) => [r.key, r]));
+  const out: BoardEntry[] = [];
+  for (const b of reg) {
+    const r = by.get(boardKey(b));
+    if (!r) {
+      out.push(b);
+      continue;
+    }
+    const next = { ...b, lastFetched: now, lastCount: r.ok ? r.count : b.lastCount, failures: r.ok ? 0 : (b.failures ?? 0) + 1 };
+    if (next.failures < 3) out.push(next);
+  }
+  return out;
 }

@@ -9,9 +9,14 @@
  * fetched in rotating batches, so small and medium companies get added automatically.
  *
  * Jobs that disappear from their source stay on the site marked expired (see lib/lifecycle.ts).
+ *
+ * With a database (DATABASE_URL), jobs are saved as each source finishes and the clean-up runs as SQL
+ * (lib/ingestdb.ts), so memory stays flat whether there are 100,000 or several million jobs.
+ * Without one, everything is held in memory and written to data/jobs.json, as before.
  */
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import type { Job, SourceResult } from "../lib/types";
 import { mergeJobs } from "../lib/dedupe";
@@ -19,6 +24,7 @@ import { expire, reconcile, type FeedStatus } from "../lib/lifecycle";
 import { isGone } from "../lib/sources/verify";
 import { tidyPlace } from "../lib/places";
 import { deleteJobs, fromRow, hasDb, q, setupSchema, upsertJobs } from "../lib/db";
+import { closeIds, closeMissing, dbSizeMb, newestJobs, prune, retidy, saveSeen, skillMonthFromDb, startCrawl } from "../lib/ingestdb";
 import { fetchRemotive } from "../lib/sources/remotive";
 import { fetchArbeitnow } from "../lib/sources/arbeitnow";
 import { fetchGreenhouse } from "../lib/sources/greenhouse";
@@ -29,22 +35,43 @@ import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
 import { countCall, fetchDevIT, fetchIndianApi, indianApiDue, type ApiUsage, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
 import { fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
 import { discoveredBoards } from "../lib/sources/discover";
-import { recordSkillStats } from "../lib/skills";
+import { addSkillMonth, recordSkillStats } from "../lib/skills";
 import { refreshSkills } from "../lib/normalize";
-import { addDiscovered, boardKey, pickBatch, recordResult, serializeBoards, type BoardEntry } from "../lib/boards";
+import { addDiscovered, boardKey, pickBatch, recordResults, serializeBoards, type BoardEntry } from "../lib/boards";
+import { fetchJobTech } from "../lib/sources/jobtech";
+import { fetchArbeitsagentur } from "../lib/sources/arbeitsagentur";
 
 const root = path.resolve(__dirname, "..");
 const now = new Date().toISOString();
 
-async function run(source: string, fn: () => Promise<Job[]>, quiet = false): Promise<SourceResult> {
+type Batch = Job[] | AsyncIterable<Job[]>;
+/** Where fetched jobs go: straight into the database, or into a list in memory when there's no database. */
+type Sink = (jobs: Job[]) => Promise<void>;
+interface Outcome {
+  source: string;
+  count: number;
+  error?: string;
+}
+
+/** Fetch one source and hand its jobs to the sink as they arrive. One failing source never stops the others. */
+async function run(source: string, fn: (emit: Sink) => Promise<Batch> | AsyncIterable<Job[]>, sink: Sink, quiet = false): Promise<Outcome> {
+  let count = 0;
+  // Sources that find jobs bit by bit hand each part over with emit() instead of returning them.
+  const emit: Sink = async (part) => {
+    count += part.length;
+    await sink(part.map((j) => ({ ...j, feed: source })));
+  };
   try {
-    const jobs = (await fn()).map((j) => ({ ...j, feed: source }));
-    if (!quiet) console.log(`✓ ${source}: ${jobs.length}`);
-    return { source, jobs };
+    const res = fn(emit);
+    const got = Symbol.asyncIterator in res ? res : await res;
+    const parts: AsyncIterable<Job[]> | Job[][] = Array.isArray(got) ? [got] : got;
+    for await (const part of parts) await emit(part);
+    if (!quiet) console.log(`✓ ${source}: ${count}`);
+    return { source, count };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
-    if (!quiet) console.warn(`✗ ${source}: ${error}`);
-    return { source, jobs: [], error };
+    if (!quiet) console.warn(`✗ ${source}: ${error}${count ? ` (after ${count} jobs)` : ""}`);
+    return { source, count, error };
   }
 }
 
@@ -61,37 +88,79 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Prom
   return out;
 }
 
-const BOARD_FETCH: Record<BoardKind, (id: string, company?: string) => Promise<Job[]>> = {
+const BOARD_FETCH: Record<BoardKind, (id: string, company?: string, max?: number) => Promise<Job[]>> = {
   greenhouse: (id, c) => fetchGreenhouse(id, c),
   lever: (id, c) => fetchLever(id, c),
-  ashby: fetchAshby,
-  workable: fetchWorkable,
-  recruitee: fetchRecruitee,
-  smartrecruiters: (id, c) => fetchSmartRecruiters(id, c || id, 500),
-  personio: fetchPersonio,
-  breezy: fetchBreezy,
-  bamboohr: fetchBamboo,
-  teamtailor: fetchTeamtailor,
-  pinpoint: fetchPinpoint,
-  workday: (id, c) => fetchWorkday(id, c),
+  ashby: (id, c) => fetchAshby(id, c),
+  workable: (id, c) => fetchWorkable(id, c),
+  recruitee: (id, c) => fetchRecruitee(id, c),
+  smartrecruiters: (id, c, max) => fetchSmartRecruiters(id, c || id, max ?? 2000),
+  personio: (id, c) => fetchPersonio(id, c),
+  breezy: (id, c) => fetchBreezy(id, c),
+  bamboohr: (id, c) => fetchBamboo(id, c),
+  teamtailor: (id, c) => fetchTeamtailor(id, c),
+  pinpoint: (id, c) => fetchPinpoint(id, c),
+  workday: (id, c, max) => fetchWorkday(id, c, max),
 };
+
+/** A hash of the code that tidies places and skills: when it changes, jobs saved earlier are tidied again. */
+async function tidyVersion() {
+  const h = createHash("sha1");
+  for (const f of ["lib/places.ts", "lib/countries.ts", "lib/normalize.ts"]) h.update(await readFile(path.join(root, f), "utf8"));
+  return h.digest("hex").slice(0, 16);
+}
 
 async function main() {
   const cfg = JSON.parse(await readFile(path.join(root, "data/sources.json"), "utf8"));
+  const maxAgeDays: number = cfg.maxAgeDays ?? 90;
+  const staleDays: number = cfg.staleDays ?? 21;
+  const keepExpiredDays: number = cfg.keepExpiredDays ?? 30;
   const boardsFile = path.join(root, "data/boards.json");
   let registry: BoardEntry[] = existsSync(boardsFile) ? JSON.parse(await readFile(boardsFile, "utf8")).boards ?? [] : [];
 
+  // 0. Database first, so jobs can be saved as they arrive. If it can't be reached, carry on with data/jobs.json.
+  let useDb = hasDb();
+  if (useDb) {
+    try {
+      await setupSchema(await readFile(path.join(root, "db/schema.sql"), "utf8"));
+      await startCrawl();
+    } catch (e) {
+      console.error(`✗ Database unavailable, using data/jobs.json only: ${e instanceof Error ? e.message.replace(/postgres\S+/g, "postgres://…") : e}`);
+      useDb = false;
+    }
+  }
+  const t0 = Date.now();
+  const cutoff = t0 - maxAgeDays * 86400000;
+  const fresh: Job[] = []; // only used without a database
+  let fetched = 0, withDetails = 0;
+  const sink: Sink = async (jobs) => {
+    const ok = jobs.filter((j) => j.url?.startsWith("https://") && Date.parse(j.postedAt) >= cutoff).map(tidyPlace);
+    fetched += ok.length;
+    withDetails += ok.filter((j) => j.details?.length).length;
+    if (useDb) await saveSeen(ok, now);
+    else fresh.push(...ok);
+  };
+
   // 1. Portals, feeds and big-company career sites.
-  const tasks: Promise<SourceResult>[] = [];
-  if (cfg.remotive?.enabled) tasks.push(run("Remotive", () => fetchRemotive(cfg.remotive.limit)));
-  if (cfg.arbeitnow?.enabled) tasks.push(run("Arbeitnow", () => fetchArbeitnow(cfg.arbeitnow.pages)));
+  const tasks: Promise<Outcome>[] = [];
+  const go = (source: string, fn: (emit: Sink) => Promise<Batch> | AsyncIterable<Job[]>) => tasks.push(run(source, fn, sink));
+  if (cfg.remotive?.enabled) go("Remotive", () => fetchRemotive(cfg.remotive.limit));
+  if (cfg.arbeitnow?.enabled) go("Arbeitnow", () => fetchArbeitnow(cfg.arbeitnow.pages));
   const portals = cfg.portals ?? {};
-  if (portals.remoteok) tasks.push(run("Remote OK", fetchRemoteOK));
-  if (portals.jobicy) tasks.push(run("Jobicy", () => fetchJobicy()));
-  if (portals.himalayas) tasks.push(run("Himalayas", () => fetchHimalayas()));
-  if (portals.weworkremotely) tasks.push(run("We Work Remotely", fetchWWR));
-  if (portals.themuse) tasks.push(run("The Muse", () => fetchMuse()));
-  if (portals.devitjobs) tasks.push(run("DevITjobs UK", fetchDevIT));
+  if (portals.remoteok) go("Remote OK", fetchRemoteOK);
+  if (portals.jobicy) go("Jobicy", () => fetchJobicy());
+  if (portals.himalayas) go("Himalayas", () => fetchHimalayas());
+  if (portals.weworkremotely) go("We Work Remotely", fetchWWR);
+  if (portals.themuse) go("The Muse", () => fetchMuse());
+  if (portals.devitjobs) go("DevITjobs UK", fetchDevIT);
+  if (portals.arbeitsagentur) {
+    const ba = cfg.arbeitsagentur ?? {};
+    go("Bundesagentur für Arbeit", async (emit) => {
+      await fetchArbeitsagentur(emit, { days: Math.min(maxAgeDays, ba.days ?? 60), maxJobs: ba.maxJobs, parallel: ba.parallel ?? 3, deadline: t0 + (ba.budgetMinutes ?? 150) * 60000, log: (m) => console.log(`  ${m}`) });
+      return [];
+    });
+  }
+  if (portals.jobtech) go("Arbetsförmedlingen", () => fetchJobTech(Math.min(maxAgeDays, cfg.jobtechDays ?? 60)));
   // IndianAPI's free plan allows 10 calls a month: call at most 8 times, 3+ days apart, and record every call.
   const inKey = process.env.INDIANAPI_KEY;
   const usageFile = path.join(root, "data/indianapi-usage.json");
@@ -99,12 +168,12 @@ async function main() {
     const usage: ApiUsage | null = existsSync(usageFile) ? JSON.parse(await readFile(usageFile, "utf8")) : null;
     if (indianApiDue(usage, now)) {
       await writeFile(usageFile, JSON.stringify(countCall(usage, now)) + "\n");
-      tasks.push(run("IndianAPI", () => fetchIndianApi(inKey)));
+      go("IndianAPI", () => fetchIndianApi(inKey));
     } else console.log(`• IndianAPI: skipped to stay within the monthly limit (${usage?.calls ?? 0} calls this month)`);
   }
-  for (const c of (cfg.careerSites ?? []) as CareerSite[]) tasks.push(run(`Site:${c.company}`, () => fetchCareerSite(c, (m) => console.log(`  ${m}`))));
+  for (const c of (cfg.careerSites ?? []) as CareerSite[]) go(`Site:${c.company}`, () => fetchCareerSite(c, (m) => console.log(`  ${m}`)));
   const { ADZUNA_APP_ID: aid, ADZUNA_APP_KEY: akey } = process.env;
-  if (aid && akey && cfg.adzuna) for (const cc of cfg.adzuna.countries) tasks.push(run(`Adzuna:${cc}`, () => fetchAdzuna(cc, cfg.adzuna.what, aid, akey, cfg.adzuna.results)));
+  if (aid && akey && cfg.adzuna) for (const cc of cfg.adzuna.countries) go(`Adzuna:${cc}`, () => fetchAdzuna(cc, cfg.adzuna.what, aid, akey, cfg.adzuna.results));
   const results = await Promise.all(tasks);
 
   // 2. Company job boards: every seed in sources.json, plus a rotating batch of discovered boards.
@@ -119,109 +188,116 @@ async function main() {
   const webWide: { kind: BoardKind; id: string }[] = existsSync(discoveredFile) ? JSON.parse(await readFile(discoveredFile, "utf8")).boards ?? [] : [];
   const found = [...discoveredBoards(), ...webWide];
   const seedKeys = new Set(seeds.map(boardKey));
-  const add = addDiscovered(registry, found.filter((b) => !seedKeys.has(boardKey(b))), now);
+  const add = addDiscovered(registry, found.filter((b) => !seedKeys.has(boardKey(b))), now, cfg.discovery?.maxBoards ?? 100000);
   registry = add.reg;
   console.log(`• Boards: ${seeds.length} seeds, ${registry.length} discovered (${add.added} new this run)`);
 
-  const perBoard = cfg.boardLimits?.jobsPerBoard ?? 25;
-  const batch = pickBatch(registry, cfg.boardLimits?.discoveredPerRun ?? 300, now, cfg.boardLimits?.refreshDays ?? 5);
+  const lim = cfg.boardLimits ?? {};
+  const perBoard: number = lim.jobsPerBoard ?? 2000;
+  const perSeed: number = lim.jobsPerSeed ?? 2000;
+  const batch = pickBatch(registry, lim.discoveredPerRun ?? 6000, now, lim.refreshDays ?? 1);
   const toFetch = [...seeds.map((s) => ({ ...s, seed: true })), ...batch.map((b) => ({ ...b, seed: false }))];
-  let boardJobs = 0, boardsWithJobs = 0;
+  // Stop starting new boards after this long, so the run finishes inside the workflow's time limit.
+  const deadline = t0 + (lim.budgetMinutes ?? 150) * 60000;
+  let boardJobs = 0, boardsWithJobs = 0, skippedForTime = 0;
   // A board read in full lets us mark its missing jobs as expired straight away.
   const feeds = new Map<string, FeedStatus>();
-  const boardResults = await pool(toFetch, cfg.boardLimits?.parallel ?? 10, async (b) => {
-    const r = await run(`${b.kind}:${b.id}`, () => BOARD_FETCH[b.kind](b.id, b.company), !b.seed);
-    const limit = b.seed ? (cfg.boardLimits?.jobsPerSeed ?? 300) : perBoard;
-    feeds.set(r.source, { ok: !r.error, complete: !r.error && r.jobs.length <= limit });
-    r.jobs = [...r.jobs].sort((x, y) => y.postedAt.localeCompare(x.postedAt)).slice(0, limit);
-    if (!b.seed) registry = recordResult(registry, boardKey(b), !r.error, r.jobs.length, now);
-    boardJobs += r.jobs.length;
-    if (r.jobs.length) boardsWithJobs++;
+  const boardLog: { key: string; ok: boolean; count: number }[] = [];
+  const boardResults = await pool(toFetch, lim.parallel ?? 12, async (b) => {
+    if (Date.now() > deadline) {
+      skippedForTime++;
+      return { source: `${b.kind}:${b.id}`, count: 0 };
+    }
+    const limit = b.seed ? perSeed : perBoard;
+    let listed = 0;
+    const r = await run(`${b.kind}:${b.id}`, async () => {
+      const jobs = await BOARD_FETCH[b.kind](b.id, b.company, limit + 1);
+      listed = jobs.length;
+      return [...jobs].sort((x, y) => y.postedAt.localeCompare(x.postedAt)).slice(0, limit);
+    }, sink, !b.seed);
+    feeds.set(r.source, { ok: !r.error, complete: !r.error && listed <= limit });
+    if (!b.seed) boardLog.push({ key: boardKey(b), ok: !r.error, count: r.count });
+    boardJobs += r.count;
+    if (r.count) boardsWithJobs++;
     return r;
   });
-  console.log(`• Company boards: ${boardJobs} jobs from ${boardsWithJobs} of ${toFetch.length} boards`);
+  registry = recordResults(registry, boardLog, now);
+  console.log(`• Company boards: ${boardJobs} jobs from ${boardsWithJobs} of ${toFetch.length} boards${skippedForTime ? ` (${skippedForTime} left for the next run: time budget reached)` : ""}`);
   results.push(...boardResults);
-
-  // 3. Merge with yesterday's jobs: keep what is still listed, mark what was removed as expired.
-  const jobsFile = path.join(root, "data/jobs.json");
-  const old = existsSync(jobsFile) ? JSON.parse(await readFile(jobsFile, "utf8")) : { jobs: [] };
-  // Files written before expiry tracking have no lastSeen: count them as seen on that file's date.
-  let prev: Job[] = (old.jobs ?? []).map((j: Job) => (j.lastSeen ? j : { ...j, lastSeen: old.updatedAt ?? now }));
-  // With a database, yesterday's jobs come from there (the file only holds a short backup list).
-  let useDb = hasDb();
-  if (useDb) {
-    // If the database can't be reached, carry on with data/jobs.json rather than lose the run.
-    try {
-      await setupSchema(await readFile(path.join(root, "db/schema.sql"), "utf8"));
-    } catch (e) {
-      console.error(`✗ Database unavailable, using data/jobs.json only: ${e instanceof Error ? e.message.replace(/postgres\S+/g, "postgres://…") : e}`);
-      useDb = false;
-    }
-  }
-  if (useDb) {
-    // Read in pages so a big table never needs one huge response.
-    const rows: Job[] = [];
-    for (let last = ""; ; ) {
-      const page = await q<{ id: string }>("select * from jobs where id > $1 order by id limit 5000", [last]);
-      rows.push(...page.map((r) => fromRow(r as never)));
-      if (page.length < 5000) break;
-      last = page[page.length - 1].id;
-    }
-    console.log(`• Database: ${rows.length} jobs stored before this run`);
-    if (rows.length) prev = rows;
-  }
   for (const r of results) if (!feeds.has(r.source)) feeds.set(r.source, { ok: !r.error, complete: false });
-  // One clean country / state / city for every job, including ones saved before this existed.
-  // Re-read skills too, so jobs saved earlier pick up newly added skills.
-  prev = prev.map((j) => ({ ...tidyPlace(j), skills: refreshSkills(j) }));
-  const fresh = mergeJobs(results.map((r) => r.jobs.map(tidyPlace)), cfg.maxAgeDays ?? 90, Date.now());
-  if (fresh.length === 0) {
-    console.error("No jobs fetched from any source; keeping the previous data/jobs.json.");
+
+  if (fetched === 0) {
+    console.error("No jobs fetched from any source; keeping the previous data.");
     process.exit(1);
   }
-  console.log(`• Key points (what you'll do, requirements, benefits): ${fresh.filter((j) => j.details?.length).length} of ${fresh.length} jobs`);
-  const rec = reconcile(prev, fresh, feeds, now, { staleDays: cfg.staleDays ?? 21, keepExpiredDays: cfg.keepExpiredDays ?? 30 });
+  console.log(`• Fetched ${fetched} jobs in ${Math.round((Date.now() - t0) / 60000)} min; key points (what you'll do, requirements, benefits) on ${withDetails}`);
 
-  // Jobs we couldn't confirm today (their feed only lists the newest few): check the link itself.
-  const checkLimit = cfg.verifyPerRun ?? 600;
-  const check = rec.toVerify.sort((a, b) => (a.lastSeen ?? "").localeCompare(b.lastSeen ?? "")).slice(0, checkLimit);
-  const gone = new Set<string>();
-  let unknown = 0;
-  await pool(check, 8, async (j) => {
-    const g = await isGone(j.url);
-    if (g) gone.add(j.id);
-    else if (g === null) unknown++;
-  });
-  console.log(`• Links checked: ${check.length} of ${rec.toVerify.length} unconfirmed, ${gone.size} removed, ${unknown} couldn't tell`);
-
-  const all = mergeJobs([expire(rec.jobs, gone, now)], cfg.maxAgeDays ?? 90, Date.now(), useDb ? (cfg.dbMaxJobs ?? 300000) : (cfg.maxJobs ?? 12000));
-  if (useDb) {
-    await upsertJobs(all);
-    // Let Postgres reuse the space of deleted and rewritten rows now rather than whenever it gets round to it.
-    await q("vacuum jobs").catch((e) => console.warn(`  vacuum skipped: ${e instanceof Error ? e.message : e}`));
-    // Log the size so we notice before the database (AWS RDS, 20 GB) fills up.
-    const [{ mb }] = await q<{ mb: number }>("select round(pg_database_size(current_database()) / 1048576.0)::int as mb").catch(() => [{ mb: -1 }]);
-    if (mb >= 0) console.log(`• Database size: ${mb} MB`);
-    const keep = new Set(all.map((j) => j.id));
-    const drop = prev.filter((j) => !keep.has(j.id)).map((j) => j.id);
-    await deleteJobs(drop);
-    console.log(`• Database: saved ${all.length} jobs, removed ${drop.length} (duplicates or closed more than ${cfg.keepExpiredDays ?? 30} days ago)`);
-  }
-  // data/jobs.json: the whole list without a database, or a short backup list with one.
-  const jobs = useDb ? all.slice(0, cfg.fileBackupJobs ?? 3000) : all;
-  const expiredCount = all.filter((j) => j.expiredAt).length;
-  const newCount = all.filter((j) => j.firstSeen === now).length;
-  console.log(`• Open: ${all.length - expiredCount} (${newCount} new today), expired: ${expiredCount}`);
-  const summary = results.filter((r) => r.jobs.length || r.error).map((r) => ({ source: r.source, count: r.jobs.length, ...(r.error ? { error: r.error.slice(0, 120) } : {}) }));
-  await writeFile(jobsFile, JSON.stringify({ updatedAt: now, sources: summary, jobs }) + "\n");
-  await writeFile(boardsFile, serializeBoards(now, registry));
-  // Monthly skill counts for the Trending skills page.
+  // 3. Keep what is still listed, mark what was removed as expired.
+  let jobs: Job[];
+  let stats;
   const statsFile = path.join(root, "data/skill-stats.json");
   const prevStats = existsSync(statsFile) ? JSON.parse(await readFile(statsFile, "utf8")) : null;
-  await writeFile(statsFile, JSON.stringify(recordSkillStats(prevStats, all, now)) + "\n");
-  // The EC2 runner has little memory, so log how much this run used before raising dbMaxJobs.
+  const checkLimit: number = cfg.verifyPerRun ?? 600;
+  const checkLinks = async (list: { id: string; url: string }[], total: number) => {
+    const gone = new Set<string>();
+    let unknown = 0;
+    await pool(list, 8, async (j) => {
+      const g = await isGone(j.url);
+      if (g) gone.add(j.id);
+      else if (g === null) unknown++;
+    });
+    console.log(`• Links checked: ${list.length} of ${total} unconfirmed, ${gone.size} removed, ${unknown} couldn't tell`);
+    return gone;
+  };
+  if (useDb) {
+    const complete = [...feeds].filter(([, f]) => f.ok && f.complete).map(([k]) => k);
+    const c = await closeMissing(complete, now, staleDays, checkLimit);
+    console.log(`• Closed: ${c.closedByFeed} removed from fully read boards, ${c.closedStale} not seen for ${staleDays} days`);
+    await closeIds([...(await checkLinks(c.toVerify, c.unconfirmed))], now);
+    // One clean country / state / city and fresh skills for jobs saved earlier, but only after those rules changed.
+    const t = await retidy(await tidyVersion(), (j) => ({ ...tidyPlace(j), skills: refreshSkills(j) }));
+    if (!t.skipped) console.log(`• Re-tidied places and skills: ${t.changed} of ${t.checked} older jobs changed`);
+    const p = await prune(now, { maxAgeDays, keepExpiredDays, max: cfg.dbMaxJobs ?? 1000000 });
+    console.log(`• Removed: ${p.old} older than ${maxAgeDays} days, ${p.closed} closed more than ${keepExpiredDays} days ago, ${p.repeats} repeats${p.overCap ? `, ${p.overCap} over the ${cfg.dbMaxJobs} cap` : ""}`);
+    console.log(`• Open: ${p.open} (${p.fresh} new today), expired: ${p.expired}`);
+    await q("vacuum (analyze) jobs").catch((e) => console.warn(`  vacuum skipped: ${e instanceof Error ? e.message : e}`));
+    await q("vacuum ingest_seen").catch(() => {});
+    // Log the size so we notice before the database (AWS RDS, 20 GB, shared with other apps) fills up.
+    // Past dbMaxMb, drop the oldest jobs so the database shrinks back under it on the next clean-up.
+    const mb = await dbSizeMb();
+    if (mb >= 0) console.log(`• Database size: ${mb} MB`);
+    const maxMb: number = cfg.dbMaxMb ?? 9000;
+    if (mb > maxMb) {
+      const keep = Math.floor(((p.open + p.expired) * maxMb * 0.9) / mb);
+      const t = await prune(now, { maxAgeDays, keepExpiredDays, max: keep });
+      console.warn(`! Database is over ${maxMb} MB: kept the newest ${keep} jobs (removed ${t.overCap}). Raise dbMaxMb only if RDS has room.`);
+      await q("vacuum (analyze) jobs").catch(() => {});
+    }
+    stats = addSkillMonth(prevStats, await skillMonthFromDb(), now);
+    jobs = await newestJobs(cfg.fileBackupJobs ?? 3000);
+  } else {
+    // No database: the whole list lives in data/jobs.json.
+    const jobsFile = path.join(root, "data/jobs.json");
+    const old = existsSync(jobsFile) ? JSON.parse(await readFile(jobsFile, "utf8")) : { jobs: [] };
+    // Files written before expiry tracking have no lastSeen: count them as seen on that file's date.
+    const prev: Job[] = (old.jobs ?? []).map((j: Job) => ({ ...tidyPlace(j.lastSeen ? j : { ...j, lastSeen: old.updatedAt ?? now }), skills: refreshSkills(j) }));
+    const rec = reconcile(prev, mergeJobs([fresh], maxAgeDays, Date.now()), feeds, now, { staleDays, keepExpiredDays });
+    const check = rec.toVerify.sort((a, b) => (a.lastSeen ?? "").localeCompare(b.lastSeen ?? "")).slice(0, checkLimit);
+    const gone = await checkLinks(check, rec.toVerify.length);
+    jobs = mergeJobs([expire(rec.jobs, gone, now)], maxAgeDays, Date.now(), cfg.maxJobs ?? 12000);
+    const expiredCount = jobs.filter((j) => j.expiredAt).length;
+    console.log(`• Open: ${jobs.length - expiredCount} (${jobs.filter((j) => j.firstSeen === now).length} new today), expired: ${expiredCount}`);
+    stats = recordSkillStats(prevStats, jobs, now);
+  }
+
+  const summary = results.filter((r) => r.count || r.error).map((r) => ({ source: r.source, count: r.count, ...(r.error ? { error: r.error.slice(0, 120) } : {}) }));
+  await writeFile(path.join(root, "data/jobs.json"), JSON.stringify({ updatedAt: now, sources: summary, jobs }) + "\n");
+  await writeFile(boardsFile, serializeBoards(now, registry));
+  // Monthly skill counts for the Trending skills page.
+  await writeFile(statsFile, JSON.stringify(stats) + "\n");
+  // The EC2 runner also serves the site, so keep an eye on how much memory a run uses.
   console.log(`• Memory: ${Math.round(process.memoryUsage().rss / 1048576)} MB in use, heap ${Math.round(process.memoryUsage().heapUsed / 1048576)} MB`);
-  console.log(`Wrote ${jobs.length} jobs to data/jobs.json and ${registry.length} boards to data/boards.json`);
+  console.log(`Wrote ${jobs.length} jobs to data/jobs.json and ${registry.length} boards to data/boards.json in ${Math.round((Date.now() - t0) / 60000)} min`);
 }
 
 main();
