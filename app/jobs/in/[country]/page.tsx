@@ -6,7 +6,7 @@ import { searchJobs } from "@/lib/store";
 import { countryCounts, countryFromSlug, countryLinks, roleCounts, roleLinks } from "@/lib/browse";
 import { countryPath } from "@/lib/seo";
 import { COUNTRIES } from "@/lib/places";
-import { byWhat, landingIndex, topCities } from "@/lib/landing";
+import { byWhat, landingIndex, regionWord, topCities, topRegions } from "@/lib/landing";
 
 type Props = { params: Promise<{ country: string }> };
 export const revalidate = 3600;
@@ -41,6 +41,7 @@ export default async function CountryPage({ params }: Props) {
       filterHref={`/?country=${encodeURIComponent(country)}`}
       related={[
         { title: `Jobs by city in ${country}`, links: topCities(ix, country, 40) },
+        { title: `Jobs by ${regionWord(country)} in ${country}`, links: topRegions(ix, country) },
         { title: `Jobs by field in ${country}`, links: byWhat(ix, "role", { country }) },
         { title: `Skills in demand in ${country}`, links: byWhat(ix, "skill", { country }) },
         { title: "Jobs by field worldwide", links: roleLinks(roles) },

@@ -1,4 +1,4 @@
-// One landing page for a city, or a field or skill in a country or city ("Python jobs in Bengaluru").
+// One landing page for a city or state, or a field or skill in a country, state or city ("Python jobs in Bengaluru").
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,11 +7,11 @@ import { facetStats, searchJobs } from "@/lib/store";
 import { countryFromSlug, roleFromSlug } from "@/lib/browse";
 import { pageMeta } from "@/lib/meta";
 import { abs } from "@/lib/site";
-import { countryPath, rolePath, slugify } from "@/lib/seo";
+import { countryPath, rolePath } from "@/lib/seo";
 import { skillSlug } from "@/lib/skills";
 import {
-  boardHref, byWhat, byWhere, countOf, facetDescription, facetFaq, facetFilters, facetHeading, facetPath, facetTitle, facetWhat, facetWhere,
-  landingIndex, MIN_LANDING_JOBS, skillFromSlug, topCities, type Facet, type LinkRow,
+  boardHref, byRegion, byWhat, byWhere, countOf, facetDescription, facetFaq, facetFilters, facetHeading, facetPath, facetTitle, facetWhat, facetWhere,
+  facetWhereLong, landingIndex, MIN_LANDING_JOBS, placeAt, regionOfCity, regionWord, skillFromSlug, topCities, topRegions, type Facet, type LinkRow,
 } from "@/lib/landing";
 
 /** Turn URL slugs into a facet, or undefined when any part is unknown. */
@@ -34,9 +34,10 @@ export async function resolveFacet(s: { role?: string; skill?: string; country?:
   }
   if (s.city) {
     if (!f.country) return;
-    const city = (await landingIndex()).cityBy.get(`${slugify(f.country)}/${s.city}`);
-    if (!city) return;
-    f.city = city;
+    // The last part of the address is a city ("bengaluru") or a state ("karnataka").
+    const place = placeAt(await landingIndex(), f.country, s.city);
+    if (!place) return;
+    Object.assign(f, place);
   }
   return f;
 }
@@ -70,11 +71,16 @@ function companyHref(f: Facet, company: string) {
   return `/?${p}`;
 }
 
-function crumbsOf(f: Facet) {
+function crumbsOf(f: Facet, ix: Awaited<ReturnType<typeof landingIndex>>) {
   const c = [{ name: "Jobs", path: "/jobs" }];
   if (f.role) c.push({ name: f.role, path: rolePath(f.role) });
   if (f.skill) c.push({ name: f.skill, path: facetPath({ skill: f.skill }) });
   if (f.country) c.push({ name: f.country, path: f.role || f.skill ? facetPath({ role: f.role, skill: f.skill, country: f.country }) : countryPath(f.country) });
+  // Jobs / India / Karnataka / Bengaluru, when the state has its own page.
+  const region = f.region ?? (f.city ? regionOfCity(ix, f.city) : undefined);
+  if (region && (f.region || countOf(ix, { role: f.role, skill: f.skill, country: f.country, region }) >= MIN_LANDING_JOBS)) {
+    c.push({ name: region.name, path: facetPath({ role: f.role, skill: f.skill, country: f.country, region }) });
+  }
   if (f.city) c.push({ name: f.city.name, path: facetPath(f) });
   return c;
 }
@@ -91,8 +97,20 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
   const path = facetPath(f);
 
   const related: { title: string; links: LinkRow[] }[] = [];
-  const place = { country: f.country, city: f.city };
-  if (f.city) {
+  const place = { country: f.country, city: f.city, region: f.region };
+  if (f.region && f.country) {
+    const word = regionWord(f.country);
+    if (!what) {
+      related.push({ title: `Cities in ${where}`, links: topCities(ix, f.country, 40, f.region.name) });
+      related.push({ title: `Fields hiring in ${where}`, links: byWhat(ix, "role", place) });
+      related.push({ title: `Skills in demand in ${where}`, links: byWhat(ix, "skill", place) });
+      related.push({ title: `Other ${regionWord(f.country, true)} in ${f.country}`, links: topRegions(ix, f.country).filter((l) => l.href !== path) });
+    } else {
+      related.push({ title: `${what} jobs by city in ${where}`, links: byWhere(ix, { role: f.role, skill: f.skill }, f.country, 24, undefined, f.region.name) });
+      related.push({ title: `${what} jobs in other ${word}s of ${f.country}`, links: byRegion(ix, { role: f.role, skill: f.skill }, f.country, 24, f.region.slug) });
+      related.push({ title: `More jobs in ${where}`, links: [...byWhat(ix, "role", place, 12, f.role), ...byWhat(ix, "skill", place, 12, f.skill)] });
+    }
+  } else if (f.city) {
     if (!what) {
       related.push({ title: `Fields hiring in ${where}`, links: byWhat(ix, "role", place) });
       related.push({ title: `Skills in demand in ${where}`, links: byWhat(ix, "skill", place) });
@@ -103,6 +121,7 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
     }
   } else if (f.country) {
     related.push({ title: `${what} jobs by city in ${f.country}`, links: byWhere(ix, { role: f.role, skill: f.skill }, f.country) });
+    related.push({ title: `${what} jobs by ${regionWord(f.country)} in ${f.country}`, links: byRegion(ix, { role: f.role, skill: f.skill }, f.country) });
     related.push({ title: `${what} jobs in other countries`, links: byWhere(ix, { role: f.role, skill: f.skill }).filter((l) => l.href !== path) });
     related.push({ title: `More jobs in ${f.country}`, links: [...byWhat(ix, "role", place, 12, f.role), ...byWhat(ix, "skill", place, 12, f.skill)] });
   } else {
@@ -113,13 +132,13 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
     .filter((s) => s.name !== f.skill)
     .slice(0, 10)
     .map((s) => {
-      const g: Facet = { skill: s.name, country: f.country, city: f.city };
+      const g: Facet = { skill: s.name, country: f.country, city: f.city, region: f.region };
       const href = countOf(ix, g) >= MIN_LANDING_JOBS ? facetPath(g) : null;
       return { ...s, href };
     });
 
   const intro = [
-    `${total.toLocaleString("en")} open ${what ? `${what} ` : ""}${total === 1 ? "job" : "jobs"}${where ? ` in ${f.city ? `${where}, ${f.country}` : where}` : " worldwide"}, gathered every day from company career pages and job boards.`,
+    `${total.toLocaleString("en")} open ${what ? `${what} ` : ""}${total === 1 ? "job" : "jobs"}${where ? ` in ${facetWhereLong(f)}` : " worldwide"}, gathered every day from company career pages and job boards.`,
     stats.companies.length ? `${stats.companies.slice(0, 3).map((c) => c.name).join(", ")} ${stats.companies.length > 1 ? "are" : "is"} hiring the most.` : "",
     "Each one links to the original posting, so you apply directly with the employer.",
   ].filter(Boolean).join(" ");
@@ -191,7 +210,7 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
     <Listing
       title={heading}
       intro={intro}
-      crumbs={crumbsOf(f)}
+      crumbs={crumbsOf(f, ix)}
       jobs={jobs}
       total={total}
       filterHref={boardHref(f)}
