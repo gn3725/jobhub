@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COMMON_QUESTIONS, INTERVIEW_GROUPS, INTERVIEW_ROLES, interviewPath, interviewRole, questionsByKind, relatedRoles, skillLinks } from "./interview";
+import { COMMON_QUESTIONS, COUNTRY_GUIDES, INTERVIEW_COUNTRIES_PATH, INTERVIEW_GROUPS, INTERVIEW_ROLES, interviewPath, interviewRole, questionsByKind, relatedRoles, skillLinks } from "./interview";
 import { pagesSitemap } from "./sitemap";
 
 test("every interview role has a unique, URL-safe slug and resolves by it", () => {
@@ -16,7 +16,7 @@ test("every interview role has a unique, URL-safe slug and resolves by it", () =
 
 test("each role has enough real content to be worth a page", () => {
   for (const r of INTERVIEW_ROLES) {
-    assert.ok(r.questions.length >= 10, `${r.slug}: ${r.questions.length} questions`);
+    assert.ok(r.questions.length >= 12, `${r.slug}: ${r.questions.length} questions`);
     assert.ok(r.tips.length >= 3 && r.skills.length >= 3 && r.intro.length > 80, r.slug);
     const qs = r.questions.map((x) => x.q);
     assert.equal(new Set(qs).size, qs.length, `${r.slug} repeats a question`);
@@ -26,7 +26,8 @@ test("each role has enough real content to be worth a page", () => {
     }
     assert.ok(questionsByKind(r).some((g) => g.kind === "Technical"), r.slug);
   }
-  assert.ok(COMMON_QUESTIONS.length >= 6);
+  assert.ok(COMMON_QUESTIONS.length >= 12);
+  assert.ok(INTERVIEW_ROLES.length >= 30);
 });
 
 test("groups cover every role once, and related guides never include the role itself", () => {
@@ -49,4 +50,17 @@ test("sitemap lists the index and every role page", async () => {
   const xml = await pagesSitemap();
   assert.ok(xml.includes("/interview-questions</loc>"));
   for (const r of INTERVIEW_ROLES) assert.ok(xml.includes(`/interview-questions/${r.slug}</loc>`), r.slug);
+});
+
+test("country guides have unique anchors and real local questions", () => {
+  const slugs = COUNTRY_GUIDES.map((c) => c.slug);
+  assert.equal(new Set(slugs).size, slugs.length);
+  for (const c of COUNTRY_GUIDES) {
+    assert.ok(c.process.length > 150 && c.tips.length >= 3 && c.questions.length >= 4, c.slug);
+    for (const x of c.questions) assert.ok(x.a.length >= 120 && x.a.length <= 700, `${c.slug}: ${x.q}`);
+  }
+});
+
+test("sitemap lists the country guide", async () => {
+  assert.ok((await pagesSitemap()).includes(`${INTERVIEW_COUNTRIES_PATH}</loc>`));
 });

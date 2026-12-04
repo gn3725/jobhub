@@ -4,11 +4,23 @@ import { ALL_SKILLS, skillSlug } from "../skills";
 import { BUSINESS } from "./business";
 import { DATA } from "./data";
 import { ENGINEERING } from "./engineering";
+import { INDUSTRIES, MORE_TECH } from "./industries";
+import { MORE } from "./more";
 import type { InterviewQuestion, InterviewRole, QuestionKind } from "./types";
 
 export type { InterviewQuestion, InterviewRole, QuestionKind } from "./types";
 
-export const INTERVIEW_ROLES: InterviewRole[] = [...ENGINEERING, ...DATA, ...BUSINESS];
+export { COUNTRY_GUIDES, type CountryGuide } from "./countries";
+
+/** A role with its extra practice questions merged in. */
+const withMore = (r: InterviewRole): InterviewRole => ({ ...r, questions: [...r.questions, ...(MORE[r.slug] ?? [])] });
+const TECH = [...ENGINEERING, ...MORE_TECH.filter((r) => r.field === "Engineering")].map(withMore);
+const DATA_AI = [...DATA, ...MORE_TECH.filter((r) => r.field === "Data & AI")].map(withMore);
+const BUSINESS_ROLES = BUSINESS.map(withMore);
+const OTHER = INDUSTRIES.map(withMore);
+
+export const INTERVIEW_ROLES: InterviewRole[] = [...TECH, ...DATA_AI, ...BUSINESS_ROLES, ...OTHER];
+export const INTERVIEW_COUNTRIES_PATH = "/interview-questions/by-country";
 
 export const INTERVIEW_BASE = "/interview-questions";
 export const interviewPath = (r: { slug: string }) => `${INTERVIEW_BASE}/${r.slug}`;
@@ -16,9 +28,10 @@ export const interviewRole = (slug: string) => INTERVIEW_ROLES.find((r) => r.slu
 
 /** Groups for the index page, in the order shown. */
 export const INTERVIEW_GROUPS: { name: string; roles: InterviewRole[] }[] = [
-  { name: "Software and engineering", roles: ENGINEERING },
-  { name: "Data and AI", roles: DATA },
-  { name: "Product, design and business", roles: BUSINESS },
+  { name: "Software and engineering", roles: TECH },
+  { name: "Data and AI", roles: DATA_AI },
+  { name: "Product, design and business", roles: BUSINESS_ROLES },
+  { name: "Healthcare, education, engineering and services", roles: OTHER },
 ];
 
 /** Order and labels for the question groups on a role page. */
@@ -57,6 +70,14 @@ export const COMMON_QUESTIONS: { q: string; a: string }[] = [
   { q: "Why are you leaving your current job?", a: "Stay positive and look forward: you want more responsibility, a new challenge, to learn a skill or to work on a product you care about. Never criticise your current employer or manager, even if you have reasons." },
   { q: "Where do you see yourself in five years?", a: "Show ambition that fits the company: growing deeper in this field, taking on more responsibility, perhaps leading people or projects. Interviewers want to know you plan to stay and grow, not that you have a fixed title in mind." },
   { q: "What are your salary expectations?", a: "Research the market range for the role and city first. Give a range based on that research, or ask about the budget for the role. Mention that you are flexible depending on the full package, such as bonus, benefits and growth." },
+  { q: "Tell me about a challenge you faced at work and how you dealt with it.", a: "Choose a real, work-related challenge with some difficulty, such as a tight deadline, a hard customer or a technical problem. Use STAR: the situation, your task, the specific actions you took and the result. End with what you learned, so the story shows growth." },
+  { q: "How do you handle pressure or stress?", a: "Give a concrete example of a stressful period, then explain your methods: breaking work into steps, prioritising, communicating early when something is at risk and keeping healthy habits. Show that pressure does not stop you doing good work." },
+  { q: "What is your greatest achievement?", a: "Pick a professional achievement relevant to the job, ideally recent, with a measurable result. Explain why it was hard and what you personally did. A student can use a project, competition or leadership role." },
+  { q: "How do you deal with conflict with a colleague?", a: "Show that you address it early and privately, listen to understand their view, focus on the shared goal and facts instead of personalities, agree on a way forward and involve a manager only if needed. A short real example makes the answer believable." },
+  { q: "Why should we hire you?", a: "Summarise how your skills and experience match the two or three most important needs in the job description, with one proof point each, and add something extra you bring, such as industry knowledge or a related skill. Keep it under a minute and confident, not arrogant." },
+  { q: "What do you know about our company?", a: "Show real research: what they sell and to whom, recent news or launches, their values and competitors. Then connect one or two facts to why you want to join. Spend twenty minutes on their website, news and LinkedIn before every interview." },
+  { q: "How do you keep learning and improving?", a: "Mention specific habits: courses or certifications you are taking, books, newsletters or communities you follow, feedback you ask for and side projects. Link one recent thing you learned to how it helps in this job." },
+  { q: "Can you explain this gap in your resume?", a: "Answer briefly and honestly without over-explaining: study, caring for family, health, travel, a layoff or a job search. Mention anything useful you did during the gap, such as courses or freelance work, and move the conversation back to why you are ready and suited for this role." },
   { q: "Do you have any questions for us?", a: "Always say yes. Good questions: what does success look like in the first 90 days, what are the team's biggest challenges, how is performance reviewed, and what are the next steps. Avoid asking only about leave and pay in a first interview." },
 ];
 

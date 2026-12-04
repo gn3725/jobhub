@@ -4,7 +4,7 @@ import { pageMeta } from "@/lib/meta";
 import AdSlot from "@/components/AdSlot";
 import { AD_SLOTS, abs } from "@/lib/site";
 import { breadcrumbLd, ldJson } from "@/lib/seo";
-import { COMMON_QUESTIONS, INTERVIEW_BASE, INTERVIEW_GROUPS, INTERVIEW_ROLES, interviewPath } from "@/lib/interview";
+import { COMMON_QUESTIONS, COUNTRY_GUIDES, INTERVIEW_BASE, INTERVIEW_COUNTRIES_PATH, INTERVIEW_GROUPS, INTERVIEW_ROLES, interviewPath } from "@/lib/interview";
 
 export const metadata: Metadata = pageMeta({
   title: "Interview questions and answers by job role",
@@ -49,6 +49,13 @@ export default function InterviewIndexPage() {
       </section>
       <section className="wrap">
         <div className="in">
+          <div className="iq-world">
+            <div>
+              <b>Interviewing in another country?</b>
+              <p>How interviews work in {COUNTRY_GUIDES.map((c) => c.name).slice(0, 6).join(", ")} and more, with local questions like notice period, visa and salary.</p>
+            </div>
+            <Link className="btn" href={INTERVIEW_COUNTRIES_PATH}>Interviews by country →</Link>
+          </div>
           {INTERVIEW_GROUPS.map((g) => (
             <div key={g.name}>
               <h2 className="browse-h">{g.name}</h2>

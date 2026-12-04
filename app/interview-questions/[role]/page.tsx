@@ -10,6 +10,7 @@ import { searchJobs } from "@/lib/store";
 import {
   GENERAL_TIPS,
   INTERVIEW_BASE,
+  INTERVIEW_COUNTRIES_PATH,
   INTERVIEW_ROLES,
   interviewPath,
   interviewRole,
@@ -130,6 +131,7 @@ export default async function InterviewRolePage({ params }: Props) {
                 <li key={x.slug}><Link href={interviewPath(x)}>{x.title}</Link></li>
               ))}
               <li><Link href={INTERVIEW_BASE}>All roles and common questions</Link></li>
+              <li><Link href={INTERVIEW_COUNTRIES_PATH}>How interviews work by country</Link></li>
             </ul>
           </div>
 

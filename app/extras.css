@@ -112,3 +112,9 @@
 .iq-cta .browse-more a:not(.btn){color:#fff}
 .iq-cta-wide{margin:8px 0 40px;padding:24px}
 @media(max-width:600px){.iq-item p{margin-left:0}}
+.iq-country{margin-bottom:12px}
+.iq-process{max-width:80ch;line-height:1.65;margin:0 0 12px}
+.iq-tips-wide{margin:0 0 18px;font-size:15px}
+.iq-world{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:18px 20px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--line,#dfe7f5);margin:0 0 28px}
+.iq-world b{font:800 18px/1.3 Manrope,sans-serif}
+.iq-world p{margin:4px 0 0;color:var(--muted,#4b5a78)}
