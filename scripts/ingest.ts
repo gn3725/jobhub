@@ -257,7 +257,7 @@ async function main() {
     // One clean country / state / city and fresh skills for jobs saved earlier, but only after those rules changed.
     const t = await retidy(await tidyVersion(), (j) => ({ ...tidyPlace(j), skills: refreshSkills(j) }));
     if (!t.skipped) console.log(`• Re-tidied places and skills: ${t.changed} of ${t.checked} older jobs changed`);
-    const p = await prune(now, { maxAgeDays, keepExpiredDays, max: cfg.dbMaxJobs ?? 1000000 });
+    const p = await prune(now, { maxAgeDays, keepExpiredDays, max: cfg.dbMaxJobs ?? 500000 });
     console.log(`• Removed: ${p.old} older than ${maxAgeDays} days, ${p.closed} closed more than ${keepExpiredDays} days ago, ${p.repeats} repeats${p.overCap ? `, ${p.overCap} over the ${cfg.dbMaxJobs} cap` : ""}`);
     console.log(`• Open: ${p.open} (${p.fresh} new today), expired: ${p.expired}`);
     await q("vacuum (analyze) jobs").catch((e) => console.warn(`  vacuum skipped: ${e instanceof Error ? e.message : e}`));
@@ -266,7 +266,7 @@ async function main() {
     // Past dbMaxMb, drop the oldest jobs so the database shrinks back under it on the next clean-up.
     const mb = await dbSizeMb();
     if (mb >= 0) console.log(`• Database size: ${mb} MB`);
-    const maxMb: number = cfg.dbMaxMb ?? 9000;
+    const maxMb: number = cfg.dbMaxMb ?? 4000;
     if (mb > maxMb) {
       const keep = Math.floor(((p.open + p.expired) * maxMb * 0.9) / mb);
       const t = await prune(now, { maxAgeDays, keepExpiredDays, max: keep });
