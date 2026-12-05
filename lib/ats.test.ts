@@ -25,7 +25,7 @@ test("board registry: add, rotate, drop after three failures", () => {
   ({ reg, added } = addDiscovered(reg, [{ kind: "lever", id: "a" }], now));
   assert.equal(added, 0);
   reg = recordResult(reg, "lever:a", true, 5, now);
-  assert.deepEqual(pickBatch(reg, 1).map((b) => b.id), ["b"]);
+  assert.deepEqual(pickBatch(reg, 1, now).map((b) => b.id), ["b"]);
   for (let i = 0; i < 3; i++) reg = recordResult(reg, "ashby:b", false, 0, now);
   assert.deepEqual(reg.map((b: BoardEntry) => b.id), ["a"]);
 });

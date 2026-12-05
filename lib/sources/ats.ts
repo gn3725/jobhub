@@ -25,7 +25,7 @@ export function mapAshby(a: AshbyJob, board: string, company = prettyName(board)
   }, a.descriptionHtml || a.descriptionPlain);
 }
 export async function fetchAshby(board: string, company?: string): Promise<Job[]> {
-  const d = await getJSON<{ jobs: AshbyJob[]; organizationName?: string }>(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(board)}`);
+  const d = await getJSON<{ jobs: AshbyJob[]; organizationName?: string }>(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(board)}`, 40000);
   return d.jobs.filter((j) => j.jobUrl?.startsWith("https://")).map((j) => mapAshby(j, board, company || d.organizationName || prettyName(board)));
 }
 
@@ -43,7 +43,7 @@ export function mapWorkable(w: WorkableJob, account: string, company = prettyNam
   }, [w.description, w.requirements, w.benefits].filter(Boolean).join(""));
 }
 export async function fetchWorkable(account: string, company?: string): Promise<Job[]> {
-  const d = await getJSON<{ name?: string; jobs: WorkableJob[] }>(`https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(account)}?details=true`);
+  const d = await getJSON<{ name?: string; jobs: WorkableJob[] }>(`https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(account)}?details=true`, 40000);
   return d.jobs.map((j) => mapWorkable(j, account, company || d.name || prettyName(account)));
 }
 
@@ -181,13 +181,15 @@ export function mapWorkday(w: WorkdayPosting, board: string, company: string): J
     url: `https://${host}.myworkdayjobs.com/${site}${w.externalPath}`, skills: extractSkills(w.title), summary: `${company} is hiring a ${w.title.trim()}${loc ? ` in ${loc}` : ""}. See the full description on the company's careers site.`,
   };
 }
-export async function fetchWorkday(board: string, company?: string, max = 100): Promise<Job[]> {
+export async function fetchWorkday(board: string, company?: string, max = 2000): Promise<Job[]> {
   const [host, site] = board.split("/");
   if (!host || !site) throw new Error(`bad Workday board ${board}`);
   const tenant = host.split(".")[0];
   const name = company || prettyName(tenant);
   const out: Job[] = [];
-  for (let offset = 0; offset < max; offset += 20) {
+  // Workday gives the total only on the first page (later pages say 0), and stops paging at 2,000.
+  let total = 0;
+  for (let offset = 0; offset < Math.min(max, 2000); offset += 20) {
     const res = await fetch(`https://${host}.myworkdayjobs.com/wday/cxs/${tenant}/${site}/jobs`, {
       method: "POST", headers: { "User-Agent": UA, Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ appliedFacets: {}, limit: 20, offset, searchText: "" }), signal: AbortSignal.timeout(20000),
@@ -196,7 +198,8 @@ export async function fetchWorkday(board: string, company?: string, max = 100): 
     const d = (await res.json()) as { total?: number; jobPostings?: WorkdayPosting[] };
     const page = d.jobPostings ?? [];
     out.push(...page.filter((w) => w.title && w.externalPath).map((w) => mapWorkday(w, board, name)));
-    if (page.length < 20 || (d.total ?? 0) <= offset + 20) break;
+    if (offset === 0) total = d.total ?? 0;
+    if (page.length < 20 || (total > 0 && total <= offset + 20)) break;
   }
   return out;
 }

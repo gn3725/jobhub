@@ -41,6 +41,6 @@ export function mapGreenhouse(g: GreenhouseJob, company: string): Job {
 }
 
 export async function fetchGreenhouse(board: string, company: string = slugName(board)): Promise<Job[]> {
-  const data = await getJSON<{ jobs: GreenhouseJob[] }>(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs?content=true`);
+  const data = await getJSON<{ jobs: GreenhouseJob[] }>(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs?content=true`, 60000);
   return data.jobs.map((j) => mapGreenhouse(j, company));
 }

@@ -26,6 +26,18 @@ create table if not exists jobs (
 alter table jobs add column if not exists region text;  -- state, province or emirate
 alter table jobs add column if not exists details jsonb;  -- key points: what you'll do, requirements, benefits
 
+-- Same opening listed on several sources: one key per title, company and city (see lib/dedupe.ts).
+alter table jobs add column if not exists dkey text;
+create index if not exists jobs_dkey on jobs (dkey);
+-- Sitemap files page through jobs by date; the extra columns let Postgres answer from the index alone.
+create index if not exists jobs_posted_id on jobs (posted_at desc, id) include (expired_at, last_seen);
+
+-- Ids seen in the current crawl. The crawl saves jobs as each source finishes instead of holding them all in
+-- memory, then marks jobs missing from this list as expired. Unlogged: it is rebuilt every run.
+create unlogged table if not exists ingest_seen (id text primary key);
+-- Small notes the crawl keeps between runs (e.g. which version of the place and skill rules last tidied the table).
+create table if not exists ingest_meta (key text primary key, value text not null);
+
 create index if not exists jobs_open_posted on jobs (posted_at desc) where expired_at is null;
 create index if not exists jobs_expired on jobs (expired_at) where expired_at is not null;
 create index if not exists jobs_country_region on jobs (country, region);

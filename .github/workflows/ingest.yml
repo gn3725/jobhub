@@ -36,7 +36,8 @@ jobs:
     needs: check
     if: needs.check.outputs.run == 'true'
     runs-on: [self-hosted, jobhub]
-    timeout-minutes: 120
+    # Company boards are read in full now: up to 150 minutes of fetching (boardLimits.budgetMinutes), then the clean-up.
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,8 +47,9 @@ jobs:
       - run: npm ci
       - run: npm run ingest
         env:
-          # The EC2 server has little memory, so let Node use up to 3.5 GB (RAM plus swap).
-          NODE_OPTIONS: --max-old-space-size=3584
+          # Jobs are saved to the database as they arrive, so a run needs well under 1 GB however many jobs there are.
+          # The limit leaves the rest of the EC2 server's memory to the website.
+          NODE_OPTIONS: --max-old-space-size=2048
           ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
           # Optional: when set, jobs are stored in Postgres and the site reads from there.

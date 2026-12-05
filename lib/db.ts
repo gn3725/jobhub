@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import type { Job, JobSection, Role, WorkMode } from "./types";
 import type { LiteJob } from "./lite";
+import { dedupeKey } from "./dedupe";
 
 /**
  * Accept the connection string the way people tend to copy it: with `DATABASE_URL=` in front,
@@ -71,7 +72,7 @@ export function toRow(j: Job) {
   return {
     id: j.id, title: j.title, company: j.company, city: j.city, region: j.region ?? null, country: j.country, mode: j.mode, role: j.role, type: j.type, pay: j.pay,
     posted_at: j.postedAt, source: j.source, feed: j.feed ?? null, url: j.url, skills: j.skills, summary: j.summary, details: j.details ?? null,
-    first_seen: j.firstSeen ?? null, last_seen: j.lastSeen ?? null, expired_at: j.expiredAt ?? null, search: searchText(j),
+    first_seen: j.firstSeen ?? null, last_seen: j.lastSeen ?? null, expired_at: j.expiredAt ?? null, search: searchText(j), dkey: dedupeKey(j),
   };
 }
 

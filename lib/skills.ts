@@ -142,7 +142,6 @@ const bump = (m: Map<string, number>, k: string | undefined) => {
 
 /** Count skills across open jobs into this month's bucket, with who hires for each; keep the last 13 months. */
 export function recordSkillStats(prev: SkillStats | null, jobs: StatJob[], now: string): SkillStats {
-  const month = now.slice(0, 7);
   const open = jobs.filter((j) => !j.expiredAt);
   const skills: Record<string, number> = {};
   const acc = new Map<string, { roles: Map<string, number>; companies: Map<string, number>; countries: Map<string, number>; paired: Map<string, number>; remote: number; pay: number[] }>();
@@ -168,7 +167,12 @@ export function recordSkillStats(prev: SkillStats | null, jobs: StatJob[], now: 
       ...(pay.length >= 5 ? { payUsd: { median: Math.round(pay[Math.floor(pay.length / 2)] / 1000) * 1000, jobs: pay.length } } : {}),
     };
   }
-  const months = { ...(prev?.months ?? {}), [month]: { jobs: open.length, skills, info } };
+  return addSkillMonth(prev, { jobs: open.length, skills, info }, now);
+}
+
+/** Put one month's counts (from recordSkillStats, or counted by the database) into the stats; keep the last 13 months. */
+export function addSkillMonth(prev: SkillStats | null, bucket: SkillStats["months"][string], now: string): SkillStats {
+  const months = { ...(prev?.months ?? {}), [now.slice(0, 7)]: bucket };
   const keep = Object.keys(months).sort().slice(-13);
   return { updatedAt: now, months: Object.fromEntries(keep.map((m) => [m, months[m]])) };
 }
