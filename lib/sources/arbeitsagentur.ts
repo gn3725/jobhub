@@ -74,12 +74,22 @@ export function facetValues(facetten: unknown, name: string): string[] {
   return [];
 }
 
+/** The search has moved between versions; use the first path that answers (v6 is the current one). */
+const PATHS = ["/pc/v6/jobs", "/pc/v4/app/jobs", "/pc/v4/jobs"];
+let pathIndex = 0;
+
 async function search(slice: Slice, page: number, days: number): Promise<BaPage> {
   const qs = new URLSearchParams({ ...slice, veroeffentlichtseit: String(days), page: String(page), size: String(SIZE) });
   for (let i = 0; ; i++) {
-    const res = await fetch(`${BASE}/pc/v4/jobs?${qs}`, { headers: HEADERS, signal: AbortSignal.timeout(60000) });
+    const res = await fetch(`${BASE}${PATHS[pathIndex]}?${qs}`, { headers: HEADERS, signal: AbortSignal.timeout(60000) });
     if (res.ok) return (await res.json()) as BaPage;
-    if (i >= 3 || ![429, 500, 502, 503, 504].includes(res.status)) throw new Error(`${res.status} ${res.statusText} for Arbeitsagentur search`);
+    // "403 No match found for request" or 404: this version of the path isn't served; try the next one.
+    if ((res.status === 403 || res.status === 404) && pathIndex < PATHS.length - 1) {
+      pathIndex++;
+      i = -1;
+      continue;
+    }
+    if (i >= 3 || ![429, 500, 502, 503, 504].includes(res.status)) throw new Error(`${res.status} ${res.statusText} for Arbeitsagentur search ${PATHS[pathIndex]}`);
     await new Promise((r) => setTimeout(r, 3000 * 2 ** i));
   }
 }

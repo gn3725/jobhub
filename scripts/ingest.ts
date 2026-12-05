@@ -132,14 +132,24 @@ async function main() {
   const t0 = Date.now();
   const cutoff = t0 - maxAgeDays * 86400000;
   const fresh: Job[] = []; // only used without a database
-  let fetched = 0, withDetails = 0;
+  let fetched = 0, withDetails = 0, saveMs = 0;
   const sink: Sink = async (jobs) => {
     const ok = jobs.filter((j) => j.url?.startsWith("https://") && Date.parse(j.postedAt) >= cutoff).map(tidyPlace);
     fetched += ok.length;
     withDetails += ok.filter((j) => j.details?.length).length;
-    if (useDb) await saveSeen(ok, now);
-    else fresh.push(...ok);
+    if (useDb) {
+      const t = Date.now();
+      await saveSeen(ok, now);
+      saveMs += Date.now() - t;
+    } else fresh.push(...ok);
   };
+  // Every 5 minutes, say how far the crawl is and how much of the time goes into saving, so a slow run can be diagnosed.
+  let boardsDone = 0, boardsTotal = 0;
+  const progress = setInterval(() => {
+    const min = (Date.now() - t0) / 60000;
+    console.log(`• Progress at ${Math.round(min)} min: ${boardsDone} of ${boardsTotal || "?"} boards, ${fetched} jobs fetched (${Math.round(fetched / (min * 60))}/s), database saves took ${Math.round(saveMs / 60000)} min in total, memory ${Math.round(process.memoryUsage().rss / 1048576)} MB`);
+  }, 5 * 60000);
+  progress.unref();
 
   // 1. Portals, feeds and big-company career sites.
   const tasks: Promise<Outcome>[] = [];
@@ -174,7 +184,8 @@ async function main() {
   for (const c of (cfg.careerSites ?? []) as CareerSite[]) go(`Site:${c.company}`, () => fetchCareerSite(c, (m) => console.log(`  ${m}`)));
   const { ADZUNA_APP_ID: aid, ADZUNA_APP_KEY: akey } = process.env;
   if (aid && akey && cfg.adzuna) for (const cc of cfg.adzuna.countries) go(`Adzuna:${cc}`, () => fetchAdzuna(cc, cfg.adzuna.what, aid, akey, cfg.adzuna.results));
-  const results = await Promise.all(tasks);
+  // Portals and feeds run alongside the company boards rather than before them.
+  const portalsDone = Promise.all(tasks);
 
   // 2. Company job boards: every seed in sources.json, plus a rotating batch of discovered boards.
   const seeds: { kind: BoardKind; id: string; company?: string }[] = [
@@ -203,7 +214,9 @@ async function main() {
   // A board read in full lets us mark its missing jobs as expired straight away.
   const feeds = new Map<string, FeedStatus>();
   const boardLog: { key: string; ok: boolean; count: number }[] = [];
+  boardsTotal = toFetch.length;
   const boardResults = await pool(toFetch, lim.parallel ?? 12, async (b) => {
+    boardsDone++;
     if (Date.now() > deadline) {
       skippedForTime++;
       return { source: `${b.kind}:${b.id}`, count: 0 };
@@ -222,6 +235,7 @@ async function main() {
     return r;
   });
   registry = recordResults(registry, boardLog, now);
+  const results = await portalsDone;
   console.log(`• Company boards: ${boardJobs} jobs from ${boardsWithJobs} of ${toFetch.length} boards${skippedForTime ? ` (${skippedForTime} left for the next run: time budget reached)` : ""}`);
   results.push(...boardResults);
   for (const r of results) if (!feeds.has(r.source)) feeds.set(r.source, { ok: !r.error, complete: false });
@@ -230,7 +244,8 @@ async function main() {
     console.error("No jobs fetched from any source; keeping the previous data.");
     process.exit(1);
   }
-  console.log(`• Fetched ${fetched} jobs in ${Math.round((Date.now() - t0) / 60000)} min; key points (what you'll do, requirements, benefits) on ${withDetails}`);
+  clearInterval(progress);
+  console.log(`• Fetched ${fetched} jobs in ${Math.round((Date.now() - t0) / 60000)} min (database saves took ${Math.round(saveMs / 60000)} min in total); key points (what you'll do, requirements, benefits) on ${withDetails}`);
 
   // 3. Keep what is still listed, mark what was removed as expired.
   let jobs: Job[];
