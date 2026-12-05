@@ -103,7 +103,7 @@ export interface BaOptions {
 export async function fetchArbeitsagentur(emit: (jobs: Job[]) => Promise<void>, o: BaOptions & { parallel?: number } = {}): Promise<number> {
   const days = Math.min(100, o.days ?? 60);
   const cap = o.maxPerSearch ?? 10000;
-  const maxJobs = o.maxJobs ?? 250000;
+  const maxJobs = o.maxJobs ?? 300000;
   const deadline = o.deadline ?? Infinity;
   const queue: { slice: Slice; depth: number }[] = [{ slice: {}, depth: 0 }];
   let total = 0, searches = 0, truncated = 0, busy = 0, failed = 0;
