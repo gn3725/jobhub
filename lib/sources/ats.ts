@@ -181,6 +181,9 @@ export function mapWorkday(w: WorkdayPosting, board: string, company: string): J
     url: `https://${host}.myworkdayjobs.com/${site}${w.externalPath}`, skills: extractSkills(w.title), summary: `${company} is hiring a ${w.title.trim()}${loc ? ` in ${loc}` : ""}. See the full description on the company's careers site.`,
   };
 }
+/** Wait before retrying a Workday 429 (tests set it to 0). */
+export let workdayBackoffMs = 5000;
+export const setWorkdayBackoff = (ms: number) => (workdayBackoffMs = ms);
 export async function fetchWorkday(board: string, company?: string, max = 2000): Promise<Job[]> {
   const [host, site] = board.split("/");
   if (!host || !site) throw new Error(`bad Workday board ${board}`);
@@ -190,10 +193,16 @@ export async function fetchWorkday(board: string, company?: string, max = 2000):
   // Workday gives the total only on the first page (later pages say 0), and stops paging at 2,000.
   let total = 0;
   for (let offset = 0; offset < Math.min(max, 2000); offset += 20) {
-    const res = await fetch(`https://${host}.myworkdayjobs.com/wday/cxs/${tenant}/${site}/jobs`, {
-      method: "POST", headers: { "User-Agent": UA, Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ appliedFacets: {}, limit: 20, offset, searchText: "" }), signal: AbortSignal.timeout(20000),
-    });
+    let res: Response;
+    // Workday answers 429 when asked too fast: wait and try again, up to 3 times.
+    for (let tries = 0; ; tries++) {
+      res = await fetch(`https://${host}.myworkdayjobs.com/wday/cxs/${tenant}/${site}/jobs`, {
+        method: "POST", headers: { "User-Agent": UA, Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ appliedFacets: {}, limit: 20, offset, searchText: "" }), signal: AbortSignal.timeout(20000),
+      });
+      if (res.status !== 429 || tries >= 3) break;
+      await new Promise((r) => setTimeout(r, workdayBackoffMs * 3 ** tries));
+    }
     if (!res.ok) throw new Error(`${res.status} ${res.statusText} for Workday ${board}`);
     const d = (await res.json()) as { total?: number; jobPostings?: WorkdayPosting[] };
     const page = d.jobPostings ?? [];

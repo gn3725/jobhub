@@ -36,7 +36,7 @@ jobs:
     needs: check
     if: needs.check.outputs.run == 'true'
     runs-on: [self-hosted, jobhub]
-    # Company boards are read in full now: up to 150 minutes of fetching (boardLimits.budgetMinutes), then the clean-up.
+    # Company boards are read in full now: up to 100 minutes of fetching (boardLimits.budgetMinutes), then saving and the clean-up.
     timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4

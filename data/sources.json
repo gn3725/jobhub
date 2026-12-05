@@ -635,7 +635,7 @@
     "jobsPerSeed": 2000,
     "parallel": 12,
     "refreshDays": 1,
-    "budgetMinutes": 150
+    "budgetMinutes": 100
   },
   "maxJobs": 12000,
   "maxAgeDays": 90,
@@ -656,7 +656,7 @@
     "_comment": "Germany's Federal Employment Agency job search (approved by gopi Dec 4 2026). Searches are split until each has at most 10,000 results; 3 run at a time. maxJobs keeps Germany to under half of the 700k cap so other countries keep their share.",
     "days": 60,
     "parallel": 3,
-    "budgetMinutes": 150,
+    "budgetMinutes": 100,
     "maxJobs": 300000
   }
 }

@@ -72,3 +72,31 @@ test("Germany's job search is split into smaller searches and paged through", as
   assert.equal(j.region, "Bavaria");
   assert.equal(j.url, "https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1-S");
 });
+
+test("Germany's search moves to the next API path when one isn't served, and Workday 429s are retried", async () => {
+  const { fetchArbeitsagentur } = await import("./sources/arbeitsagentur");
+  const { setWorkdayBackoff } = await import("./sources/ats");
+  const real = globalThis.fetch;
+  const paths: string[] = [];
+  let workdayCalls = 0;
+  globalThis.fetch = (async (url: string) => {
+    const u = new URL(url);
+    if (u.hostname.includes("myworkdayjobs")) {
+      workdayCalls++;
+      if (workdayCalls === 1) return new Response("slow down", { status: 429 });
+      return new Response(JSON.stringify({ total: 1, jobPostings: [{ title: "Cashier", externalPath: "/job/a/Cashier_R1" }] }));
+    }
+    paths.push(u.pathname);
+    if (u.pathname.endsWith("/pc/v6/jobs")) return new Response("No match found for request", { status: 403 });
+    return new Response(JSON.stringify({ maxErgebnisse: "1", stellenangebote: [{ refnr: "1-2-S", titel: "Koch (m/w/d)", arbeitsort: { ort: "Köln" } }] }));
+  }) as unknown as typeof fetch;
+  try {
+    assert.equal(await fetchArbeitsagentur(async () => {}, { parallel: 1 }), 1);
+    assert.ok(paths[0].endsWith("/pc/v6/jobs") && paths[1].endsWith("/pc/v4/app/jobs"));
+    setWorkdayBackoff(0);
+    assert.equal((await fetchWorkday("shop.wd5/careers", "Shop")).length, 1);
+    assert.equal(workdayCalls, 2);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
