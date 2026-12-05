@@ -48,7 +48,7 @@ async function main() {
   for (const sql of [
     "select count(*) from jobs where expired_at is null",
     "select id from jobs where expired_at is null or expired_at > now() - interval '30 days' order by posted_at desc, id limit 10000 offset " + Math.max(0, N - 10000),
-    "select count(*) from jobs where expired_at is null and (search like '%ruby%' or lower(summary) like '%ruby%')",
+    "select count(*) from jobs where expired_at is null and fts @@ (to_tsquery('english', 'ruby:*ABC') || to_tsquery('simple', 'ruby:*ABC'))",
     "select country, count(*) from jobs where expired_at is null group by country",
   ]) await step(sql.slice(0, 70), () => q(sql).then((r) => r.length));
   console.log(`db size ${await dbSizeMb()} MB; table+indexes`, (await q("select pg_size_pretty(pg_total_relation_size('jobs')) as t, pg_size_pretty(pg_relation_size('jobs')) as heap"))[0]);

@@ -42,5 +42,19 @@ create index if not exists jobs_open_posted on jobs (posted_at desc) where expir
 create index if not exists jobs_expired on jobs (expired_at) where expired_at is not null;
 create index if not exists jobs_country_region on jobs (country, region);
 create index if not exists jobs_role on jobs (role);
-create index if not exists jobs_search on jobs using gin (search gin_trgm_ops);
-create index if not exists jobs_summary_search on jobs using gin (lower(summary) gin_trgm_ops);
+
+-- Word search. Weights: A title, B field + skills, C company + place, D summary. English stemming ("doctors" = "doctor")
+-- plus the title as written, so short words like "it" or "go" still count. Wrapped in a function because a generated
+-- column needs an immutable expression.
+create or replace function jobs_fts(title text, role text, skills text[], company text, city text, region text, country text, summary text)
+returns tsvector language sql immutable parallel safe as $fts$
+  select setweight(to_tsvector('english'::regconfig, coalesce(title, '')) || to_tsvector('simple'::regconfig, coalesce(title, '')), 'A') ||
+         setweight(to_tsvector('english'::regconfig, coalesce(role, '') || ' ' || coalesce(array_to_string(skills, ' '), '')), 'B') ||
+         setweight(to_tsvector('simple'::regconfig, coalesce(company, '') || ' ' || coalesce(city, '') || ' ' || coalesce(region, '') || ' ' || coalesce(country, '')), 'C') ||
+         setweight(to_tsvector('english'::regconfig, coalesce(summary, '')), 'D')
+$fts$;
+alter table jobs add column if not exists fts tsvector generated always as (jobs_fts(title, role, skills, company, city, region, country, summary)) stored;
+create index if not exists jobs_fts on jobs using gin (fts);
+-- The older substring indexes are no longer used by search.
+drop index if exists jobs_search;
+drop index if exists jobs_summary_search;
