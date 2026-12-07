@@ -56,6 +56,8 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
   const [ready, setReady] = useState(false);
   const [res, setRes] = useState<SearchResult>(initial);
   const [loading, setLoading] = useState(false);
+  // The last search request failed (network or server): say so instead of showing the old list.
+  const [failed, setFailed] = useState(false);
   // What is typed in the search box; it is applied when the person presses Search or Enter.
   const [draft, setDraft] = useState("");
   const req = useRef(0);
@@ -107,16 +109,23 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
     window.history.replaceState(null, "", sq ? `?${sq}` : window.location.pathname);
     if (!qs) {
       setRes(initial);
+      setFailed(false);
       return;
     }
     const id = ++req.current;
     setLoading(true);
+    setFailed(false);
     const t = setTimeout(() => {
       p.set("limit", String(PAGE));
       fetch(`/api/jobs?${p}`)
         .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
         .then((d: SearchResult) => id === req.current && setRes(d))
-        .catch(() => {})
+        // Never leave the previous (unfiltered) list on screen as if it were the answer.
+        .catch(() => {
+          if (id !== req.current) return;
+          setRes({ total: 0, jobs: [] });
+          setFailed(true);
+        })
         .finally(() => id === req.current && setLoading(false));
     }, 0);
     return () => clearTimeout(t);
@@ -331,9 +340,14 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
             </span>
             {active.length > 0 && <button type="button" className="clear-all" onClick={clearAll}>Clear all</button>}
           </div>
-          <div className="list">
+          <div className="list" style={loading ? { opacity: 0.4, pointerEvents: "none" } : undefined} aria-busy={loading}>
             {results.length || loading ? (
               results.map((j) => <JobCard key={j.id} job={j} />)
+            ) : failed ? (
+              <div className="empty">
+                The search didn&apos;t load. Please try again.{" "}
+                <button className="chip" onClick={() => setF((x) => ({ ...x }))}>Try again</button>
+              </div>
             ) : (
               <div className="empty">
                 No openings match these filters. Try fewer words or another field.{" "}
