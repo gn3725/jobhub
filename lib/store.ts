@@ -2,7 +2,7 @@
 import type { Job } from "./types";
 import { toLite, type LiteJob } from "./lite";
 import { getJobData } from "./jobs";
-import { hasDb, LITE_COLS, q, fromRow, toLiteRow } from "./db";
+import { hasDb, isTimeout, LITE_COLS, q, qTimed, fromRow, toLiteRow } from "./db";
 import { AREAS, COUNTRIES } from "./places";
 import { SKILL_TERMS } from "./normalize";
 
@@ -12,6 +12,11 @@ function dbOn() {
   return hasDb() && !dbBroken;
 }
 function dbFailed(e: unknown) {
+  // A slow query isn't a broken database: don't switch the whole site to the small backup file for it.
+  if (isTimeout(e)) {
+    console.warn("Database query timed out:", e instanceof Error ? e.message : e);
+    return;
+  }
   dbBroken = true;
   console.error("Database query failed; using data/jobs.json:", e instanceof Error ? e.message.replace(/postgres\S+/g, "postgres://…") : e);
   setTimeout(() => (dbBroken = false), 60000).unref?.();
@@ -285,6 +290,7 @@ function searchSql(f: Filters, deep: boolean, params: unknown[]): string | null 
 }
 
 const COUNT_CAP = 10000;
+const SEARCH_MS = 20_000;
 
 export async function searchJobs(f: Filters): Promise<SearchResult> {
   const offset = f.offset ?? 0;
@@ -298,20 +304,22 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
       const started = Date.now();
       const s = whereSql(f);
       // A word search counts at most COUNT_CAP matches ("10,000+"): an exact count of a very common word is slow.
+      // Word searches give up after 20 s (the page then says "try again"); other lists have no limit.
+      const run = <T,>(sql: string, p: unknown[]) => (f.q ? qTimed<T>(sql, p, SEARCH_MS) : q<T>(sql, p));
       const counted = f.q
-        ? await q<{ total: number }>(`select count(*)::int as total from (select 1 from jobs ${s.w} limit ${COUNT_CAP + 1}) t`, s.params)
-        : await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
+        ? await run<{ total: number }>(`select count(*)::int as total from (select 1 from jobs ${s.w} limit ${COUNT_CAP + 1}) t`, s.params)
+        : await run<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
       const total = Math.min(counted[0].total, COUNT_CAP);
       // Best matches first (words in the title count most), then newest or A–Z.
       const by = s.rank && f.sort !== "az" ? `ts_rank(fts, ${s.rank}) desc, ` : "";
-      const rows = await q(`select ${LITE_COLS} from jobs ${s.w} order by ${by}${order}, id limit ${limit} offset ${offset}`, s.params);
+      const rows = await run<Record<string, unknown>>(`select ${LITE_COLS} from jobs ${s.w} order by ${by}${order}, id limit ${limit} offset ${offset}`, s.params);
       const ms = Date.now() - started;
       if (ms > 2000) console.warn(`Slow search ${ms} ms (${s.rank ? "word index" : "plain"}):`, JSON.stringify(f));
       return { total, jobs: rows.map((r) => toLiteRow(r as never)), ...(counted[0].total > COUNT_CAP ? { more: true } : {}) };
     } catch (e) {
       // A search that ran out of time: report it (the page says "try again") rather than switching the whole site
       // to the small backup file.
-      if (f.q && (e as { code?: string }).code === "57014") {
+      if (f.q && isTimeout(e)) {
         console.warn("Search timed out:", JSON.stringify(f));
         throw e;
       }
