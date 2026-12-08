@@ -42,10 +42,6 @@ export function db() {
     ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
     max: Number(process.env.DB_POOL_MAX) || 5,
     idleTimeoutMillis: 30_000,
-    // Wait at most 10 s for a free connection instead of forever.
-    connectionTimeoutMillis: 10_000,
-    // On the website, stop any query after 15 s so a page or search can't hang (the crawl runs without a limit).
-    ...(process.env.NEXT_RUNTIME ? { statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 15_000 } : {}),
     allowExitOnIdle: true, // let scripts (ingest, db:setup) exit as soon as they finish
   });
   return pool;
@@ -56,6 +52,20 @@ let runner: Runner | null = null;
 export const setRunner = (r: Runner | null) => (runner = r);
 export const q = <T = Record<string, unknown>>(text: string, params: unknown[] = []) =>
   (runner ? runner(text, params) : db().query(text, params).then((r) => r.rows)) as Promise<T[]>;
+/** Like q, but gives up after `ms` (for the search box, so it can say "try again" instead of hanging). Only searches
+ *  use this: page queries like the home page totals can be slow on a big table and must not fail. */
+export async function qTimed<T = Record<string, unknown>>(text: string, params: unknown[], ms: number): Promise<T[]> {
+  if (runner) return (await runner(text, params)) as T[];
+  const c = await db().connect();
+  try {
+    await c.query(`set statement_timeout = ${Math.max(1, Math.round(ms))}`);
+    return (await c.query(text, params)).rows as T[];
+  } finally {
+    await c.query("reset statement_timeout").catch(() => {});
+    c.release();
+  }
+}
+export const isTimeout = (e: unknown) => (e as { code?: string }).code === "57014" || /query read timeout|timeout/i.test(e instanceof Error ? e.message : "");
 
 type Row = {
   id: string; title: string; company: string; city: string; region?: string | null; country: string; mode: string; role: string; type: string; pay: string | null;
