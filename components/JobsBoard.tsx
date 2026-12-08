@@ -117,7 +117,8 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
     setFailed(false);
     const t = setTimeout(() => {
       p.set("limit", String(PAGE));
-      fetch(`/api/jobs?${p}`)
+      // Give up after 25 s and say so, rather than showing "Searching…" forever.
+      fetch(`/api/jobs?${p}`, { signal: AbortSignal.timeout(25_000) })
         .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
         .then((d: SearchResult) => id === req.current && setRes(d))
         // Never leave the previous (unfiltered) list on screen as if it were the answer.
@@ -182,7 +183,7 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
     setLoading(true);
     fetch(`/api/jobs?${p}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d: SearchResult) => setRes((x) => ({ total: d.total, jobs: [...x.jobs, ...d.jobs] })))
+      .then((d: SearchResult) => setRes((x) => ({ total: d.total, more: d.more, jobs: [...x.jobs, ...d.jobs] })))
       .catch(() => {})
       .finally(() => setLoading(false));
   }
@@ -335,7 +336,7 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
           ) : null)}
           <div className="results-bar" ref={resultsRef} aria-live="polite">
             <span>
-              <b>{loading ? "Searching…" : `${res.total.toLocaleString("en")} ${res.total === 1 ? "opening" : "openings"}`}</b>
+              <b>{loading ? "Searching…" : `${res.total.toLocaleString("en")}${res.more ? "+" : ""} ${res.total === 1 ? "opening" : "openings"}`}</b>
               {active.length > 0 && <> for {active.map((a, i) => <span key={i} className="rtag">{a}</span>)}</>}
             </span>
             {active.length > 0 && <button type="button" className="clear-all" onClick={clearAll}>Clear all</button>}
