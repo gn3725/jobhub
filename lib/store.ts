@@ -37,6 +37,8 @@ export interface Filters {
 export interface SearchResult {
   total: number;
   jobs: LiteJob[];
+  /** More than `total` jobs match (a word search stops counting at 10,000). */
+  more?: boolean;
 }
 export interface Overview {
   updatedAt: string | null;
@@ -136,7 +138,7 @@ export function searchRank(j: Job | LiteJob, terms: string[][]): number {
 
 /**
  * The matching rules (the database query mirrors them). Search words must be in the title, field, skills, company or
- * place; with `deep`, the summary counts too (used only when nothing else matches).
+ * place; with `deep`, the summary counts too (not used by site search).
  */
 export function matches(j: Job | LiteJob, f: Filters, deep = false): boolean {
   const terms = searchTerms(f.q);
@@ -257,6 +259,8 @@ function searchSql(f: Filters, deep: boolean, params: unknown[]): string | null 
   return parts.length ? `(${parts.join(" && ")})` : null;
 }
 
+const COUNT_CAP = 10000;
+
 export async function searchJobs(f: Filters): Promise<SearchResult> {
   const offset = f.offset ?? 0;
   const limit = f.limit ?? 60;
@@ -264,25 +268,34 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
   if (dbOn()) {
     try {
       if (f.q) await checkFts();
-      // Words in the title, field, skills, company or place; only if that finds nothing, also the summary.
-      let s = whereSql(f);
-      let [{ total }] = await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
-      if (s.rank && total === 0) {
-        s = whereSql(f, true);
-        [{ total }] = await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
-      }
+      // Words must be in the title, field, skills, company or place. The summary is never enough on its own: a job
+      // that only mentions "performance" and "marketing" somewhere in its text looks random to the person searching.
+      const started = Date.now();
+      const s = whereSql(f);
+      // A word search counts at most COUNT_CAP matches ("10,000+"): an exact count of a very common word is slow.
+      const counted = f.q
+        ? await q<{ total: number }>(`select count(*)::int as total from (select 1 from jobs ${s.w} limit ${COUNT_CAP + 1}) t`, s.params)
+        : await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
+      const total = Math.min(counted[0].total, COUNT_CAP);
       // Best matches first (words in the title count most), then newest or A–Z.
       const by = s.rank && f.sort !== "az" ? `ts_rank(fts, ${s.rank}) desc, ` : "";
       const rows = await q(`select ${LITE_COLS} from jobs ${s.w} order by ${by}${order}, id limit ${limit} offset ${offset}`, s.params);
-      return { total, jobs: rows.map((r) => toLiteRow(r as never)) };
+      const ms = Date.now() - started;
+      if (ms > 2000) console.warn(`Slow search ${ms} ms (${s.rank ? "word index" : "plain"}):`, JSON.stringify(f));
+      return { total, jobs: rows.map((r) => toLiteRow(r as never)), ...(counted[0].total > COUNT_CAP ? { more: true } : {}) };
     } catch (e) {
+      // A search that ran out of time: report it (the page says "try again") rather than switching the whole site
+      // to the small backup file.
+      if (f.q && (e as { code?: string }).code === "57014") {
+        console.warn("Search timed out:", JSON.stringify(f));
+        throw e;
+      }
       dbFailed(e);
     }
   }
   const jobs = getJobData().jobs;
-  let all = jobs.filter((j) => matches(j, f));
+  const all = jobs.filter((j) => matches(j, f));
   const terms = searchTerms(f.q);
-  if (terms.length && !all.length) all = jobs.filter((j) => matches(j, f, true));
   const sorted = [...all].sort((a, b) => (terms.length && f.sort !== "az" ? searchRank(a, terms) - searchRank(b, terms) : 0) || (f.sort === "az" ? a.title.localeCompare(b.title) : 0));
   return { total: all.length, jobs: sorted.slice(offset, offset + limit).map(toLite) };
 }

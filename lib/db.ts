@@ -42,6 +42,10 @@ export function db() {
     ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
     max: Number(process.env.DB_POOL_MAX) || 5,
     idleTimeoutMillis: 30_000,
+    // Wait at most 10 s for a free connection instead of forever.
+    connectionTimeoutMillis: 10_000,
+    // On the website, stop any query after 15 s so a page or search can't hang (the crawl runs without a limit).
+    ...(process.env.NEXT_RUNTIME ? { statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 15_000 } : {}),
     allowExitOnIdle: true, // let scripts (ingest, db:setup) exit as soon as they finish
   });
   return pool;
