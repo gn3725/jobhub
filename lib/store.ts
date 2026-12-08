@@ -43,7 +43,7 @@ export interface Filters {
 export interface SearchResult {
   total: number;
   jobs: LiteJob[];
-  /** More than `total` jobs match (a word search stops counting at 10,000). */
+  /** More than `total` jobs match (a word search stops counting at 1,000). */
   more?: boolean;
 }
 export interface Overview {
@@ -248,8 +248,16 @@ function whereSql(f: Filters, deep = false): { w: string; params: unknown[]; ran
     if (ands.length) where.push(`(${ands.join(" and ")}${orSkill()})`);
     return { w: where.length ? `where ${where.join(" and ")}` : "", params, rank: null };
   }
-  const rank = searchSql(f, deep, params);
-  if (rank) where.push(`(fts @@ ${rank}${orSkill()})`);
+  // The skill is matched inside the word index too (skills are in it, weight B), not as a separate "or skills && …":
+  // Postgres can't use the word index for such an "or" and read the whole table instead, which took over 20 s live.
+  // phraseto_tsquery splits the skill name the same way the index does; each word then gets weight B (field + skills).
+  const words = searchSql(f, deep, params);
+  const skillQ = skills.map((k) => {
+    params.push(k);
+    return `to_tsquery('simple', regexp_replace(phraseto_tsquery('english', $${params.length})::text, '''(\\s|$)', ''':B\\1', 'g'))`;
+  });
+  const rank = words && skillQ.length ? `(${[words, ...skillQ].join(" || ")})` : words;
+  if (rank) where.push(`fts @@ ${rank}`);
   return { w: where.length ? `where ${where.join(" and ")}` : "", params, rank };
 }
 
@@ -289,7 +297,7 @@ function searchSql(f: Filters, deep: boolean, params: unknown[]): string | null 
   return parts.length ? `(${parts.join(" && ")})` : null;
 }
 
-const COUNT_CAP = 10000;
+const COUNT_CAP = 1000;
 const SEARCH_MS = 20_000;
 
 export async function searchJobs(f: Filters): Promise<SearchResult> {
@@ -303,19 +311,26 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
       // that only mentions "performance" and "marketing" somewhere in its text looks random to the person searching.
       const started = Date.now();
       const s = whereSql(f);
-      // A word search counts at most COUNT_CAP matches ("10,000+"): an exact count of a very common word is slow.
-      // Word searches give up after 20 s (the page then says "try again"); other lists have no limit.
-      const run = <T,>(sql: string, p: unknown[]) => (f.q ? qTimed<T>(sql, p, SEARCH_MS) : q<T>(sql, p));
-      const counted = f.q
-        ? await run<{ total: number }>(`select count(*)::int as total from (select 1 from jobs ${s.w} limit ${COUNT_CAP + 1}) t`, s.params)
-        : await run<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
-      const total = Math.min(counted[0].total, COUNT_CAP);
-      // Best matches first (words in the title count most), then newest or A–Z.
-      const by = s.rank && f.sort !== "az" ? `ts_rank(fts, ${s.rank}) desc, ` : "";
-      const rows = await run<Record<string, unknown>>(`select ${LITE_COLS} from jobs ${s.w} order by ${by}${order}, id limit ${limit} offset ${offset}`, s.params);
-      const ms = Date.now() - started;
-      if (ms > 2000) console.warn(`Slow search ${ms} ms (${s.rank ? "word index" : "plain"}):`, JSON.stringify(f));
-      return { total, jobs: rows.map((r) => toLiteRow(r as never)), ...(counted[0].total > COUNT_CAP ? { more: true } : {}) };
+      if (f.q) {
+        // A word search reads at most COUNT_CAP matching jobs, once, and both counts and sorts those ("1,000+"). Every
+        // job read is a disk read on the live database, so reading all 30,000 jobs that say "marketing" (to count them
+        // and rank them) took over 20 s there. Best matches first (words in the title count most), then newest or A–Z.
+        // Gives up after 20 s (the page then says "try again").
+        const by = s.rank && f.sort !== "az" ? "r desc, " : "";
+        const rows = await qTimed<Record<string, unknown> & { n__: number }>(
+          `with m as materialized (select ${LITE_COLS}${s.rank ? `, ts_rank(fts, ${s.rank}) as r` : ""} from jobs ${s.w} limit ${COUNT_CAP + 1})
+           select *, (select count(*)::int from m) as n__ from m order by ${by}${order}, id limit ${limit} offset ${offset}`,
+          s.params,
+          SEARCH_MS,
+        );
+        const n = rows[0]?.n__ ?? offset;
+        const ms = Date.now() - started;
+        if (ms > 2000) console.warn(`Slow search ${ms} ms (${s.rank ? "word index" : "plain"}):`, JSON.stringify(f));
+        return { total: Math.min(n, COUNT_CAP), jobs: rows.map((r) => toLiteRow(r as never)), ...(n > COUNT_CAP ? { more: true } : {}) };
+      }
+      const [counted] = await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
+      const rows = await q<Record<string, unknown>>(`select ${LITE_COLS} from jobs ${s.w} order by ${order}, id limit ${limit} offset ${offset}`, s.params);
+      return { total: counted.total, jobs: rows.map((r) => toLiteRow(r as never)) };
     } catch (e) {
       // A search that ran out of time: report it (the page says "try again") rather than switching the whole site
       // to the small backup file.
