@@ -58,3 +58,5 @@ create index if not exists jobs_fts on jobs using gin (fts);
 -- The older substring indexes are no longer used by search.
 drop index if exists jobs_search;
 drop index if exists jobs_summary_search;
+-- Jobs tagged with a skill (a search for "ppc" finds jobs tagged "SEM / Google Ads").
+create index if not exists jobs_skills on jobs using gin (skills);

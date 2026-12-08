@@ -4,6 +4,7 @@ import { toLite, type LiteJob } from "./lite";
 import { getJobData } from "./jobs";
 import { hasDb, LITE_COLS, q, fromRow, toLiteRow } from "./db";
 import { AREAS, COUNTRIES } from "./places";
+import { SKILL_TERMS } from "./normalize";
 
 let dbBroken = false;
 /** Use the database when it's configured and working; otherwise fall back to data/jobs.json (e.g. before the first run creates the tables). */
@@ -91,6 +92,7 @@ const ALIASES: Record<string, string[]> = {
   ads: ["advertising", "ppc"],
   advertising: ["ads", "ppc"],
   ppc: ["pay per click", "paid search", "google ads"],
+  adwords: ["google ads", "ppc"],
   sem: ["search engine marketing", "paid search"],
   seo: ["search engine optimization", "search engine optimisation"],
   smm: ["social media"],
@@ -109,8 +111,20 @@ export function searchTerms(q?: string): string[][] {
   return searchWords(q).map((w) => [w, ...(ALIASES[w] ?? ALIASES[w.replace(/s$/, "")] ?? [])]);
 }
 
-/** Words of 3+ letters also match longer words that start with them; shorter ones ("ai", "hr", "go") only whole. */
-const prefixOk = (w: string) => w.length >= 3;
+/**
+ * Known skills the whole search names, by the skill's name or any word the skill tagger counts as a mention:
+ * "ppc", "paid search" and "adwords" all name "SEM / Google Ads"; "performance marketing" names "Growth marketing".
+ * Jobs tagged with that skill match even when the words themselves aren't in the title.
+ */
+const SKILL_WORDS: Record<string, string> = { sem: "SEM / Google Ads" };
+export function searchSkills(q?: string): string[] {
+  const s = (q || "").toLowerCase().replace(/[^\p{L}\p{N}+#./&]+/gu, " ").trim();
+  if (!s) return [];
+  return SKILL_TERMS.filter(([name, terms]) => name.toLowerCase() === s || terms.includes(s) || SKILL_WORDS[s] === name).map(([name]) => name);
+}
+
+/** Words of 4+ letters also match longer words that start with them; shorter ones ("seo", "ai", "hr") only whole. */
+const prefixOk = (w: string) => w.length >= 4;
 /** True when the text has the word (or phrase) at a word start. Plural "s" is optional, like the database's stemming. */
 function hasWord(text: string, alt: string): boolean {
   const toks = alt.split(" ");
@@ -151,7 +165,7 @@ export function matches(j: Job | LiteJob, f: Filters, deep = false): boolean {
     (!f.region || j.region === f.region) &&
     (!f.cities?.length || f.cities.includes(j.city)) &&
     (!f.skill || j.skills.includes(f.skill)) &&
-    (!terms.length || hasAll(deep ? fullText(j) : mainText(j), terms))
+    (!terms.length || hasAll(deep ? fullText(j) : mainText(j), terms) || searchSkills(f.q).some((k) => j.skills.includes(k)))
   );
 }
 
@@ -210,19 +224,27 @@ function whereSql(f: Filters, deep = false): { w: string; params: unknown[]; ran
   if (f.region) add("region = ?", f.region);
   if (f.cities?.length) add("city = any(?::text[])", f.cities);
   if (f.skill) add("? = any(skills)", f.skill);
+  // Jobs tagged with a skill the search names count too (see searchSkills).
+  const skills = searchSkills(f.q);
+  const orSkill = () => {
+    if (!skills.length) return "";
+    params.push(skills);
+    return ` or skills && $${params.length}::text[]`;
+  };
   if (!ftsOn) {
     // Until the database has the word index: each word as plain text in the title, company, place, field or skills.
-    for (const t of searchTerms(f.q)) {
+    const ands = searchTerms(f.q).map((t) => {
       const ors = t.map((w) => {
         params.push(`%${w}%`);
         return `search like $${params.length}`;
       });
-      where.push(`(${ors.join(" or ")})`);
-    }
+      return `(${ors.join(" or ")})`;
+    });
+    if (ands.length) where.push(`(${ands.join(" and ")}${orSkill()})`);
     return { w: where.length ? `where ${where.join(" and ")}` : "", params, rank: null };
   }
   const rank = searchSql(f, deep, params);
-  if (rank) where.push(`fts @@ ${rank}`);
+  if (rank) where.push(`(fts @@ ${rank}${orSkill()})`);
   return { w: where.length ? `where ${where.join(" and ")}` : "", params, rank };
 }
 
@@ -246,15 +268,18 @@ async function checkFts() {
  */
 function searchSql(f: Filters, deep: boolean, params: unknown[]): string | null {
   const weights = deep ? "" : "ABC";
-  const parts = searchTerms(f.q).map((t) => {
-    const text = t
+  // Part-of-a-word matching ("softw" -> "software") only on the words as written: on a stemmed word it would match far
+  // too much ("ads" stems to "ad", and "ad*" finds "administration").
+  const text = (t: string[], prefix: boolean) =>
+    t
       .map((alt) => {
         const toks = alt.split(" ");
-        return `(${toks.map((w, i) => `${w}:${i === toks.length - 1 && prefixOk(w) ? "*" : ""}${weights}`.replace(/:$/, "")).join(" <-> ")})`;
+        return `(${toks.map((w, i) => `${w}:${prefix && i === toks.length - 1 && prefixOk(w) ? "*" : ""}${weights}`.replace(/:$/, "")).join(" <-> ")})`;
       })
       .join(" | ");
-    params.push(text);
-    return `(to_tsquery('english', $${params.length}) || to_tsquery('simple', $${params.length}))`;
+  const parts = searchTerms(f.q).map((t) => {
+    params.push(text(t, false), text(t, true));
+    return `(to_tsquery('english', $${params.length - 1}) || to_tsquery('simple', $${params.length}))`;
   });
   return parts.length ? `(${parts.join(" && ")})` : null;
 }

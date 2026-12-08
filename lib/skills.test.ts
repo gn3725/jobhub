@@ -77,3 +77,12 @@ test("skillSlug makes clean, unique URLs", () => {
   assert.equal(skillSlug("SEM / Google Ads"), "sem-google-ads");
   assert.equal(skillSlug(".NET"), "net");
 });
+
+test("SEM / Google Ads needs real marketing context", () => {
+  assert.ok(!extractSkills("Analista de dados sem experiência prévia").includes("SEM / Google Ads"));
+  assert.ok(!extractSkills("Imaging specimens with SEM and light microscopy").includes("SEM / Google Ads"));
+  assert.ok(extractSkills("Own SEM and paid social campaigns").includes("SEM / Google Ads"));
+  assert.ok(extractSkills("Manage PPC budgets").includes("SEM / Google Ads"));
+  assert.ok(!refreshSkills({ title: "Analista Pleno", summary: "Vaga sem experiência", skills: ["SEM / Google Ads"] }).includes("SEM / Google Ads"));
+  assert.ok(refreshSkills({ title: "Senior Media Strategist", summary: "Plan budgets across channels.", skills: ["SEM / Google Ads"] }).includes("SEM / Google Ads"));
+});
