@@ -78,7 +78,7 @@ export const SKILL_TERMS: [string, string[]][] = [
   ["Figma", ["figma"]], ["UX research", ["ux research", "user research", "usability testing"]], ["UI design", ["ui design", "interaction design", "visual design"]],
   ["Prototyping", ["prototyping"]], ["Design systems", ["design system", "design systems"]], ["Adobe Creative Suite", ["photoshop", "illustrator", "adobe creative", "indesign"]],
   ["Video editing", ["video editing", "premiere pro", "after effects"]],
-  ["SEO", ["seo", "search engine optimization", "search engine optimisation"]], ["SEM / Google Ads", ["sem", "google ads", "ppc", "paid search", "adwords"]],
+  ["SEO", ["seo", "search engine optimization", "search engine optimisation"]], ["SEM / Google Ads", ["google ads", "ppc", "paid search", "adwords"]],
   ["Paid social", ["meta ads", "facebook ads", "paid social", "linkedin ads", "tiktok ads"]], ["Social media", ["social media"]], ["Content marketing", ["content marketing", "content strategy"]],
   ["Copywriting", ["copywriting", "copywriter"]], ["Email marketing", ["email marketing", "lifecycle marketing", "crm marketing"]], ["Marketing automation", ["marketing automation", "marketo", "braze", "klaviyo"]],
   ["Google Analytics", ["google analytics", "ga4"]], ["Growth marketing", ["growth marketing", "performance marketing"]], ["Brand marketing", ["brand marketing", "brand strategy"]],
@@ -101,6 +101,8 @@ export function extractSkills(text: string, tags: string[] | null = []): string[
   // "Go" and "R" are ordinary words, so they need context.
   if (/\b(golang|go(?= developer| engineer|,| and| or|\/|\)))/i.test(hay) || /\bGo\b(?![- ]to\b| through| beyond| further| live| ahead| above|-[Ll]ive)/.test(hay)) found.add("Go");
   if (/(^|[\s,(\/])R(?=[\s,)\/]|$)(?! &)/.test(hay) && /\b(statistic|data|analytics|python|sql)/i.test(hay)) found.add("R");
+  // "sem" is Portuguese for "without" and SEM is also a microscope: only upper-case SEM next to marketing words.
+  if (/\bSEM\b/.test(hay) && /\b(marketing|ppc|paid|campaigns?|ads|adwords|search engine)\b/i.test(hay)) found.add("SEM / Google Ads");
   if (/\bSwift(UI)?\b/.test(hay) && /\b(ios|xcode|apple|swiftui)\b/i.test(hay)) found.add("Swift");
   for (const [name, re] of SKILL_RE) {
     if (found.size >= MAX_SKILLS) break;
@@ -114,7 +116,10 @@ const AMBIGUOUS = new Set(["Go", "R", "Swift"]);
 
 /** Re-read a saved job's skills with the current skill list, keeping its earlier tags except the ambiguous ones. */
 export function refreshSkills(j: { title: string; summary?: string; skills: string[] }): string[] {
-  return extractSkills(`${j.title} ${j.summary ?? ""}`, j.skills.filter((s) => !AMBIGUOUS.has(s)));
+  const text = `${j.title} ${j.summary ?? ""}`;
+  // Older crawls tagged "SEM / Google Ads" from the Portuguese word "sem": drop it where nothing in the job is marketing.
+  const notMarketing = !/market|advertis|\bads?\b|ppc|paid|\bmedia\b|growth|campaign|brand|commerce|\bseo\b|search engine/i.test(text) && !/\bSEM\b/.test(text);
+  return extractSkills(text, j.skills.filter((s) => !AMBIGUOUS.has(s) && !(s === "SEM / Google Ads" && notMarketing)));
 }
 
 /** Split a free-form location like "Bengaluru, Karnataka, India" or "Remote - Europe" into city, state and country. */

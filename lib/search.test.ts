@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matches, searchRank, searchTerms, searchWords } from "./store";
+import { matches, searchRank, searchSkills, searchTerms, searchWords } from "./store";
 import type { LiteJob } from "./lite";
 
 const job = { title: "Performance Marketing Manager", company: "Acme", city: "Bangalore", region: "Karnataka", country: "India", role: "Marketing", skills: ["Google Ads", "SEO"], mode: "Hybrid" } as unknown as LiteJob;
@@ -53,4 +53,22 @@ test("jobs with every word in the title rank first", () => {
 test("punctuation separates words", () => {
   assert.deepEqual(searchWords('"paid ads",'), ["paid", "ads"]);
   assert.deepEqual(searchWords("front-end"), ["front", "end"]);
+});
+
+test("a search that names a known skill finds jobs tagged with it", () => {
+  assert.deepEqual(searchSkills("PPC"), ["SEM / Google Ads"]);
+  assert.deepEqual(searchSkills("paid search"), ["SEM / Google Ads"]);
+  assert.deepEqual(searchSkills("Google Ads"), ["SEM / Google Ads"]);
+  assert.deepEqual(searchSkills("performance marketing"), ["Growth marketing"]);
+  assert.deepEqual(searchSkills("marketing manager"), []);
+  const tagged = { ...job, title: "Media Strategist", role: "Marketing", skills: ["SEM / Google Ads"] } as unknown as LiteJob;
+  assert.equal(matches(tagged, { q: "paid search" }), true);
+  assert.equal(matches(tagged, { q: "adwords" }), true);
+  assert.equal(matches({ ...tagged, skills: ["Growth marketing"] } as LiteJob, { q: "performance marketing" }), true);
+});
+
+test("short words match whole only: seo is not Seoul", () => {
+  assert.equal(matches({ ...job, title: "Account Executive", city: "Seoul", skills: [] } as LiteJob, { q: "seo" }), false);
+  assert.equal(matches({ ...job, title: "Account Executive", skills: [] } as LiteJob, { q: "seo" }), false);
+  assert.equal(matches(job, { q: "seo" }), true);
 });
