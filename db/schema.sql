@@ -60,3 +60,15 @@ drop index if exists jobs_search;
 drop index if exists jobs_summary_search;
 -- Jobs tagged with a skill (a search for "ppc" finds jobs tagged "SEM / Google Ads").
 create index if not exists jobs_skills on jobs using gin (skills);
+-- Fast word search (lib/store.ts searchJobs): open jobs by title, and by title, skills and company. No summary, so a
+-- search is answered from the index and only the jobs shown are read from disk.
+create or replace function jobs_find_title(title text)
+returns tsvector language sql immutable parallel safe as $find$
+  select to_tsvector('english'::regconfig, coalesce(title, '')) || to_tsvector('simple'::regconfig, coalesce(title, ''))
+$find$;
+create or replace function jobs_find(title text, skills text[], company text)
+returns tsvector language sql immutable parallel safe as $find$
+  select jobs_find_title(title) || to_tsvector('english'::regconfig, coalesce(array_to_string(skills, ' '), '')) || to_tsvector('simple'::regconfig, coalesce(company, ''))
+$find$;
+create index if not exists jobs_find_title on jobs using gin (jobs_find_title(title)) where expired_at is null;
+create index if not exists jobs_find on jobs using gin (jobs_find(title, skills, company)) where expired_at is null;

@@ -214,7 +214,7 @@ export async function getOverview(): Promise<Overview> {
 }
 
 /** The SQL "where" clause for the filters (mirrors matches()). */
-function whereSql(f: Filters, deep = false): { w: string; params: unknown[]; rank: string | null } {
+function whereSql(f: Filters, deep = false): { w: string; params: unknown[]; rank: string | null; find?: { base: string; title: string; any: string } } {
   const where: string[] = [];
   const params: unknown[] = [];
   const add = (sql: string, v: unknown) => {
@@ -248,6 +248,17 @@ function whereSql(f: Filters, deep = false): { w: string; params: unknown[]; ran
     if (ands.length) where.push(`(${ands.join(" and ")}${orSkill()})`);
     return { w: where.length ? `where ${where.join(" and ")}` : "", params, rank: null };
   }
+  const fwords = f.q && findOn && !f.closed && !deep ? searchSql(f, true, params) : null;
+  if (fwords) {
+    // The fast indexes (db/schema.sql): the titles of open jobs, and their title, skills and company. A job tagged with
+    // a skill the search names matches through the skill's own words, which are in the second index.
+    const skillQ = skills.map((k) => {
+      params.push(k);
+      return `phraseto_tsquery('english', $${params.length})`;
+    });
+    const any = skillQ.length ? `(${[fwords, ...skillQ].join(" || ")})` : fwords;
+    return { w: "", params, rank: null, find: { base: where.join(" and "), title: `${FIND_TITLE} @@ ${fwords}`, any: `${FIND} @@ ${any}` } };
+  }
   // The skill is matched inside the word index too (skills are in it, weight B), not as a separate "or skills && …":
   // Postgres can't use the word index for such an "or" and read the whole table instead, which took over 20 s live.
   // phraseto_tsquery splits the skill name the same way the index does; each word then gets weight B (field + skills).
@@ -266,12 +277,19 @@ function whereSql(f: Filters, deep = false): { w: string; params: unknown[]; ran
  * deployed first keeps searching the old way instead of failing. Checked again every 10 minutes until it's there.
  */
 let ftsOn = false;
+/** Whether the database has the fast search index (jobs_find, db/schema.sql) yet. */
+let findOn = false;
 let ftsCheckedAt = 0;
+const FIND_TITLE = "jobs_find_title(title)";
+const FIND = "jobs_find(title, skills, company)";
 async function checkFts() {
-  if (ftsOn || Date.now() - ftsCheckedAt < 600_000) return;
+  if ((ftsOn && findOn) || Date.now() - ftsCheckedAt < 600_000) return;
   ftsCheckedAt = Date.now();
-  const [r] = await q<{ n: number }>("select count(*)::int as n from information_schema.columns where table_name = 'jobs' and column_name = 'fts'");
-  ftsOn = (r?.n ?? 0) > 0;
+  const [r] = await q<{ fts: boolean; find: boolean }>(
+    "select exists (select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'fts') as fts, (select count(*) from pg_indexes where tablename = 'jobs' and indexname in ('jobs_find', 'jobs_find_title')) = 2 as find",
+  );
+  ftsOn = !!r?.fts;
+  findOn = !!r?.find;
 }
 
 /**
@@ -298,6 +316,8 @@ function searchSql(f: Filters, deep: boolean, params: unknown[]): string | null 
 }
 
 const COUNT_CAP = 1000;
+/** With the fast index, a word search reads at most this many matching jobs ("300+"), so it stays quick on a slow disk. */
+const FIND_CAP = 300;
 const SEARCH_MS = 20_000;
 
 export async function searchJobs(f: Filters): Promise<SearchResult> {
@@ -311,6 +331,25 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
       // that only mentions "performance" and "marketing" somewhere in its text looks random to the person searching.
       const started = Date.now();
       const s = whereSql(f);
+      if (s.find) {
+        // The simple, fast search: at most FIND_CAP jobs with the words in the title, newest first among them, then
+        // (if there are fewer) jobs with them in the skills or company. Both come straight from the indexes, so only
+        // the jobs shown are read from disk. Count shows "300+" when there are more.
+        const { base, title, any } = s.find;
+        const and = base ? `${base} and ` : "";
+        const rows = await qTimed<Record<string, unknown> & { n__: number }>(
+          `with t as materialized (select ${LITE_COLS}, 1 as r from jobs where ${and}${title} limit ${FIND_CAP + 1}),
+           o as materialized (select ${LITE_COLS}, 0 as r from jobs where ${and}${any} and not (${title}) limit greatest(0, ${FIND_CAP + 1} - (select count(*) from t))),
+           m as (select * from t union all select * from o)
+           select *, (select count(*)::int from m) as n__ from m order by ${f.sort === "az" ? "" : "r desc, "}${order}, id limit ${limit} offset ${offset}`,
+          s.params,
+          SEARCH_MS,
+        );
+        const n = rows[0]?.n__ ?? offset;
+        const ms = Date.now() - started;
+        if (ms > 2000) console.warn(`Slow search ${ms} ms (fast index):`, JSON.stringify(f));
+        return { total: Math.min(n, FIND_CAP), jobs: rows.map((r) => toLiteRow(r as never)), ...(n > FIND_CAP ? { more: true } : {}) };
+      }
       if (f.q) {
         // A word search reads at most COUNT_CAP matching jobs, once, and both counts and sorts those ("1,000+"). Every
         // job read is a disk read on the live database, so reading all 30,000 jobs that say "marketing" (to count them
