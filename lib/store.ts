@@ -5,12 +5,15 @@ import { getJobData } from "./jobs";
 import { hasDb, isTimeout, LITE_COLS, q, qTimed, fromRow, toLiteRow } from "./db";
 import { AREAS, COUNTRIES } from "./places";
 import { SKILL_TERMS } from "./normalize";
+import { memo } from "./memo";
 
 let dbBroken = false;
 /** Use the database when it's configured and working; otherwise fall back to data/jobs.json (e.g. before the first run creates the tables). */
 function dbOn() {
   return hasDb() && !dbBroken;
 }
+/** False for a minute after a database failure, while pages use the backup file: such results must not be cached. */
+export const dbHealthy = () => !dbBroken;
 function dbFailed(e: unknown) {
   // A slow query isn't a broken database: don't switch the whole site to the small backup file for it.
   if (isTimeout(e)) {
@@ -174,24 +177,29 @@ export function matches(j: Job | LiteJob, f: Filters, deep = false): boolean {
   );
 }
 
+/** The site-wide totals: three passes over the whole jobs table, so they are kept for 10 minutes (every page uses them). */
+const dbOverview = memo(10 * 60_000, async (): Promise<Overview> => {
+  const [s] = await q<{ open: number; expired: number; remote: number; updated: string | null }>(
+    "select count(*) filter (where expired_at is null)::int as open, count(*) filter (where expired_at is not null)::int as expired, count(*) filter (where expired_at is null and mode = 'Remote')::int as remote, max(last_seen) as updated from jobs",
+  );
+  const countries = countryList(new Map((await q<{ country: string; n: number }>("select country, count(*)::int as n from jobs where expired_at is null group by country")).map((r) => [r.country, r.n])));
+  const roles = (await q<{ role: string }>("select role from jobs where expired_at is null group by role order by role")).map((r) => r.role);
+  return {
+    updatedAt: s.updated ? new Date(s.updated).toISOString() : null,
+    isSample: false,
+    open: s.open,
+    expired: s.expired,
+    remotePct: s.open ? Math.round((100 * s.remote) / s.open) : 0,
+    countries,
+    countryCount: countries.filter((c) => COUNTRIES.has(c.name)).length,
+    roles,
+  };
+});
+
 export async function getOverview(): Promise<Overview> {
   if (dbOn()) {
     try {
-      const [s] = await q<{ open: number; expired: number; remote: number; updated: string | null }>(
-        "select count(*) filter (where expired_at is null)::int as open, count(*) filter (where expired_at is not null)::int as expired, count(*) filter (where expired_at is null and mode = 'Remote')::int as remote, max(last_seen) as updated from jobs",
-      );
-      const countries = countryList(new Map((await q<{ country: string; n: number }>("select country, count(*)::int as n from jobs where expired_at is null group by country")).map((r) => [r.country, r.n])));
-      const roles = (await q<{ role: string }>("select role from jobs where expired_at is null group by role order by role")).map((r) => r.role);
-      return {
-        updatedAt: s.updated ? new Date(s.updated).toISOString() : null,
-        isSample: false,
-        open: s.open,
-        expired: s.expired,
-        remotePct: s.open ? Math.round((100 * s.remote) / s.open) : 0,
-        countries,
-        countryCount: countries.filter((c) => COUNTRIES.has(c.name)).length,
-        roles,
-      };
+      return await dbOverview();
     } catch (e) {
       dbFailed(e);
     }
@@ -468,11 +476,13 @@ const inSitemap = (j: Job, now = Date.now()) => !j.expiredAt || now - Date.parse
 const lastmodOf = (j: Pick<Job, "postedAt" | "lastSeen" | "expiredAt">) => j.expiredAt ?? j.lastSeen ?? j.postedAt;
 
 /** strict: fail rather than count the backup file when the database is down (the sitemap index). */
+/** Counted at most once an hour: Google asks for the sitemap index often, and the count reads the whole table. */
+const dbSitemapCount = memo(3600_000, async () => (await q<{ n: number }>(`select count(*)::int as n from jobs where ${SITEMAP_WHERE}`))[0].n);
+
 export async function sitemapJobCount(strict = false): Promise<number> {
   if (strict ? hasDb() : dbOn()) {
     try {
-      const [r] = await q<{ n: number }>(`select count(*)::int as n from jobs where ${SITEMAP_WHERE}`);
-      return r.n;
+      return await dbSitemapCount();
     } catch (e) {
       if (strict) strictFail(e);
       dbFailed(e);
