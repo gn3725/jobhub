@@ -1,7 +1,8 @@
 // Landing pages for a city or a state/province, and for a field or skill in a country, state or city ("Python jobs in Bengaluru").
 // Only combinations with at least MIN_LANDING_JOBS open jobs are linked, indexed and listed in the sitemap,
 // so search engines never see thin or empty pages. Smaller ones still open (marked noindex); empty ones 404.
-import { placeRows, type Filters, type PlaceRow } from "./store";
+import { dbHealthy, placeRows, type Filters, type PlaceRow } from "./store";
+import { memo } from "./memo";
 import { AREAS, COUNTRIES } from "./places";
 import { ALL_SKILLS, skillSlug } from "./skills";
 import { slugify } from "./seo";
@@ -175,16 +176,8 @@ export function buildIndex(roles: PlaceRow[], skills: PlaceRow[]): LandingIndex 
   };
 }
 
-let cache: { at: number; p: Promise<LandingIndex> } | null = null;
-/** The landing index, rebuilt at most once an hour per server instance. */
-export function landingIndex(): Promise<LandingIndex> {
-  if (!cache || Date.now() - cache.at > 3600_000) {
-    const p = placeRows().then(({ roles, skills }) => buildIndex(roles, skills));
-    cache = { at: Date.now(), p };
-    p.catch(() => (cache = null));
-  }
-  return cache.p;
-}
+/** The landing index, rebuilt at most once an hour per server instance (the old one is served while it rebuilds). */
+export const landingIndex: () => Promise<LandingIndex> = memo(3600_000, () => placeRows().then(({ roles, skills }) => buildIndex(roles, skills)), dbHealthy);
 
 export const countOf = (ix: LandingIndex, f: Facet) => (f.city || f.region || f.country || f.role || f.skill ? ix.counts.get(comboKey(f)) ?? 0 : 0);
 
