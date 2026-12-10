@@ -26,4 +26,12 @@ export interface InterviewRole {
   /** Short prep tips specific to the role. */
   tips: string[];
   questions: InterviewQuestion[];
+  /** Extra search phrases for the page's keywords, e.g. "Meta Ads interview questions". */
+  keywords?: string[];
+  /** Practice tasks and checklists shown after the questions. */
+  practice?: { title: string; body: string }[];
+  /** Official pages to keep up to date, shown after the practice section. */
+  resources?: { name: string; href: string }[];
+  /** A short note under the guide, such as when it was last checked. */
+  note?: string;
 }
