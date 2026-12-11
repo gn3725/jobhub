@@ -10,15 +10,16 @@ import type { InterviewQuestion, InterviewRole, QuestionKind } from "./types";
 
 export type { InterviewQuestion, InterviewRole, QuestionKind } from "./types";
 import { GROWTH_ROLES } from "./growth";
+import { POPULAR_OTHER, POPULAR_TECH } from "./popular";
 
 export { COUNTRY_GUIDES, type CountryGuide } from "./countries";
 
 /** A role with its extra practice questions merged in. */
 const withMore = (r: InterviewRole): InterviewRole => ({ ...r, questions: [...r.questions, ...(MORE[r.slug] ?? [])] });
-const TECH = [...ENGINEERING, ...MORE_TECH.filter((r) => r.field === "Engineering")].map(withMore);
+const TECH = [...ENGINEERING, ...MORE_TECH.filter((r) => r.field === "Engineering"), ...POPULAR_TECH].map(withMore);
 const DATA_AI = [...DATA, ...MORE_TECH.filter((r) => r.field === "Data & AI")].map(withMore);
 const BUSINESS_ROLES = BUSINESS.map(withMore);
-const OTHER = INDUSTRIES.map(withMore);
+const OTHER = [...INDUSTRIES, ...POPULAR_OTHER].map(withMore);
 
 const GROWTH = GROWTH_ROLES.map(withMore);
 

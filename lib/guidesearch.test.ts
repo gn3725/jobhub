@@ -25,6 +25,15 @@ test("common searches land on the right guide or skill", () => {
     ["staff nurse", "/interview-questions/nurse"],
     ["software tester", "/interview-questions/qa-engineer"],
     ["Data analyst", "/interview-questions/data-analyst"],
+    ["react js interview questions", "/interview-questions/react-developer"],
+    ["c# developer", "/interview-questions/dotnet-developer"],
+    ["asp.net", "/interview-questions/dotnet-developer"],
+    ["sap fico", "/interview-questions/sap-consultant"],
+    ["medical coding", "/interview-questions/medical-coder"],
+    ["pharmacy", "/interview-questions/pharmacist"],
+    ["bank relationship manager", "/interview-questions/relationship-manager"],
+    ["retail store manager", "/interview-questions/store-manager"],
+    ["electrical engineer", "/interview-questions/electrical-engineer"],
   ];
   for (const [q, href] of cases) assert.equal(top(q), href, q);
 });

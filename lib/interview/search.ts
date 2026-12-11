@@ -44,6 +44,14 @@ export const ROLE_ALIASES: Record<string, string[]> = {
   "teacher": ["tutor", "lecturer", "faculty", "school teacher", "educator"],
   "nurse": ["nursing", "staff nurse", "registered nurse", "rn"],
   "mechanical-engineer": ["mechanical", "design engineer", "production engineer", "autocad", "solidworks"],
+  "react-developer": ["react", "reactjs", "react js", "next js", "nextjs", "redux"],
+  "dotnet-developer": ["dotnet", "dot net", "csharp", "c sharp", "asp net", "asp dotnet", "asp net core", "net core", "dotnet core"],
+  "sap-consultant": ["sap", "sap fico", "sap mm", "sap sd", "sap abap", "s4 hana", "s 4hana", "erp consultant"],
+  "electrical-engineer": ["electrical", "electrical maintenance", "power engineer", "electrician", "eee"],
+  "relationship-manager": ["rm", "bank", "banking", "personal banker", "wealth manager", "branch banking", "bank po", "credit card sales"],
+  "medical-coder": ["medical coding", "cpc", "icd 10", "medical billing", "rcm", "ar caller"],
+  "pharmacist": ["pharmacy", "chemist", "clinical pharmacist", "b pharm", "d pharm"],
+  "store-manager": ["retail", "retail manager", "shop manager", "store", "floor manager", "sales associate", "retail sales"],
   "civil-engineer": ["civil", "site engineer", "structural engineer", "construction"],
   "administrative-assistant": ["admin", "office assistant", "receptionist", "executive assistant", "data entry", "back office"],
 };
@@ -61,7 +69,7 @@ export const normalize = (s: string) =>
     .toLowerCase()
     .replace(/c\+\+/g, "cpp")
     .replace(/c#/g, "csharp")
-    .replace(/\.net/g, "dotnet")
+    .replace(/\.net\b/g, " dotnet")
     .replace(/[^a-z0-9&]+/g, " ")
     .trim();
 
