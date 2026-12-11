@@ -194,6 +194,9 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
           New to {f.skill}? See <Link href={`/skills/${skillSlug(f.skill)}`}>how demand for {f.skill} is changing and free places to learn it</Link>.
         </p>
       )}
+      <p className="landing-learn">
+        Applying? Make your resume stand out with our <Link href="/resume">free resume builder</Link>: no sign-up, an <Link href="/resume/ats-resume-builder">ATS-friendly design</Link> for job portals, and a PDF in minutes.
+      </p>
       <h2 className="browse-h">Questions</h2>
       <div className="faq">
         {faq.map((x) => (

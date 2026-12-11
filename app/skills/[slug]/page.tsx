@@ -132,6 +132,11 @@ export default async function SkillPage({ params }: Props) {
             </ul>
             <Link className="btn" href={`/?q=${encodeURIComponent(r.name)}`}>See {r.jobs.toLocaleString("en")} {r.name} jobs →</Link>
             <p className="note">Links go to other sites. Free means free to learn; some offer a paid certificate.</p>
+            <div className="iq-cta">
+              <b>Put {r.name} on your resume</b>
+              <p>Add it to your skills and get a fresh, ATS-friendly resume as a PDF. Free, no sign-up.</p>
+              <Link className="btn" href="/resume">Open the free resume builder</Link>
+            </div>
           </aside>
         </div>
       </div>

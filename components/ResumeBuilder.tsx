@@ -42,7 +42,8 @@ function paginate(el: HTMLElement) {
   }
 }
 
-export default function ResumeBuilder() {
+/** `start`: design to open with (e.g. "ats" on the ATS guide page); otherwise the last one used, or one of a kind. */
+export default function ResumeBuilder({ start }: { start?: string } = {}) {
   const [text, setText] = useState(SAMPLE);
   // While someone types in the fields view we keep their raw values here, so a cleared
   // box stays empty instead of snapping back. The preview always reads the text.
@@ -71,7 +72,8 @@ export default function ResumeBuilder() {
       s = JSON.parse(localStorage.getItem(KEY) || "null");
     } catch {}
     if (s?.text) setText(s.text);
-    if (s?.tpl && ALL_IDS.includes(s.tpl)) setTpl(s.tpl);
+    if (start && ALL_IDS.includes(start)) setTpl(start as TemplateId);
+    else if (s?.tpl && ALL_IDS.includes(s.tpl)) setTpl(s.tpl);
     if (s && "acc" in s) setAcc(s.acc ?? null);
     setSeed(typeof s?.seed === "number" ? s.seed : randomSeed());
   }, []);

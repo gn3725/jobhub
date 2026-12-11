@@ -177,8 +177,8 @@ export default async function JobPage({ params }: Props) {
             </div>
             <div className="promo-card">
               <b>Refresh your resume first</b>
-              <span>Upload it and get a clean new design in a minute. Free, no sign-up.</span>
-              <Link href="/resume">Open resume builder →</Link>
+              <span>Upload it and get a clean new design in a minute, or an <Link href="/resume/ats-resume-builder">ATS-friendly resume</Link> for job portals. Free, no sign-up.</span>
+              <Link href="/resume">Open the free resume builder →</Link>
             </div>
             {!job.expiredAt && <AdSlot slot={AD_SLOTS.side} format="rectangle" className="ad-side" />}
           </aside>

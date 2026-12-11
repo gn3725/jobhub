@@ -6,6 +6,7 @@ import { countryCounts, roleCounts } from "./browse";
 import { abs } from "./site";
 import { countryPath, rolePath } from "./seo";
 import { indexablePages, landingIndex } from "./landing";
+import { RESUME_BASE, RESUME_GUIDES, RESUME_UPDATED, guidePath } from "./resumeGuides";
 import { INTERVIEW_BASE, INTERVIEW_COUNTRIES_PATH, INTERVIEW_ROLES, interviewPath } from "./interview";
 
 /** Jobs per sitemap file (the limit is 50,000; smaller files are quicker to build and fetch). */
@@ -35,13 +36,15 @@ export async function pagesSitemap(): Promise<string> {
   const skills = trends(stats as unknown as SkillStats).rows;
   return urlset([
     { loc: abs("/"), lastmod: today, changefreq: "daily", priority: 1 },
+    // The free resume builder is the site's main draw from search, so it and its guides sit right after the home page.
+    { loc: abs(RESUME_BASE), lastmod: RESUME_UPDATED, changefreq: "weekly", priority: 1 },
+    ...RESUME_GUIDES.map((g) => ({ loc: abs(guidePath(g)), lastmod: RESUME_UPDATED, changefreq: "weekly", priority: 0.9 })),
     { loc: abs("/jobs"), lastmod: today, changefreq: "daily", priority: 0.9 },
     { loc: abs("/remote-jobs"), lastmod: today, changefreq: "daily", priority: 0.9 },
     ...roles.map((r) => ({ loc: abs(rolePath(r.name)), lastmod: today, changefreq: "daily", priority: 0.8 })),
     ...countries.map((c) => ({ loc: abs(countryPath(c.name)), lastmod: today, changefreq: "daily", priority: 0.8 })),
     { loc: abs("/skills"), lastmod: today, changefreq: "weekly", priority: 0.7 },
     ...skills.map((s) => ({ loc: abs(`/skills/${skillSlug(s.name)}`), changefreq: "weekly", priority: 0.6 })),
-    { loc: abs("/resume"), changefreq: "monthly", priority: 0.7 },
     { loc: abs(INTERVIEW_BASE), changefreq: "monthly", priority: 0.7 },
     { loc: abs(INTERVIEW_COUNTRIES_PATH), changefreq: "monthly", priority: 0.6 },
     ...INTERVIEW_ROLES.map((r) => ({ loc: abs(interviewPath(r)), changefreq: "monthly", priority: 0.6 })),
