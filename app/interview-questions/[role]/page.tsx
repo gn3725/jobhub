@@ -37,7 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: `${r.questions.length} common ${r.title} interview questions with short sample answers, prep tips and open ${r.title} jobs. Free, no sign-up.`,
     path: interviewPath(r),
     type: "article",
-    keywords: [`${r.title} interview questions`, `${r.title} interview questions and answers`, `${r.title} interview preparation`, `${r.title} interview tips`, `${r.query} jobs`],
+    keywords: [...(r.keywords ?? []), `${r.title} interview questions`, `${r.title} interview questions and answers`, `${r.title} interview preparation`, `${r.title} interview tips`, `${r.query} jobs`],
   });
 }
 
@@ -111,6 +111,31 @@ export default async function InterviewRolePage({ params }: Props) {
                 </ol>
               </div>
             ))}
+
+            {r.practice?.length ? (
+              <div id="practice" className="iq-group">
+                <h2 className="browse-h">Practise before the interview</h2>
+                <ul className="iq-list iq-plain">
+                  {r.practice.map((x) => (
+                    <li key={x.title} className="iq-item">
+                      <h3>{x.title}</h3>
+                      <p>{x.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {r.resources?.length ? (
+              <>
+                <h2 className="browse-h">Official resources to stay current</h2>
+                <ul className="browse-grid">
+                  {r.resources.map((x) => (
+                    <li key={x.href}><a href={x.href} target="_blank" rel="noopener noreferrer">{x.name}</a></li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {r.note && <p className="iq-note">{r.note}</p>}
 
             <AdSlot slot={AD_SLOTS.article} />
 
