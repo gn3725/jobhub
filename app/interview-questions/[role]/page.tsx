@@ -7,6 +7,11 @@ import JobCard from "@/components/JobCard";
 import { AD_SLOTS, abs } from "@/lib/site";
 import { breadcrumbLd, ldJson, rolePath } from "@/lib/seo";
 import { searchJobs } from "@/lib/store";
+import GuideSearch from "@/components/GuideSearch";
+import { guideIndex, POPULAR_GUIDES } from "@/lib/guideIndex";
+import stats from "@/data/skill-stats.json";
+import { skillSlug, trends, type SkillStats } from "@/lib/skills";
+import { growthLabel, monthName } from "@/lib/skillfmt";
 import {
   GENERAL_TIPS,
   INTERVIEW_BASE,
@@ -50,12 +55,22 @@ async function openJobs(q: string) {
   }
 }
 
+/** This month's demand for the skills the role's interviews test, counted from open jobs on the site. */
+function skillDemand(skills: string[]) {
+  const t = trends(stats as unknown as SkillStats);
+  const rows = skills.map((name) => t.rows.find((x) => x.name === name)).filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => b.jobs - a.jobs);
+  return { month: t.month, rows, max: Math.max(1, ...rows.map((x) => x.jobs)) };
+}
+
 export default async function InterviewRolePage({ params }: Props) {
   const r = interviewRole((await params).role);
   if (!r) notFound();
   const { total, jobs } = await openJobs(r.query);
   const groups = questionsByKind(r);
   const path = interviewPath(r);
+  const demand = skillDemand(r.skills);
+  const index = guideIndex();
+  const popular = POPULAR_GUIDES.map((s) => index.find((d) => d.href === `${INTERVIEW_BASE}/${s}`)).filter((d): d is NonNullable<typeof d> => !!d && d.href !== path);
   let n = 0;
 
   const ld = [
@@ -104,13 +119,18 @@ export default async function InterviewRolePage({ params }: Props) {
                     return (
                       <li key={x.q} className="iq-item">
                         <h3><span className="iq-n" aria-hidden="true">{n}</span>{x.q}</h3>
-                        <p><b>Sample answer: </b>{x.a}</p>
+                        {x.reported && <span className="iq-real">Asked in real interviews</span>}
+                        <p><b>{x.reported ? "How you could answer: " : "Sample answer: "}</b>{x.a}</p>
                       </li>
                     );
                   })}
                 </ol>
               </div>
             ))}
+
+            {r.questions.some((x) => x.reported) && (
+              <p className="iq-src">Questions marked “Asked in real interviews” come from public reports by candidates, reworded. The answers are our own sample answers, written in the first person.</p>
+            )}
 
             <AdSlot slot={AD_SLOTS.article} />
 
@@ -136,6 +156,7 @@ export default async function InterviewRolePage({ params }: Props) {
           </div>
 
           <aside className="side iq-side">
+            <GuideSearch index={index} popular={popular} variant="side" label="Find another role" placeholder="e.g. Google Ads, nurse, Java" />
             <h3>Before the interview</h3>
             <ul className="iq-tips">
               {r.tips.map((t) => <li key={t}>{t}</li>)}
@@ -145,6 +166,23 @@ export default async function InterviewRolePage({ params }: Props) {
             <div className="learn">
               {skillLinks(r).map((s) => (s.href ? <Link key={s.name} href={s.href}>{s.name}</Link> : <span key={s.name} className="iq-skill">{s.name}</span>))}
             </div>
+            {demand.rows.length > 0 && (
+              <>
+                <h3>How much employers want these skills</h3>
+                <ul className="iq-demand">
+                  {demand.rows.slice(0, 6).map((x) => (
+                    <li key={x.name}>
+                      <div>
+                        <Link href={`/skills/${skillSlug(x.name)}`}>{x.name}</Link>
+                        <span className="muted">{x.jobs.toLocaleString("en")} jobs{x.growth !== null ? ` · ${growthLabel(x.growth)}` : ""}</span>
+                      </div>
+                      <span className="bar"><i style={{ width: `${Math.max(3, (100 * x.jobs) / demand.max)}%` }} /></span>
+                    </li>
+                  ))}
+                </ul>
+                <small className="muted">Open jobs on the site that mention each skill, {monthName(demand.month)}.</small>
+              </>
+            )}
             <div className="iq-cta">
               <b>Make your resume match the job</b>
               <p>Upload your old resume and get a fresh, ATS-friendly design as a PDF. Free, no sign-up.</p>
