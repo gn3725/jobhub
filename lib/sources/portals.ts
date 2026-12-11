@@ -122,8 +122,14 @@ export async function fetchMuse(pages = 40): Promise<Job[]> {
   return out;
 }
 
-/* DevITjobs UK: public XML job feed https://devitjobs.uk/job_feed.xml (tech jobs in the UK). */
-export function parseDevIT(xml: string): Job[] {
+/* DevITjobs UK and its sister boards: public XML job feeds at /job_feed.xml (tech jobs). Same format on every site. */
+export interface DevITSite { host: string; source: string; country: string; prefix: string }
+export const DEVIT_SITES: DevITSite[] = [
+  { host: "devitjobs.uk", source: "DevITjobs UK", country: "United Kingdom", prefix: "devit" },
+  { host: "germantechjobs.de", source: "GermanTechJobs", country: "Germany", prefix: "gtj" },
+  { host: "swissdevjobs.ch", source: "SwissDevJobs", country: "Switzerland", prefix: "sdj" },
+];
+export function parseDevIT(xml: string, site: DevITSite = DEVIT_SITES[0]): Job[] {
   const tag = (b: string, t: string) => decodeEntities((b.match(new RegExp(`<${t}>([\\s\\S]*?)</${t}>`, "i"))?.[1] ?? "").replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, "").trim());
   return [...xml.matchAll(/<job[\s>][\s\S]*?<\/job>/gi)].map(([b]) => {
     const url = tag(b, "link") || tag(b, "url");
@@ -137,17 +143,17 @@ export function parseDevIT(xml: string): Job[] {
     const [d, mo, y] = tag(b, "pubdate").split(".").map(Number);
     const posted = y ? new Date(Date.UTC(y, mo - 1, d)).toISOString() : new Date().toISOString();
     return withDetails({
-      id: `devit-${tag(b, "id").replace(/[^a-z0-9]+/gi, "-").slice(-40)}`, title, company: tag(b, "company") || tag(b, "company-name") || "—", city: mode === "Remote" ? "Remote" : city, ...(region ? { region } : {}),
-      country: "United Kingdom", mode, role: classifyRole(title), type: tag(b, "jobtype") || tag(b, "job-type") || "Full Time", pay: tag(b, "salary") || null, postedAt: posted,
-      source: "DevITjobs UK", url, skills: extractSkills(text), summary: summarize(text),
+      id: `${site.prefix}-${tag(b, "id").replace(/[^a-z0-9]+/gi, "-").slice(-40)}`, title, company: tag(b, "company") || tag(b, "company-name") || "—", city: mode === "Remote" ? "Remote" : city, ...(region ? { region } : {}),
+      country: site.country, mode, role: classifyRole(title), type: tag(b, "jobtype") || tag(b, "job-type") || "Full Time", pay: tag(b, "salary") || null, postedAt: posted,
+      source: site.source, url, skills: extractSkills(text), summary: summarize(text),
     }, raw);
   }).filter((j): j is Job => !!j);
 }
-export async function fetchDevIT(): Promise<Job[]> {
-  const res = await fetch("https://devitjobs.uk/job_feed.xml", { headers: { "User-Agent": "JobhubBot/0.1 (+https://jobhub-rho-eight.vercel.app)" }, signal: AbortSignal.timeout(60000) });
-  if (!res.ok) throw new Error(`${res.status} for DevITjobs feed`);
+export async function fetchDevIT(site: DevITSite = DEVIT_SITES[0]): Promise<Job[]> {
+  const res = await fetch(`https://${site.host}/job_feed.xml`, { headers: { "User-Agent": "UrJobHubBot/0.1 (+https://urjobhub.com)" }, signal: AbortSignal.timeout(60000) });
+  if (!res.ok) throw new Error(`${res.status} for ${site.source} feed`);
   const cutoff = Date.now() - 60 * 86400000; // the feed also carries old postings
-  return parseDevIT(await res.text()).filter((j) => Date.parse(j.postedAt) >= cutoff);
+  return parseDevIT(await res.text(), site).filter((j) => Date.parse(j.postedAt) >= cutoff);
 }
 
 /* IndianAPI Jobs (https://jobs.indianapi.in/jobs): Indian jobs, key in the INDIANAPI_KEY secret.
