@@ -9,6 +9,7 @@ import { MORE } from "./more";
 import type { InterviewQuestion, InterviewRole, QuestionKind } from "./types";
 
 export type { InterviewQuestion, InterviewRole, QuestionKind } from "./types";
+import { GROWTH_ROLES } from "./growth";
 
 export { COUNTRY_GUIDES, type CountryGuide } from "./countries";
 
@@ -19,7 +20,9 @@ const DATA_AI = [...DATA, ...MORE_TECH.filter((r) => r.field === "Data & AI")].m
 const BUSINESS_ROLES = BUSINESS.map(withMore);
 const OTHER = INDUSTRIES.map(withMore);
 
-export const INTERVIEW_ROLES: InterviewRole[] = [...TECH, ...DATA_AI, ...BUSINESS_ROLES, ...OTHER];
+const GROWTH = GROWTH_ROLES.map(withMore);
+
+export const INTERVIEW_ROLES: InterviewRole[] = [...TECH, ...DATA_AI, ...BUSINESS_ROLES, ...GROWTH, ...OTHER];
 export const INTERVIEW_COUNTRIES_PATH = "/interview-questions/by-country";
 
 export const INTERVIEW_BASE = "/interview-questions";
@@ -31,6 +34,7 @@ export const INTERVIEW_GROUPS: { name: string; roles: InterviewRole[] }[] = [
   { name: "Software and engineering", roles: TECH },
   { name: "Data and AI", roles: DATA_AI },
   { name: "Product, design and business", roles: BUSINESS_ROLES },
+  { name: "Ads, social media, sales and IT support", roles: GROWTH },
   { name: "Healthcare, education, engineering and services", roles: OTHER },
 ];
 

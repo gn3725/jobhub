@@ -4,6 +4,8 @@ import { pageMeta } from "@/lib/meta";
 import AdSlot from "@/components/AdSlot";
 import { AD_SLOTS, abs } from "@/lib/site";
 import { breadcrumbLd, ldJson } from "@/lib/seo";
+import GuideSearch from "@/components/GuideSearch";
+import { guideIndex, POPULAR_GUIDES } from "@/lib/guideIndex";
 import { COMMON_QUESTIONS, COUNTRY_GUIDES, INTERVIEW_BASE, INTERVIEW_COUNTRIES_PATH, INTERVIEW_GROUPS, INTERVIEW_ROLES, interviewPath } from "@/lib/interview";
 
 export const metadata: Metadata = pageMeta({
@@ -16,6 +18,8 @@ export const metadata: Metadata = pageMeta({
 const total = INTERVIEW_ROLES.reduce((a, r) => a + r.questions.length, 0);
 
 export default function InterviewIndexPage() {
+  const index = guideIndex();
+  const popular = POPULAR_GUIDES.map((s) => index.find((d) => d.href === `${INTERVIEW_BASE}/${s}`)).filter((d): d is NonNullable<typeof d> => !!d);
   const ld = [
     breadcrumbLd([{ name: "Interview questions", path: INTERVIEW_BASE }]),
     {
@@ -38,17 +42,18 @@ export default function InterviewIndexPage() {
   return (
     <>
       {ld.map((d, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(d) }} />)}
-      <section className="ohero wrap">
+      <section className="ohero wrap ohero-job">
         <div className="in">
           <h1>Interview questions and answers</h1>
           <p>
-            Pick your role to see the questions interviewers ask most, with a short sample answer for each and tips to prepare. {total} questions across {INTERVIEW_ROLES.length} roles,
+            Search or pick your role to see the questions interviewers ask most, with a short sample answer for each and tips to prepare. {total} questions across {INTERVIEW_ROLES.length} roles,
             next to the open jobs for that role. Free to read, no sign-up.
           </p>
         </div>
       </section>
       <section className="wrap">
         <div className="in">
+          <GuideSearch index={index} popular={popular} />
           <div className="iq-world">
             <div>
               <b>Interviewing in another country?</b>
