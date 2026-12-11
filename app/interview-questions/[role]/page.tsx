@@ -119,13 +119,18 @@ export default async function InterviewRolePage({ params }: Props) {
                     return (
                       <li key={x.q} className="iq-item">
                         <h3><span className="iq-n" aria-hidden="true">{n}</span>{x.q}</h3>
-                        <p><b>Sample answer: </b>{x.a}</p>
+                        {x.reported && <span className="iq-real">Asked in real interviews</span>}
+                        <p><b>{x.reported ? "How you could answer: " : "Sample answer: "}</b>{x.a}</p>
                       </li>
                     );
                   })}
                 </ol>
               </div>
             ))}
+
+            {r.questions.some((x) => x.reported) && (
+              <p className="iq-src">Questions marked “Asked in real interviews” come from public reports by candidates, reworded. The answers are our own sample answers, written in the first person.</p>
+            )}
 
             <AdSlot slot={AD_SLOTS.article} />
 
