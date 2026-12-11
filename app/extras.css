@@ -118,3 +118,10 @@
 .iq-world{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:18px 20px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--line,#dfe7f5);margin:0 0 28px}
 .iq-world b{font:800 18px/1.3 Manrope,sans-serif}
 .iq-world p{margin:4px 0 0;color:var(--muted,#4b5a78)}
+/* Free resume guide pages (/resume/<guide>) */
+.rg-body{max-width:820px;margin:28px 0 8px}
+.rg-body p,.rg-body li{color:var(--ink,#0b1a3a);line-height:1.65;font-size:16px}
+.rg-body ul{margin:0 0 20px;padding-left:20px;display:grid;gap:6px}
+.rg-body p{margin:0 0 14px}
+.promo-card span a{text-decoration:underline;font-weight:600}
+.rg-chips{margin:20px 0 22px}

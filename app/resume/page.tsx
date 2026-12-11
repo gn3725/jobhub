@@ -6,6 +6,8 @@ import { abs } from "@/lib/site";
 import DonateLink from "@/components/DonateLink";
 import { BRAND } from "@/lib/brand";
 import { RESUME_FAQ } from "@/lib/resumeFaq";
+import { RESUME_FONTS, RESUME_GUIDES } from "@/lib/resumeGuides";
+import ResumeGuideLinks from "@/components/ResumeGuideLinks";
 
 export const metadata: Metadata = pageMeta({
   title: "Free Resume Builder & CV Maker, No Sign-Up",
@@ -54,7 +56,7 @@ export default function ResumePage() {
         }}
       />
       {/* Extra typefaces used only by the one-of-a-kind designs */}
-      <link rel="stylesheet" precedence="default" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;700&family=IBM+Plex+Sans:wght@400;600;700&family=Space+Grotesk:wght@400;700&family=Syne:wght@400;800&family=Playfair+Display:wght@400;800&family=Source+Serif+4:wght@400;600;700&family=Bricolage+Grotesque:wght@400;800&family=DM+Serif+Display&family=JetBrains+Mono:wght@400;600&display=swap" />
+      <link rel="stylesheet" precedence="default" href={RESUME_FONTS} />
       <div className="in">
         <div className="sec-h">
           <div>
@@ -71,6 +73,9 @@ export default function ResumePage() {
           </div>
         </div>
         <ResumeBuilder />
+        <h2 className="browse-h">Free resume guides</h2>
+        <p className="landing-learn">Advice for your situation, each with the same free builder: ATS resumes, first resumes for freshers, CVs, templates, formats and more.</p>
+        <ResumeGuideLinks guides={RESUME_GUIDES} />
         <h2 className="browse-h">Free resume builder: questions</h2>
         <div className="faq">
           {RESUME_FAQ.map((x) => (
