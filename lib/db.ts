@@ -42,6 +42,12 @@ export function db() {
     ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
     max: Number(process.env.DB_POOL_MAX) || 5,
     idleTimeoutMillis: 30_000,
+    // Notice a connection that died silently (network blip, RDS failover) instead of waiting on it forever.
+    keepAlive: true,
+    connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS) || 60_000,
+    // The crawler sets this so one stuck query fails (and the run moves on) instead of freezing the whole run.
+    // The website leaves it unset: its page queries can be slow on a big table and must not fail.
+    ...(Number(process.env.DB_QUERY_TIMEOUT_MS) > 0 ? { query_timeout: Number(process.env.DB_QUERY_TIMEOUT_MS) } : {}),
     allowExitOnIdle: true, // let scripts (ingest, db:setup) exit as soon as they finish
   });
   return pool;

@@ -1,8 +1,8 @@
 name: Update jobs
 # Pull fresh openings once a day, at 8 PM India time, and commit data/jobs.json.
 # A host connected to this repo (e.g. Vercel) redeploys the site on that commit.
-# GitHub often starts scheduled runs hours late or skips them, so the 8 PM run has two backup slots later that evening.
-# A slot skips itself when jobs were already updated in the last 6 hours, so there is one full run a day.
+# The 8 PM run is started on time by a nightly "Run workflow" call (GitHub's own schedule is often 10+ hours late).
+# These schedule slots are only a fallback: a slot skips itself when jobs were updated in the last 20 hours, so there is one full run a day.
 on:
   schedule:
     - cron: "30 14 * * *" # 20:00 IST
@@ -22,13 +22,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Manual runs always go ahead. A scheduled slot runs only if the last jobs update is 6+ hours old.
+          # Manual runs always go ahead. A scheduled slot runs only if the last jobs update is 20+ hours old.
           if [ "${{ github.event_name }}" != "schedule" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           # The bot commits data/jobs.json at the end of every update, so its last commit is the last update.
           last=$(gh api "repos/${{ github.repository }}/commits?path=data/jobs.json&per_page=1" --jq '.[0].commit.committer.date // ""')
           age=$(( $(date -u +%s) - $(date -u -d "${last:-1970-01-01T00:00:00Z}" +%s) ))
           echo "Last jobs update: ${last:-never} ($((age / 3600)) hours ago)"
-          if [ "$age" -ge 21600 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; echo "Skipping: updated recently."; fi
+          if [ "$age" -ge 72000 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; echo "Skipping: updated recently."; fi
   ingest:
     needs: check
     if: needs.check.outputs.run == 'true'
@@ -51,6 +51,8 @@ jobs:
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
           # Optional: when set, jobs are stored in Postgres and the site reads from there.
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # A database query that takes over 20 minutes is stuck: fail it so the run ends instead of hanging until the time limit.
+          DB_QUERY_TIMEOUT_MS: "1200000"
           # IndianAPI jobs key (free plan: 10 calls a month; ingest makes at most 8).
           INDIANAPI_KEY: ${{ secrets.INDIANAPI_KEY }}
       - name: Commit if changed

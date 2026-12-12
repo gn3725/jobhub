@@ -24,6 +24,7 @@ import { expire, reconcile, type FeedStatus } from "../lib/lifecycle";
 import { isGone } from "../lib/sources/verify";
 import { tidyPlace } from "../lib/places";
 import { deleteJobs, fromRow, hasDb, q, setupSchema, upsertJobs } from "../lib/db";
+import { withTimeout } from "../lib/timeout";
 import { closeIds, closeMissing, dbSizeMb, newestJobs, prune, retidy, saveSeen, skillMonthFromDb, startCrawl } from "../lib/ingestdb";
 import { fetchRemotive } from "../lib/sources/remotive";
 import { fetchArbeitnow } from "../lib/sources/arbeitnow";
@@ -143,7 +144,14 @@ async function main() {
 
   // 1. Portals, feeds and big-company career sites.
   const tasks: Promise<Outcome>[] = [];
-  const go = (source: string, fn: (emit: Sink) => Promise<Batch> | AsyncIterable<Job[]>) => tasks.push(run(source, fn, sink));
+  // A portal that stops answering is given up on after portalTimeoutMinutes instead of holding up the run.
+  const portalMs = (cfg.boardLimits?.portalTimeoutMinutes ?? 120) * 60000;
+  const go = (source: string, fn: (emit: Sink) => Promise<Batch> | AsyncIterable<Job[]>) =>
+    tasks.push(withTimeout(run(source, fn, sink), portalMs, source).catch((e): Outcome => {
+      const error = e instanceof Error ? e.message : String(e);
+      console.warn(`✗ ${source}: ${error}`);
+      return { source, count: 0, error };
+    }));
   if (cfg.remotive?.enabled) go("Remotive", () => fetchRemotive(cfg.remotive.limit));
   if (cfg.arbeitnow?.enabled) go("Arbeitnow", () => fetchArbeitnow(cfg.arbeitnow.pages));
   const portals = cfg.portals ?? {};
@@ -203,6 +211,14 @@ async function main() {
   // A board read in full lets us mark its missing jobs as expired straight away.
   const feeds = new Map<string, FeedStatus>();
   const boardLog: { key: string; ok: boolean; count: number }[] = [];
+  // One board may take at most this long; a site that stops answering is skipped and retried next run.
+  const boardMs = (lim.boardTimeoutMinutes ?? 5) * 60000;
+  let boardsDone = 0;
+  // Every 5 minutes, say how far the run has got, so a slow or stuck run shows where it is in the log.
+  const heartbeat = setInterval(() => {
+    console.log(`… ${Math.round((Date.now() - t0) / 60000)} min: ${boardsDone} of ${toFetch.length} boards done, ${fetched} jobs saved so far`);
+  }, 5 * 60000);
+  heartbeat.unref();
   const boardResults = await pool(toFetch, lim.parallel ?? 12, async (b) => {
     if (Date.now() > deadline) {
       skippedForTime++;
@@ -211,7 +227,7 @@ async function main() {
     const limit = b.seed ? perSeed : perBoard;
     let listed = 0;
     const r = await run(`${b.kind}:${b.id}`, async () => {
-      const jobs = await BOARD_FETCH[b.kind](b.id, b.company, limit + 1);
+      const jobs = await withTimeout(BOARD_FETCH[b.kind](b.id, b.company, limit + 1), boardMs, `${b.kind}:${b.id}`);
       listed = jobs.length;
       return [...jobs].sort((x, y) => y.postedAt.localeCompare(x.postedAt)).slice(0, limit);
     }, sink, !b.seed);
@@ -219,8 +235,10 @@ async function main() {
     if (!b.seed) boardLog.push({ key: boardKey(b), ok: !r.error, count: r.count });
     boardJobs += r.count;
     if (r.count) boardsWithJobs++;
+    boardsDone++;
     return r;
   });
+  clearInterval(heartbeat);
   registry = recordResults(registry, boardLog, now);
   console.log(`• Company boards: ${boardJobs} jobs from ${boardsWithJobs} of ${toFetch.length} boards${skippedForTime ? ` (${skippedForTime} left for the next run: time budget reached)` : ""}`);
   results.push(...boardResults);
