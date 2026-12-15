@@ -582,14 +582,6 @@
     ],
     "workday": [
       {
-        "id": "intel.wd1/External",
-        "company": "Intel"
-      },
-      {
-        "id": "hp.wd5/ExternalCareerSite",
-        "company": "HP"
-      },
-      {
         "id": "salesforce.wd12/External_Career_Site",
         "company": "Salesforce"
       }
