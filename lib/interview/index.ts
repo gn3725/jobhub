@@ -6,20 +6,25 @@ import { DATA } from "./data";
 import { ENGINEERING } from "./engineering";
 import { INDUSTRIES, MORE_TECH } from "./industries";
 import { MORE } from "./more";
+import { REPORTED } from "./reported";
 import type { InterviewQuestion, InterviewRole, QuestionKind } from "./types";
 
 export type { InterviewQuestion, InterviewRole, QuestionKind } from "./types";
+import { GROWTH_ROLES } from "./growth";
+import { POPULAR_OTHER, POPULAR_TECH } from "./popular";
 
 export { COUNTRY_GUIDES, type CountryGuide } from "./countries";
 
 /** A role with its extra practice questions merged in. */
-const withMore = (r: InterviewRole): InterviewRole => ({ ...r, questions: [...r.questions, ...(MORE[r.slug] ?? [])] });
-const TECH = [...ENGINEERING, ...MORE_TECH.filter((r) => r.field === "Engineering")].map(withMore);
+const withMore = (r: InterviewRole): InterviewRole => ({ ...r, questions: [...r.questions, ...(MORE[r.slug] ?? []), ...(REPORTED[r.slug] ?? [])] });
+const TECH = [...ENGINEERING, ...MORE_TECH.filter((r) => r.field === "Engineering"), ...POPULAR_TECH].map(withMore);
 const DATA_AI = [...DATA, ...MORE_TECH.filter((r) => r.field === "Data & AI")].map(withMore);
 const BUSINESS_ROLES = BUSINESS.map(withMore);
-const OTHER = INDUSTRIES.map(withMore);
+const OTHER = [...INDUSTRIES, ...POPULAR_OTHER].map(withMore);
 
-export const INTERVIEW_ROLES: InterviewRole[] = [...TECH, ...DATA_AI, ...BUSINESS_ROLES, ...OTHER];
+const GROWTH = GROWTH_ROLES.map(withMore);
+
+export const INTERVIEW_ROLES: InterviewRole[] = [...TECH, ...DATA_AI, ...BUSINESS_ROLES, ...GROWTH, ...OTHER];
 export const INTERVIEW_COUNTRIES_PATH = "/interview-questions/by-country";
 
 export const INTERVIEW_BASE = "/interview-questions";
@@ -31,6 +36,7 @@ export const INTERVIEW_GROUPS: { name: string; roles: InterviewRole[] }[] = [
   { name: "Software and engineering", roles: TECH },
   { name: "Data and AI", roles: DATA_AI },
   { name: "Product, design and business", roles: BUSINESS_ROLES },
+  { name: "Ads, social media, sales and IT support", roles: GROWTH },
   { name: "Healthcare, education, engineering and services", roles: OTHER },
 ];
 

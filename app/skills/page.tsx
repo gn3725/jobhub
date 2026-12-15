@@ -8,6 +8,8 @@ import { skillSlug, trends, type Field, type SkillStats, type TrendRow } from "@
 import { growthLabel, monthName, pct } from "@/lib/skillfmt";
 import { BRAND } from "@/lib/brand";
 import { breadcrumbLd, ldJson } from "@/lib/seo";
+import GuideSearch from "@/components/GuideSearch";
+import { guideIndex } from "@/lib/guideIndex";
 
 export const metadata: Metadata = pageMeta({
   title: "Trending skills",
@@ -36,6 +38,9 @@ export default function SkillsPage() {
   const byField = FIELDS.map((f) => ({ f, rows: t.rows.filter((r) => r.field === f) })).filter((x) => x.rows.length);
   const fieldTotals = byField.map((x) => ({ f: x.f, n: x.rows.reduce((a, r) => a + r.jobs, 0) })).sort((a, b) => b.n - a.n);
   const lead = t.rows[0];
+  const index = guideIndex();
+  // Before anything is typed, suggest the top skills themselves.
+  const popular = top.slice(0, 8).map((r) => index.find((d) => d.kind === "skill" && d.title === r.name)).filter((d): d is NonNullable<typeof d> => !!d);
   const remotePct = (r: TrendRow) => (info[r.name] ? Math.round((100 * info[r.name].remote) / Math.max(1, info[r.name].n ?? r.jobs)) : null);
   return (
     <>
@@ -57,6 +62,8 @@ export default function SkillsPage() {
             {lead && <div className="tile"><b>{lead.name}</b><span>most requested, in {pct(lead.share)} of jobs</span></div>}
             {fieldTotals[0] && <div className="tile"><b>{fieldTotals[0].f}</b><span>field with the most skill mentions</span></div>}
           </div>
+
+          <GuideSearch index={index} popular={popular} variant="flat" label="Search skills and interview questions" placeholder="Search a skill or role, e.g. SEO, Python, customer support" />
 
           <nav className="chips" aria-label="Jump to a field">
             <a className="chip on" href="#top">Top 20</a>

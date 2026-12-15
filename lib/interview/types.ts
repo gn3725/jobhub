@@ -8,6 +8,8 @@ export interface InterviewQuestion {
   /** A short sample answer: what a strong answer covers, in plain words. */
   a: string;
   kind: QuestionKind;
+  /** Candidates report being asked this in real interviews; the answer is written in the first person. */
+  reported?: boolean;
 }
 
 export interface InterviewRole {
