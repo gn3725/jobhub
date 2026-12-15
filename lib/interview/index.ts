@@ -5,6 +5,7 @@ import { BUSINESS } from "./business";
 import { DATA } from "./data";
 import { ENGINEERING } from "./engineering";
 import { INDUSTRIES, MORE_TECH } from "./industries";
+import { MARKETING } from "./marketing";
 import { MORE } from "./more";
 import type { InterviewQuestion, InterviewRole, QuestionKind } from "./types";
 
@@ -16,7 +17,8 @@ export { COUNTRY_GUIDES, type CountryGuide } from "./countries";
 const withMore = (r: InterviewRole): InterviewRole => ({ ...r, questions: [...r.questions, ...(MORE[r.slug] ?? [])] });
 const TECH = [...ENGINEERING, ...MORE_TECH.filter((r) => r.field === "Engineering")].map(withMore);
 const DATA_AI = [...DATA, ...MORE_TECH.filter((r) => r.field === "Data & AI")].map(withMore);
-const BUSINESS_ROLES = BUSINESS.map(withMore);
+// Specialist marketing guides sit right after the general digital marketing one.
+const BUSINESS_ROLES = BUSINESS.flatMap((r) => (r.slug === "digital-marketing" ? [r, ...MARKETING] : [r])).map(withMore);
 const OTHER = INDUSTRIES.map(withMore);
 
 export const INTERVIEW_ROLES: InterviewRole[] = [...TECH, ...DATA_AI, ...BUSINESS_ROLES, ...OTHER];
