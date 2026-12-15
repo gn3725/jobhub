@@ -194,7 +194,7 @@ export async function fetchWorkday(board: string, company?: string, max = 2000):
     const res = await politeFetch(`https://${host}.myworkdayjobs.com/wday/cxs/${tenant}/${site}/jobs`, {
       method: "POST", headers: { "User-Agent": UA, Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ appliedFacets: {}, limit: 20, offset, searchText: "" }),
-    });
+    }, 1); // One retry only: some Workday sites keep answering 429 to bots, and waiting longer doesn't help.
     if (!res.ok) throw new Error(`${res.status} ${res.statusText} for Workday ${board}`);
     const d = (await res.json()) as { total?: number; jobPostings?: WorkdayPosting[] };
     const page = d.jobPostings ?? [];

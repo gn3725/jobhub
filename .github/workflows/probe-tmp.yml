@@ -13,6 +13,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npx tsx scripts/check-sources.ts
+      - run: npx tsx scripts/check-sources.ts ba-raw bundesagentur greenhouse:doordashusa ashby:kraken workday rippling oracle
         env:
-          EXTRA_BOARDS: "workday:walmart.wd5/WalmartExternal workday:dell.wd1/External workday:accenture.wd103/AccentureCareers oracle:jpmc.fa.oraclecloud.com/CX_1001 rippling:rippling"
+          EXTRA_BOARDS: "workday:walmart.wd5/WalmartExternal"

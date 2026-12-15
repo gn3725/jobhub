@@ -1,7 +1,8 @@
 // Quick live check of job sources, without touching the database: reads a little from each and prints how many
 // jobs came back, or the error. Usage: npm run check-sources [-- name ...]  (no names = all checks)
 import type { Job } from "../lib/types";
-import { fetchArbeitsagentur } from "../lib/sources/arbeitsagentur";
+import { BA_PATHS, fetchArbeitsagentur } from "../lib/sources/arbeitsagentur";
+import { UA } from "../lib/sources/http";
 import { fetchArbeitnow } from "../lib/sources/arbeitnow";
 import {
   DEVIT_SITES,
@@ -27,6 +28,14 @@ const cfg = JSON.parse(
   readFileSync(path.join(process.cwd(), "data/sources.json"), "utf8"),
 );
 const checks: Record<string, () => Promise<Job[]>> = {
+  // One small raw search on each Bundesagentur path, to see what each answers.
+  "ba-raw": async () => {
+    for (const p of BA_PATHS) {
+      const r = await fetch(`https://rest.arbeitsagentur.de/jobboerse/jobsuche-service${p}?size=2&page=1&veroeffentlichtseit=7`, { headers: { "User-Agent": UA, Accept: "application/json", "X-API-Key": "jobboerse-jobsuche" } });
+      console.log(`  ${p}: ${r.status} ${(await r.text()).slice(0, 1500)}`);
+    }
+    return [];
+  },
   bundesagentur: async () => {
     const got: Job[] = [];
     await fetchArbeitsagentur(async (j) => void got.push(...j), {
@@ -45,18 +54,17 @@ const checks: Record<string, () => Promise<Job[]>> = {
   getonboard: () => take(fetchGetOnBoard(2)),
 };
 const B = cfg.boards ?? {};
-for (const id of B.greenhouse ?? [])
-  checks[`greenhouse:${id}`] = () => fetchGreenhouse(id);
-for (const id of B.ashby ?? []) checks[`ashby:${id}`] = () => fetchAshby(id);
+type Entry = string | { id: string; company?: string };
+const idOf = (e: Entry) => (typeof e === "string" ? e : e.id);
+const nameOf = (e: Entry) => (typeof e === "string" ? undefined : e.company);
+for (const e of (B.greenhouse ?? []) as Entry[]) checks[`greenhouse:${idOf(e)}`] = () => fetchGreenhouse(idOf(e), nameOf(e));
+for (const e of (B.ashby ?? []) as Entry[]) checks[`ashby:${idOf(e)}`] = () => fetchAshby(idOf(e), nameOf(e));
 for (const id of B.smartrecruiters ?? [])
   checks[`smartrecruiters:${id}`] = () => fetchSmartRecruiters(id, id, 100);
-for (const id of B.workday ?? [])
-  checks[`workday:${id}`] = () => fetchWorkday(id, undefined, 100);
+for (const e of (B.workday ?? []) as Entry[]) checks[`workday:${idOf(e)}`] = () => fetchWorkday(idOf(e), nameOf(e), 100);
 for (const e of B.oracle ?? [])
   checks[`oracle:${e.id}`] = () => fetchOracle(e.id, e.company, 100);
-for (const e of B.rippling ?? [])
-  checks[`rippling:${typeof e === "string" ? e : e.id}`] = () =>
-    fetchRippling(typeof e === "string" ? e : e.id);
+for (const e of (B.rippling ?? []) as Entry[]) checks[`rippling:${idOf(e)}`] = () => fetchRippling(idOf(e), nameOf(e));
 for (const id of (process.env.EXTRA_BOARDS || "")
   .split(/\s+/)
   .filter(Boolean)) {

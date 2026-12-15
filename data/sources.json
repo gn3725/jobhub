@@ -518,9 +518,18 @@
       "similarweb",
       "braze",
       "groww",
-      "doordashusa",
-      "razorpaysoftwareprivatelimited",
-      "sproutsocial"
+      {
+        "id": "doordashusa",
+        "company": "DoorDash"
+      },
+      {
+        "id": "razorpaysoftwareprivatelimited",
+        "company": "Razorpay"
+      },
+      {
+        "id": "sproutsocial",
+        "company": "Sprout Social"
+      }
     ],
     "lever": [
       "spotify",
@@ -551,8 +560,14 @@
       "lovable",
       "n8n",
       "mollie",
-      "kraken.com",
-      "claylabs"
+      {
+        "id": "kraken.com",
+        "company": "Kraken"
+      },
+      {
+        "id": "claylabs",
+        "company": "Clay"
+      }
     ],
     "workable": [
       "semrush",
@@ -566,17 +581,18 @@
       "personio"
     ],
     "workday": [
-      "walmart.wd5/WalmartExternal",
-      "target.wd5/targetcareers",
-      "adobe.wd5/external_experienced",
-      "nvidia.wd5/NVIDIAExternalCareerSite",
-      "cisco.wd5/Cisco_Careers",
-      "intel.wd1/External",
-      "hp.wd5/ExternalCareerSite",
-      "mastercard.wd1/CorporateCareers",
-      "pwc.wd3/Global_Experienced_Careers",
-      "rakuten.wd1/RakutenAmericas",
-      "salesforce.wd12/External_Career_Site"
+      {
+        "id": "intel.wd1/External",
+        "company": "Intel"
+      },
+      {
+        "id": "hp.wd5/ExternalCareerSite",
+        "company": "HP"
+      },
+      {
+        "id": "salesforce.wd12/External_Career_Site",
+        "company": "Salesforce"
+      }
     ],
     "smartrecruiters": [
       "Freshworks"
@@ -589,6 +605,12 @@
       {
         "id": "eeho.fa.us2.oraclecloud.com/jobsearch",
         "company": "Oracle"
+      }
+    ],
+    "rippling": [
+      {
+        "id": "rippling",
+        "company": "Rippling"
       }
     ]
   },
