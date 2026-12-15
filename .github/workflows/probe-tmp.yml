@@ -1,0 +1,18 @@
+name: Probe sources (temporary)
+on:
+  push:
+    branches: [claude/project-thread-hbu3ez]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx tsx scripts/check-sources.ts
+        env:
+          EXTRA_BOARDS: "workday:walmart.wd5/WalmartExternal workday:dell.wd1/External workday:accenture.wd103/AccentureCareers oracle:jpmc.fa.oraclecloud.com/CX_1001 rippling:rippling"

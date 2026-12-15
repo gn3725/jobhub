@@ -66,9 +66,17 @@ export function mapHimalayas(h: Himalayas): Job {
 export async function fetchHimalayas(pages = 3): Promise<Job[]> {
   const out: Job[] = [];
   for (let p = 0; p < pages; p++) {
-    const data = await getJSON<{ jobs: Himalayas[] }>(`https://himalayas.app/jobs/api?limit=20&offset=${p * 20}`);
+    let data: { jobs: Himalayas[] };
+    try {
+      data = await getJSON<{ jobs: Himalayas[] }>(`https://himalayas.app/jobs/api?limit=20&offset=${p * 20}`);
+    } catch (e) {
+      // Keep the pages already read if a later one is refused (the API limits how fast it is read).
+      if (p === 0) throw e;
+      break;
+    }
     out.push(...data.jobs.filter((h) => h.applicationLink?.startsWith("https://")).map(mapHimalayas));
     if (data.jobs.length < 20) break;
+    await new Promise((r) => setTimeout(r, 500));
   }
   return out;
 }

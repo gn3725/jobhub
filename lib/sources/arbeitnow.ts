@@ -46,9 +46,17 @@ export function mapArbeitnow(a: ArbeitnowJob): Job {
 export async function fetchArbeitnow(pages = 2): Promise<Job[]> {
   const out: Job[] = [];
   for (let p = 1; p <= pages; p++) {
-    const data = await getJSON<{ data: ArbeitnowJob[] }>(`https://www.arbeitnow.com/api/job-board-api?page=${p}`);
+    let data: { data: ArbeitnowJob[] };
+    try {
+      data = await getJSON<{ data: ArbeitnowJob[] }>(`https://www.arbeitnow.com/api/job-board-api?page=${p}`);
+    } catch (e) {
+      // A later page failing still leaves us the pages already read.
+      if (p === 1) throw e;
+      break;
+    }
     out.push(...data.data.map(mapArbeitnow));
     if (data.data.length === 0) break;
+    await new Promise((r) => setTimeout(r, 300));
   }
   return out;
 }

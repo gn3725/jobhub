@@ -21,6 +21,7 @@ export interface BaJob {
   aktuelleVeroeffentlichungsdatum?: string;
   modifikationsTimestamp?: string;
   arbeitsort?: { ort?: string; plz?: string | number; region?: string; land?: string };
+  arbeitsorte?: { ort?: string; plz?: string | number; region?: string; land?: string }[];
 }
 interface BaPage {
   stellenangebote?: BaJob[];
@@ -36,7 +37,7 @@ export function mapBa(b: BaJob, now = Date.now()): Job | null {
   const ref = b.refnr || b.referenznummer;
   const title = (b.titel || b.beruf || "").trim();
   if (!ref || !title) return null;
-  const a = b.arbeitsort || {};
+  const a = b.arbeitsort || b.arbeitsorte?.[0] || {};
   const country = COUNTRY_EN[a.land || "Deutschland"] || a.land || "Germany";
   const region = a.region && country === "Germany" ? STATE_EN[a.region] || a.region : undefined;
   const mode: WorkMode = /home.?office|remote|telearbeit/i.test(title) ? "Remote" : "Onsite";
@@ -74,12 +75,21 @@ export function facetValues(facetten: unknown, name: string): string[] {
   return [];
 }
 
+/** The agency has moved its search between these paths; the old one now answers 403 "No match found for request".
+ *  Each is tried in turn and the first that answers is used for the rest of the run. */
+export const BA_PATHS = ["/pc/v6/jobs", "/pc/v4/app/jobs", "/pc/v4/jobs"];
+let pathAt = 0;
 async function search(slice: Slice, page: number, days: number): Promise<BaPage> {
   const qs = new URLSearchParams({ ...slice, veroeffentlichtseit: String(days), page: String(page), size: String(SIZE) });
   for (let i = 0; ; i++) {
-    const res = await fetch(`${BASE}/pc/v4/jobs?${qs}`, { headers: HEADERS, signal: AbortSignal.timeout(60000) });
+    const at = pathAt;
+    const res = await fetch(`${BASE}${BA_PATHS[at]}?${qs}`, { headers: HEADERS, signal: AbortSignal.timeout(60000) });
     if (res.ok) return (await res.json()) as BaPage;
-    if (i >= 3 || ![429, 500, 502, 503, 504].includes(res.status)) throw new Error(`${res.status} ${res.statusText} for Arbeitsagentur search`);
+    if ((res.status === 403 || res.status === 404) && at < BA_PATHS.length - 1) {
+      if (pathAt === at) pathAt = at + 1;
+      continue;
+    }
+    if (i >= 3 || ![429, 500, 502, 503, 504].includes(res.status)) throw new Error(`${res.status} ${res.statusText} for Arbeitsagentur search (${BA_PATHS[at]})`);
     await new Promise((r) => setTimeout(r, 3000 * 2 ** i));
   }
 }

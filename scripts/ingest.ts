@@ -36,10 +36,11 @@ import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
 import { fetchGetOnBoard, fetchWorkingNomads } from "../lib/sources/morefeeds";
 import { DEVIT_SITES, countCall, fetchDevIT, fetchIndianApi, indianApiDue, type ApiUsage, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
 import { fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
+import { fetchOracle, fetchRippling } from "../lib/sources/bigats";
 import { discoveredBoards } from "../lib/sources/discover";
 import { addSkillMonth, recordSkillStats } from "../lib/skills";
 import { refreshSkills } from "../lib/normalize";
-import { addDiscovered, boardKey, pickBatch, recordResults, serializeBoards, type BoardEntry } from "../lib/boards";
+import { addDiscovered, boardKey, cleanRegistry, pickBatch, recordResults, serializeBoards, type BoardEntry } from "../lib/boards";
 import { fetchJobTech } from "../lib/sources/jobtech";
 import { fetchArbeitsagentur } from "../lib/sources/arbeitsagentur";
 
@@ -103,6 +104,8 @@ const BOARD_FETCH: Record<BoardKind, (id: string, company?: string, max?: number
   teamtailor: (id, c) => fetchTeamtailor(id, c),
   pinpoint: (id, c) => fetchPinpoint(id, c),
   workday: (id, c, max) => fetchWorkday(id, c, max),
+  oracle: (id, c, max) => fetchOracle(id, c, max),
+  rippling: (id, c) => fetchRippling(id, c),
 };
 
 /** A hash of the code that tidies places and skills: when it changes, jobs saved earlier are tidied again. */
@@ -158,7 +161,7 @@ async function main() {
   const portals = cfg.portals ?? {};
   if (portals.remoteok) go("Remote OK", fetchRemoteOK);
   if (portals.jobicy) go("Jobicy", () => fetchJobicy());
-  if (portals.himalayas) go("Himalayas", () => fetchHimalayas());
+  if (portals.himalayas) go("Himalayas", () => fetchHimalayas(cfg.himalayas?.pages ?? 3));
   if (portals.weworkremotely) go("We Work Remotely", fetchWWR);
   if (portals.themuse) go("The Muse", () => fetchMuse());
   if (portals.devitjobs) go("DevITjobs UK", () => fetchDevIT(DEVIT_SITES[0]));
@@ -194,7 +197,9 @@ async function main() {
     ...(cfg.greenhouse ?? []).map((g: { board: string; company: string }) => ({ kind: "greenhouse", id: g.board, company: g.company })),
     ...(cfg.lever ?? []).map((l: { site: string; company: string }) => ({ kind: "lever", id: l.site, company: l.company })),
     ...(cfg.smartrecruiters ?? []).map((s: { id: string; company: string }) => ({ kind: "smartrecruiters", id: s.id, company: s.company })),
-    ...Object.entries((cfg.boards ?? {}) as Record<string, string[]>).flatMap(([kind, ids]) => (kind.startsWith("_") ? [] : ids.map((id) => ({ kind: kind as BoardKind, id })))),
+    // Each entry is a board id, or { id, company } when the system doesn't give a good company name.
+    ...Object.entries((cfg.boards ?? {}) as Record<string, (string | { id: string; company?: string })[]>).flatMap(([kind, ids]) =>
+      kind.startsWith("_") ? [] : ids.map((e) => (typeof e === "string" ? { kind: kind as BoardKind, id: e } : { kind: kind as BoardKind, id: e.id, company: e.company }))),
   ];
   // Boards found in links today, plus the web-wide list from the weekly company search.
   const discoveredFile = path.join(root, "data/discovered.json");
@@ -202,8 +207,9 @@ async function main() {
   const found = [...discoveredBoards(), ...webWide];
   const seedKeys = new Set(seeds.map(boardKey));
   const add = addDiscovered(registry, found.filter((b) => !seedKeys.has(boardKey(b))), now, cfg.discovery?.maxBoards ?? 100000);
-  registry = add.reg;
-  console.log(`• Boards: ${seeds.length} seeds, ${registry.length} discovered (${add.added} new this run)`);
+  const clean = cleanRegistry(add.reg);
+  registry = clean.reg;
+  console.log(`• Boards: ${seeds.length} seeds, ${registry.length} discovered (${add.added} new this run${clean.dropped ? `, ${clean.dropped} duplicates or non-boards dropped` : ""})`);
 
   const lim = cfg.boardLimits ?? {};
   const perBoard: number = lim.jobsPerBoard ?? 2000;

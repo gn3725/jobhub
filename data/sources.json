@@ -6,7 +6,10 @@
   },
   "arbeitnow": {
     "enabled": true,
-    "pages": 2
+    "pages": 10
+  },
+  "himalayas": {
+    "pages": 50
   },
   "greenhouse": [
     {
@@ -40,11 +43,6 @@
     {
       "company": "Infosys",
       "origin": "https://career.infosys.com",
-      "maxJobs": 40
-    },
-    {
-      "company": "TCS",
-      "origin": "https://ibegin.tcs.com",
       "maxJobs": 40
     },
     {
@@ -85,11 +83,6 @@
     {
       "company": "KPMG",
       "origin": "https://kpmg.com",
-      "maxJobs": 40
-    },
-    {
-      "company": "PwC",
-      "origin": "https://jobs.pwc.com",
       "maxJobs": 40
     },
     {
@@ -260,21 +253,6 @@
       "maxJobs": 60
     },
     {
-      "company": "DP World",
-      "origin": "https://careers.dpworld.com",
-      "maxJobs": 60
-    },
-    {
-      "company": "Majid Al Futtaim",
-      "origin": "https://www.majidalfuttaim.com",
-      "maxJobs": 60
-    },
-    {
-      "company": "Al-Futtaim",
-      "origin": "https://careers.alfuttaim.com",
-      "maxJobs": 60
-    },
-    {
       "company": "Chalhoub Group",
       "origin": "https://careers.chalhoubgroup.com",
       "maxJobs": 60
@@ -287,11 +265,6 @@
     {
       "company": "e&",
       "origin": "https://www.eand.com",
-      "maxJobs": 60
-    },
-    {
-      "company": "Emirates NBD",
-      "origin": "https://www.emiratesnbd.com",
       "maxJobs": 60
     },
     {
@@ -322,11 +295,6 @@
     {
       "company": "Careem",
       "origin": "https://www.careem.com",
-      "maxJobs": 60
-    },
-    {
-      "company": "noon",
-      "origin": "https://www.noon.com",
       "maxJobs": 60
     },
     {
@@ -460,18 +428,8 @@
       "maxJobs": 40
     },
     {
-      "company": "Lazada",
-      "origin": "https://www.lazada.com",
-      "maxJobs": 40
-    },
-    {
       "company": "Shopee",
       "origin": "https://careers.shopee.sg",
-      "maxJobs": 40
-    },
-    {
-      "company": "Rakuten",
-      "origin": "https://rakuten.careers",
       "maxJobs": 40
     },
     {
@@ -482,11 +440,6 @@
     {
       "company": "Delivery Hero",
       "origin": "https://careers.deliveryhero.com",
-      "maxJobs": 40
-    },
-    {
-      "company": "Namshi",
-      "origin": "https://www.namshi.com",
       "maxJobs": 40
     },
     {
@@ -511,7 +464,7 @@
     }
   ],
   "portals": {
-    "themuse": true,
+    "themuse": false,
     "devitjobs": true,
     "indianapi": true,
     "_comment": "Job portals with free public feeds. Portals whose terms forbid automated access (Naukri, LinkedIn, Indeed, Glassdoor, Monster, foundit, Shine) are deliberately not here.",
@@ -526,7 +479,7 @@
     "workingnomads": true,
     "getonboard": true
   },
-  "_comment_boards": "Small and medium companies and agencies on public job-board systems. Seeds below are fetched every run; more are discovered automatically from links in other listings and saved to data/boards.json.",
+  "_comment_boards": "Small and medium companies and agencies on public job-board systems. Seeds below are fetched every run; more are discovered automatically from links in other listings and saved to data/boards.json. Workday and Oracle ids are \"<host>/<site>\"; an entry can be {\"id\": ..., \"company\": ...} to set the company name.",
   "boards": {
     "greenhouse": [
       "stripe",
@@ -561,34 +514,22 @@
       "anthropic",
       "airbnb",
       "instacart",
-      "doordash",
       "yext",
-      "semrush",
       "similarweb",
       "braze",
-      "sprinklr",
-      "freshworks",
-      "razorpay",
-      "browserstack",
-      "phonepe",
       "groww",
-      "meesho",
-      "cred"
+      "doordashusa",
+      "razorpaysoftwareprivatelimited",
+      "sproutsocial"
     ],
     "lever": [
       "spotify",
       "toptal",
       "outreach",
       "highspot",
-      "netflix",
-      "atlassian",
-      "kraken",
       "binance",
-      "shopee",
       "paytm",
-      "swiggy",
       "zeta",
-      "sproutsocial",
       "wealthsimple"
     ],
     "ashby": [
@@ -601,41 +542,59 @@
       "posthog",
       "zapier",
       "replit",
-      "cursor",
       "vanta",
-      "retool",
       "mercury",
-      "clay",
       "attio",
       "perplexity",
       "elevenlabs",
       "sierra",
       "lovable",
-      "n8n"
+      "n8n",
+      "mollie",
+      "kraken.com",
+      "claylabs"
     ],
     "workable": [
       "semrush",
       "moz",
-      "wpengine",
       "hotjar",
       "toptal",
       "automattic"
     ],
     "recruitee": [
       "bunq",
-      "mollie",
-      "messagebird",
-      "bolt",
       "personio"
     ],
     "workday": [
       "walmart.wd5/WalmartExternal",
-      "target.wd5/targetcareers"
+      "target.wd5/targetcareers",
+      "adobe.wd5/external_experienced",
+      "nvidia.wd5/NVIDIAExternalCareerSite",
+      "cisco.wd5/Cisco_Careers",
+      "intel.wd1/External",
+      "hp.wd5/ExternalCareerSite",
+      "mastercard.wd1/CorporateCareers",
+      "pwc.wd3/Global_Experienced_Careers",
+      "rakuten.wd1/RakutenAmericas",
+      "salesforce.wd12/External_Career_Site"
+    ],
+    "smartrecruiters": [
+      "Freshworks"
+    ],
+    "oracle": [
+      {
+        "id": "jpmc.fa.oraclecloud.com/CX_1001",
+        "company": "JPMorgan Chase"
+      },
+      {
+        "id": "eeho.fa.us2.oraclecloud.com/jobsearch",
+        "company": "Oracle"
+      }
     ]
   },
   "boardLimits": {
     "jobsPerBoard": 2000,
-    "discoveredPerRun": 6000,
+    "discoveredPerRun": 9000,
     "jobsPerSeed": 2000,
     "parallel": 12,
     "refreshDays": 1,
