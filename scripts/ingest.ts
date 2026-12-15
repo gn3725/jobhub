@@ -25,7 +25,7 @@ import { isGone } from "../lib/sources/verify";
 import { tidyPlace } from "../lib/places";
 import { deleteJobs, fromRow, hasDb, q, setupSchema, upsertJobs } from "../lib/db";
 import { withTimeout } from "../lib/timeout";
-import { closeIds, closeMissing, dbSizeMb, newestJobs, prune, retidy, saveSeen, skillMonthFromDb, startCrawl } from "../lib/ingestdb";
+import { closeIds, closeMissing, deleteClosed, dbSizeMb, newestJobs, prune, retidy, saveSeen, skillMonthFromDb, startCrawl } from "../lib/ingestdb";
 import { fetchRemotive } from "../lib/sources/remotive";
 import { fetchArbeitnow } from "../lib/sources/arbeitnow";
 import { fetchGreenhouse } from "../lib/sources/greenhouse";
@@ -33,7 +33,8 @@ import { fetchLever } from "../lib/sources/lever";
 import { fetchAdzuna } from "../lib/sources/adzuna";
 import { fetchCareerSite, type CareerSite } from "../lib/sources/careersite";
 import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
-import { countCall, fetchDevIT, fetchIndianApi, indianApiDue, type ApiUsage, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
+import { fetchGetOnBoard, fetchWorkingNomads } from "../lib/sources/morefeeds";
+import { DEVIT_SITES, countCall, fetchDevIT, fetchIndianApi, indianApiDue, type ApiUsage, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
 import { fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
 import { discoveredBoards } from "../lib/sources/discover";
 import { addSkillMonth, recordSkillStats } from "../lib/skills";
@@ -160,7 +161,11 @@ async function main() {
   if (portals.himalayas) go("Himalayas", () => fetchHimalayas());
   if (portals.weworkremotely) go("We Work Remotely", fetchWWR);
   if (portals.themuse) go("The Muse", () => fetchMuse());
-  if (portals.devitjobs) go("DevITjobs UK", fetchDevIT);
+  if (portals.devitjobs) go("DevITjobs UK", () => fetchDevIT(DEVIT_SITES[0]));
+  if (portals.germantechjobs) go("GermanTechJobs", () => fetchDevIT(DEVIT_SITES[1]));
+  if (portals.swissdevjobs) go("SwissDevJobs", () => fetchDevIT(DEVIT_SITES[2]));
+  if (portals.workingnomads) go("Working Nomads", fetchWorkingNomads);
+  if (portals.getonboard) go("Get on Board", () => fetchGetOnBoard());
   if (portals.arbeitsagentur) {
     const ba = cfg.arbeitsagentur ?? {};
     go("Bundesagentur für Arbeit", async (emit) => {
@@ -242,6 +247,8 @@ async function main() {
   registry = recordResults(registry, boardLog, now);
   console.log(`• Company boards: ${boardJobs} jobs from ${boardsWithJobs} of ${toFetch.length} boards${skippedForTime ? ` (${skippedForTime} left for the next run: time budget reached)` : ""}`);
   results.push(...boardResults);
+  // Get on Board is read in full, and its terms ask us to drop a job within 24 hours of it leaving their list.
+  for (const r of results) if (r.source === "Get on Board") feeds.set(r.source, { ok: !r.error, complete: !r.error && r.count > 0 });
   for (const r of results) if (!feeds.has(r.source)) feeds.set(r.source, { ok: !r.error, complete: false });
 
   if (fetched === 0) {
@@ -272,6 +279,8 @@ async function main() {
     const c = await closeMissing(complete, now, staleDays, checkLimit);
     console.log(`• Closed: ${c.closedByFeed} removed from fully read boards, ${c.closedStale} not seen for ${staleDays} days`);
     await closeIds([...(await checkLinks(c.toVerify, c.unconfirmed))], now);
+    const dropped = await deleteClosed(["Get on Board"]);
+    if (dropped) console.log(`• Deleted ${dropped} closed Get on Board jobs (their terms ask for removal, not an Expired page)`);
     // One clean country / state / city and fresh skills for jobs saved earlier, but only after those rules changed.
     const t = await retidy(await tidyVersion(), (j) => ({ ...tidyPlace(j), skills: refreshSkills(j) }));
     if (!t.skipped) console.log(`• Re-tidied places and skills: ${t.changed} of ${t.checked} older jobs changed`);

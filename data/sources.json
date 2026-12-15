@@ -520,7 +520,11 @@
     "himalayas": true,
     "weworkremotely": true,
     "jobtech": true,
-    "arbeitsagentur": true
+    "arbeitsagentur": true,
+    "germantechjobs": true,
+    "swissdevjobs": true,
+    "workingnomads": true,
+    "getonboard": true
   },
   "_comment_boards": "Small and medium companies and agencies on public job-board systems. Seeds below are fetched every run; more are discovered automatically from links in other listings and saved to data/boards.json.",
   "boards": {
