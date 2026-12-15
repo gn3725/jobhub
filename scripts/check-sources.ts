@@ -32,7 +32,18 @@ const checks: Record<string, () => Promise<Job[]>> = {
   "ba-raw": async () => {
     for (const p of BA_PATHS) {
       const r = await fetch(`https://rest.arbeitsagentur.de/jobboerse/jobsuche-service${p}?size=2&page=1&veroeffentlichtseit=7`, { headers: { "User-Agent": UA, Accept: "application/json", "X-API-Key": "jobboerse-jobsuche" } });
-      console.log(`  ${p}: ${r.status} ${(await r.text()).slice(0, 1500)}`);
+      const t = await r.text();
+      let info = t.slice(0, 300);
+      try {
+        const d = JSON.parse(t);
+        info = JSON.stringify(Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Array.isArray(v) ? `[${v.length}] ${JSON.stringify(v[0]).slice(0, 2500)}` : v])));
+      } catch {}
+      console.log(`  ${p}: ${r.status} ${info}`);
+      if (r.ok) for (const extra of ["angebotsart=1", "arbeitszeit=tz", "wo=Bayern", "berufsfeld=Informatik", "page=50&size=100"]) {
+        const r2 = await fetch(`https://rest.arbeitsagentur.de/jobboerse/jobsuche-service${p}?size=2&page=1&veroeffentlichtseit=7&${extra}`, { headers: { "User-Agent": UA, Accept: "application/json", "X-API-Key": "jobboerse-jobsuche" } });
+        const d2 = await r2.json().catch(() => ({}));
+        console.log(`    ${extra}: ${r2.status} ${JSON.stringify(Object.fromEntries(Object.entries(d2).map(([k, v]) => [k, Array.isArray(v) ? v.length : v])))}`);
+      }
     }
     return [];
   },
