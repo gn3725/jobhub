@@ -94,3 +94,19 @@ test("Bundesagentur: moves to the next search path when one answers 403, and rea
   }
   assert.equal(mapBa({ refnr: "1", titel: "X", arbeitsort: { ort: "Berlin" } })?.city, "Berlin");
 });
+
+test("Bundesagentur v6 search results (Dec 2026 shape)", () => {
+  const j = mapBa({
+    referenznummer: "10000-1209044962-S", hauptberuf: "Hausmeister/in", firma: "TSL Hausmeister & Gartendienst", datumErsteVeroeffentlichung: "2026-12-15",
+    stellenlokationen: [{ adresse: { ort: "Bad Kreuznach", region: "RHEINLAND_PFALZ", land: "DEUTSCHLAND" } }],
+  });
+  assert.equal(j?.title, "Hausmeister/in");
+  assert.equal(j?.company, "TSL Hausmeister & Gartendienst");
+  assert.equal(j?.city, "Bad Kreuznach");
+  assert.equal(j?.region, "Rhineland-Palatinate");
+  assert.equal(j?.country, "Germany");
+  assert.equal(j?.postedAt.slice(0, 10), "2026-12-15");
+  const t = mapBa({ referenznummer: "1", stellenangebotsTitel: "Pflegefachkraft (m/w/d)", hauptberuf: "Pflege", stellenlokationen: [{ adresse: { ort: "Erfurt", region: "THUERINGEN", land: "DEUTSCHLAND" } }] });
+  assert.equal(t?.title, "Pflegefachkraft (m/w/d)");
+  assert.equal(t?.region, "Thuringia");
+});

@@ -22,9 +22,16 @@ export interface BaJob {
   modifikationsTimestamp?: string;
   arbeitsort?: { ort?: string; plz?: string | number; region?: string; land?: string };
   arbeitsorte?: { ort?: string; plz?: string | number; region?: string; land?: string }[];
+  // Names used by the /pc/v6/jobs search (Dec 2026): region and land come in capitals, e.g. "RHEINLAND_PFALZ", "DEUTSCHLAND".
+  stellenangebotsTitel?: string;
+  hauptberuf?: string;
+  firma?: string;
+  datumErsteVeroeffentlichung?: string;
+  stellenlokationen?: { adresse?: { ort?: string; plz?: string | number; region?: string; land?: string } }[];
 }
 interface BaPage {
   stellenangebote?: BaJob[];
+  ergebnisliste?: BaJob[];
   maxErgebnisse?: string | number;
   facetten?: unknown;
 }
@@ -33,22 +40,29 @@ const STATES = ["Baden-Württemberg", "Bayern", "Berlin", "Brandenburg", "Bremen
 const STATE_EN: Record<string, string> = { Bayern: "Bavaria", "Nordrhein-Westfalen": "North Rhine-Westphalia", Hessen: "Hesse", Niedersachsen: "Lower Saxony", Sachsen: "Saxony", "Sachsen-Anhalt": "Saxony-Anhalt", Thüringen: "Thuringia", "Rheinland-Pfalz": "Rhineland-Palatinate", "Mecklenburg-Vorpommern": "Mecklenburg-Western Pomerania", "Baden-Württemberg": "Baden-Wurttemberg" };
 const COUNTRY_EN: Record<string, string> = { Deutschland: "Germany", Österreich: "Austria", Schweiz: "Switzerland", Niederlande: "Netherlands", Polen: "Poland", Frankreich: "France", Luxemburg: "Luxembourg", Belgien: "Belgium", Dänemark: "Denmark", Tschechien: "Czechia" };
 
+/** "RHEINLAND_PFALZ" -> "Rheinland-Pfalz", "THUERINGEN" -> "Thüringen", "DEUTSCHLAND" -> "Deutschland". */
+const capsKey = (s: string) => s.toUpperCase().replace(/Ä/g, "AE").replace(/Ö/g, "OE").replace(/Ü/g, "UE").replace(/ß/g, "SS").replace(/[^A-Z]+/g, "_");
+const BY_CAPS = new Map([...STATES, ...Object.keys(COUNTRY_EN)].map((n) => [capsKey(n), n]));
+const fromCaps = (s?: string) => (s && /^[A-Z_ÄÖÜ]+$/.test(s) ? BY_CAPS.get(capsKey(s)) ?? s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ") : s);
+
 export function mapBa(b: BaJob, now = Date.now()): Job | null {
   const ref = b.refnr || b.referenznummer;
-  const title = (b.titel || b.beruf || "").trim();
+  const title = (b.titel || b.stellenangebotsTitel || b.beruf || b.hauptberuf || "").trim();
   if (!ref || !title) return null;
-  const a = b.arbeitsort || b.arbeitsorte?.[0] || {};
+  const raw = b.arbeitsort || b.arbeitsorte?.[0] || b.stellenlokationen?.[0]?.adresse || {};
+  const a = { ...raw, region: fromCaps(raw.region), land: fromCaps(raw.land) };
   const country = COUNTRY_EN[a.land || "Deutschland"] || a.land || "Germany";
   const region = a.region && country === "Germany" ? STATE_EN[a.region] || a.region : undefined;
   const mode: WorkMode = /home.?office|remote|telearbeit/i.test(title) ? "Remote" : "Onsite";
-  const company = (b.arbeitgeber || "Employer in Germany").trim();
+  const company = (b.arbeitgeber || b.firma || "Employer in Germany").trim();
+  const beruf = b.beruf || b.hauptberuf;
   const place = a.ort || region || country;
   return {
-    id: `ba-${ref}`, title, company, city: place, ...(region ? { region } : {}), country, mode, role: classifyRole(title, b.beruf), type: "Full Time", pay: null,
-    postedAt: new Date(Date.parse(b.aktuelleVeroeffentlichungsdatum || "") || now).toISOString(),
+    id: `ba-${ref}`, title, company, city: place, ...(region ? { region } : {}), country, mode, role: classifyRole(title, beruf), type: "Full Time", pay: null,
+    postedAt: new Date(Date.parse(b.aktuelleVeroeffentlichungsdatum || b.datumErsteVeroeffentlichung || "") || now).toISOString(),
     source: "Bundesagentur für Arbeit", url: `https://www.arbeitsagentur.de/jobsuche/jobdetail/${encodeURIComponent(ref)}`,
-    skills: extractSkills(`${title} ${b.beruf || ""}`),
-    summary: `${company} is hiring: ${title}${b.beruf && b.beruf !== title ? ` (${b.beruf})` : ""} in ${place}. See the full description on arbeitsagentur.de.`,
+    skills: extractSkills(`${title} ${beruf || ""}`),
+    summary: `${company} is hiring: ${title}${beruf && beruf !== title ? ` (${beruf})` : ""} in ${place}. See the full description on arbeitsagentur.de.`,
   };
 }
 
@@ -132,10 +146,11 @@ export async function fetchArbeitsagentur(emit: (jobs: Job[]) => Promise<void>, 
     if (n > cap) truncated += n - cap;
     let page = first;
     for (let p = 1; ; p++) {
-      const jobs = (page.stellenangebote ?? []).map((b) => mapBa(b)).filter((j): j is Job => !!j);
+      const list = page.stellenangebote ?? page.ergebnisliste ?? [];
+      const jobs = list.map((b) => mapBa(b)).filter((j): j is Job => !!j);
       total += jobs.length;
       if (jobs.length) await emit(jobs);
-      if ((page.stellenangebote?.length ?? 0) < SIZE || p * SIZE >= Math.min(n, cap) || !more()) break;
+      if (list.length < SIZE || p * SIZE >= Math.min(n, cap) || !more()) break;
       try {
         page = await search(slice, p + 1, days);
       } catch (e) {

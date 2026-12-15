@@ -13,6 +13,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npx tsx scripts/check-sources.ts ba-raw
+      - run: npx tsx scripts/check-sources.ts bundesagentur workday
         env:
           EXTRA_BOARDS: "workday:walmart.wd5/WalmartExternal"
