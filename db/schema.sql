@@ -62,13 +62,16 @@ drop index if exists jobs_summary_search;
 create index if not exists jobs_skills on jobs using gin (skills);
 -- Fast word search (lib/store.ts searchJobs): open jobs by title, and by title, skills and company. No summary, so a
 -- search is answered from the index and only the jobs shown are read from disk.
+-- jobs_find spells out the title part instead of calling jobs_find_title: Postgres builds an index with a locked-down
+-- search_path, where a call to our own function isn't found ("function jobs_find_title(text) does not exist").
 create or replace function jobs_find_title(title text)
 returns tsvector language sql immutable parallel safe as $find$
   select to_tsvector('english'::regconfig, coalesce(title, '')) || to_tsvector('simple'::regconfig, coalesce(title, ''))
 $find$;
 create or replace function jobs_find(title text, skills text[], company text)
 returns tsvector language sql immutable parallel safe as $find$
-  select jobs_find_title(title) || to_tsvector('english'::regconfig, coalesce(array_to_string(skills, ' '), '')) || to_tsvector('simple'::regconfig, coalesce(company, ''))
+  select to_tsvector('english'::regconfig, coalesce(title, '')) || to_tsvector('simple'::regconfig, coalesce(title, '')) ||
+         to_tsvector('english'::regconfig, coalesce(array_to_string(skills, ' '), '')) || to_tsvector('simple'::regconfig, coalesce(company, ''))
 $find$;
 create index if not exists jobs_find_title on jobs using gin (jobs_find_title(title)) where expired_at is null;
 create index if not exists jobs_find on jobs using gin (jobs_find(title, skills, company)) where expired_at is null;
