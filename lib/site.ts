@@ -19,7 +19,7 @@ export const SITE_URL = siteUrl();
 export const abs = (path: string) => SITE_URL + (path.startsWith("/") ? path : `/${path}`);
 
 export const SITE_DESCRIPTION =
-  "Job openings from company career pages and job boards worldwide, updated daily, with trending skills, free places to learn them and a free resume builder.";
+  "Search open jobs worldwide: remote, hybrid and onsite roles at companies hiring now, updated daily. Apply directly with the employer. Free resume builder and interview questions.";
 
 /** The site's AdSense publisher id. NEXT_PUBLIC_ADSENSE_CLIENT overrides it. */
 const DEFAULT_ADSENSE = "ca-pub-8540238221594550";

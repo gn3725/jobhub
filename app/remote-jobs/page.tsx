@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { pageMeta } from "@/lib/meta";
+import { monthYear, openings, pageMeta } from "@/lib/meta";
 import Listing from "@/components/Listing";
 import { searchJobs } from "@/lib/store";
 import { roleCounts, roleLinks } from "@/lib/browse";
@@ -8,8 +8,8 @@ export const revalidate = 3600;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { total } = await searchJobs({ mode: "Remote", limit: 1 });
-  const description = `${total.toLocaleString("en")} remote jobs worldwide, work from home roles in engineering, data, design, marketing, sales and more. Updated daily from career sites and job boards.`;
-  return pageMeta({ title: "Remote jobs", description, path: "/remote-jobs", keywords: ["work from home jobs", "remote work", "work from anywhere", "remote jobs worldwide"] });
+  const description = `Find ${total.toLocaleString("en")} remote and work-from-home jobs worldwide in IT, engineering, data, design, customer support, marketing, sales and more. Updated daily. Apply directly with the employer.`;
+  return pageMeta({ title: `Remote jobs: ${openings(total)} work from home (${monthYear()})`, description, path: "/remote-jobs", keywords: ["work from home jobs", "remote work", "work from anywhere", "remote jobs worldwide", "online jobs", "remote jobs hiring now"] });
 }
 
 export default async function RemotePage() {
@@ -17,7 +17,7 @@ export default async function RemotePage() {
   return (
     <Listing
       title="Remote jobs"
-      intro="Work-from-anywhere and work-from-home openings, gathered daily from company career pages and remote job boards. Check each posting for the countries or time zones it accepts."
+      intro="Work-from-anywhere and work-from-home openings, updated every day. Check each posting for the countries or time zones it accepts."
       crumbs={[{ name: "Jobs", path: "/jobs" }, { name: "Remote", path: "/remote-jobs" }]}
       jobs={jobs}
       total={total}

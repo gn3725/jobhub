@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { pageMeta } from "@/lib/meta";
+import { monthYear, openings, pageMeta } from "@/lib/meta";
 import { notFound } from "next/navigation";
 import Listing from "@/components/Listing";
 import { searchJobs } from "@/lib/store";
@@ -17,10 +17,13 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const role = await roleFromSlug((await params).role);
   if (!role) return { title: "Not found" };
-  const { total } = await searchJobs({ role, limit: 1 });
+  // The field counts are cached, so this doesn't count the jobs table again for every page view.
+  const total = (await roleCounts()).find((r) => r.name === role)?.count ?? (await searchJobs({ role, limit: 1 })).total;
   const path = rolePath(role);
-  const description = `${total.toLocaleString("en")} open ${role === "Other" ? "" : `${role} `}jobs from company career sites and job boards worldwide, remote and onsite, updated daily. Apply on the original posting.`;
-  return pageMeta({ title: roleTitle(role), description, path, keywords: [roleTitle(role), `remote ${role} jobs`, `${role} careers`, `${role} openings`] });
+  const what = role === "Other" ? "" : `${role} `;
+  const title = `${role === "Other" ? "Jobs in other fields" : `${role} jobs`}: ${openings(total)} worldwide (${monthYear()})`;
+  const description = `Find ${total.toLocaleString("en")} open ${what}jobs worldwide: remote, hybrid and onsite roles at companies hiring now. See pay, skills and job details, then apply directly with the employer. Updated daily.`;
+  return pageMeta({ title, description, path, keywords: [roleTitle(role), `${role} jobs near me`, `remote ${role} jobs`, `${role} vacancies`, `${role} careers`, `${role} openings`, `${role} hiring now`] });
 }
 
 export default async function RolePage({ params }: Props) {
@@ -31,7 +34,7 @@ export default async function RolePage({ params }: Props) {
   return (
     <Listing
       title={roleTitle(role)}
-      intro={`Open ${role === "Other" ? "" : `${role.toLowerCase()} `}roles from company career pages and job boards around the world, checked every day. Each one links to the original posting so you apply directly with the employer.`}
+      intro={`Open ${role === "Other" ? "" : `${role.toLowerCase()} `}roles around the world, checked every day. Each one links to the employer's posting, so you apply directly.`}
       crumbs={[{ name: "Jobs", path: "/jobs" }, { name: role, path: rolePath(role) }]}
       jobs={jobs}
       total={total}
