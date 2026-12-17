@@ -10,6 +10,11 @@ const PROBES: Probe[] = [
   { kind: "workable", url: (s) => `https://apply.workable.com/api/v1/widget/accounts/${s}`, count: (d) => d.jobs?.length ?? 0 },
   { kind: "smartrecruiters", url: (s) => `https://api.smartrecruiters.com/v1/companies/${s}/postings?limit=1`, count: (d) => d.totalFound ?? 0 },
   { kind: "recruitee", url: (s) => `https://${s}.recruitee.com/api/offers/`, count: (d) => d.offers?.length ?? 0 },
+  { kind: "personio", url: (s) => `https://${s}.jobs.personio.de/xml`, count: (d) => d },
+  { kind: "teamtailor", url: (s) => `https://${s}.teamtailor.com/jobs.rss`, count: (d) => d },
+  { kind: "breezy", url: (s) => `https://${s}.breezy.hr/json`, count: (d) => (Array.isArray(d) ? d.length : 0) },
+  { kind: "pinpoint", url: (s) => `https://${s}.pinpointhq.com/postings.json`, count: (d) => d.data?.length ?? 0 },
+  { kind: "bamboohr", url: (s) => `https://${s}.bamboohr.com/careers/list`, count: (d) => d.result?.length ?? 0 },
   { kind: "rippling", url: (s) => `https://api.rippling.com/platform/api/ats/v1/board/${s}/jobs`, count: (d) => (Array.isArray(d) ? d.length : 0) },
 ];
 const slugs = (name: string) => {
@@ -22,7 +27,11 @@ async function hit(p: Probe, s: string): Promise<number> {
   try {
     const r = await fetch(p.url(s), { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
     if (!r.ok) return -r.status;
-    return p.count(await r.json());
+    const t = await r.text();
+    // XML/RSS feeds (Personio, Teamtailor): count the job entries.
+    if (p.kind === "personio") return (t.match(/<position>/g) || []).length;
+    if (p.kind === "teamtailor") return (t.match(/<item>/g) || []).length;
+    return p.count(JSON.parse(t));
   } catch {
     return -1;
   }
@@ -36,6 +45,12 @@ async function main() {
       if (c > 0) found.push(`${p.kind}:${s}=${c}`);
     })));
     console.log(`${n} => ${found.sort().join(" ") || "none"}`);
+  }
+  // Workday sites given as WORKDAY="tenant.wdN/site ..." are checked directly.
+  for (const b of (process.env.WORKDAY || "").split(/\s+/).filter(Boolean)) {
+    const [host, site] = b.split("/");
+    const r = await fetch(`https://${host}.myworkdayjobs.com/wday/cxs/${host.split(".")[0]}/${site}/jobs`, { method: "POST", headers: { "User-Agent": UA, Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: 0, searchText: "" }) }).catch(() => null);
+    console.log(`workday:${b} => ${r ? r.status : "fetch failed"} ${r?.ok ? (await r.json()).total : ""}`);
   }
 }
 main();

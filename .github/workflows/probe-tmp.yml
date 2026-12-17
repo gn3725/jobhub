@@ -15,4 +15,5 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx tsx scripts/find-boards.ts
         env:
-          COMPANIES: "GitHub|Mozilla|Sourcegraph|Zapier|Tailscale|Netlify|Elastic|Wikimedia|Wikimedia Foundation|Affirm|Customer io|Customerio|Remote|Remote com|Kit|ConvertKit|Deel|PlanetScale|Fly io|Flyio|Render|Temporal|Temporal Technologies|Linear|Grafana Labs|Calendly|Typeform|Supabase|PostHog|Twilio|Ashby|GitBook|PagerDuty|HubSpot|HubSpot Jobs|Help Scout|Close|Close io|Brave|Brave Software|Toptal|1Password|AgileBits|Oyster|Oyster HR|Toggl|Mercury|Kraken|Kraken com|Payward|Gusto|Bitwarden|Vanta|ElevenLabs|Synthesia|Cohere|Storyblok|Sanity|Sanity io|Contentful|Trail of Bits|MailerLite|Cloudinary|RevenueCat|HashiCorp|Webflow|SafetyWing|ClickHouse|Circle|Circle so|BairesDev|Quora|Railway|Coinbase|Andela|Attio|Front|Front app|Red Hat|Chili Piper|Articulate|10up|X Team|XTeam|ModSquad|GitGuardian|Prisma|Prisma io"
+          COMPANIES: "GitHub|Sourcegraph|Deel|GitBook|Toggl|Trail of Bits|TrailofBits|HashiCorp|SafetyWing|BairesDev|Andela|Red Hat|RedHat|10up|X Team|XTeam|ModSquad|GitGuardian|Prisma|Fly|Help Scout|HelpScout"
+          WORKDAY: "redhat.wd5/jobs ibm.wd1/IBM hashicorp.wd1/External"
