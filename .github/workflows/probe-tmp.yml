@@ -1,0 +1,18 @@
+name: Probe boards (temporary)
+on:
+  push:
+    branches: [claude/remote-companies-179749867828262]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx tsx scripts/find-boards.ts
+        env:
+          COMPANIES: "GitHub|Mozilla|Sourcegraph|Zapier|Tailscale|Netlify|Elastic|Wikimedia|Wikimedia Foundation|Affirm|Customer io|Customerio|Remote|Remote com|Kit|ConvertKit|Deel|PlanetScale|Fly io|Flyio|Render|Temporal|Temporal Technologies|Linear|Grafana Labs|Calendly|Typeform|Supabase|PostHog|Twilio|Ashby|GitBook|PagerDuty|HubSpot|HubSpot Jobs|Help Scout|Close|Close io|Brave|Brave Software|Toptal|1Password|AgileBits|Oyster|Oyster HR|Toggl|Mercury|Kraken|Kraken com|Payward|Gusto|Bitwarden|Vanta|ElevenLabs|Synthesia|Cohere|Storyblok|Sanity|Sanity io|Contentful|Trail of Bits|MailerLite|Cloudinary|RevenueCat|HashiCorp|Webflow|SafetyWing|ClickHouse|Circle|Circle so|BairesDev|Quora|Railway|Coinbase|Andela|Attio|Front|Front app|Red Hat|Chili Piper|Articulate|10up|X Team|XTeam|ModSquad|GitGuardian|Prisma|Prisma io"
