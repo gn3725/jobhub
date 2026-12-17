@@ -13,6 +13,7 @@ import { BRAND } from "@/lib/brand";
 import { breadcrumbLd, countryPath, HEADINGS, jobPostingLd, ldJson, rolePath } from "@/lib/seo";
 import { AD_SLOTS } from "@/lib/site";
 import { pageMeta } from "@/lib/meta";
+import { cleanSummary, jobDescription, jobTitle } from "@/lib/jobmeta";
 import AdSlot from "@/components/AdSlot";
 import ShareButtons from "@/components/ShareButtons";
 import { shareText } from "@/lib/share";
@@ -32,10 +33,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const job = await getJob((await params).id);
   if (!job) return { title: "Opening not found" };
   const path = `/jobs/${encodeURIComponent(job.id)}`;
-  // "Data Engineer at Acme, Berlin" or "... (Remote)": the place is what people add to job searches.
-  const place = job.mode === "Remote" ? "Remote" : where(job);
-  const title = `${job.title} at ${job.company}${place && place !== "—" ? (job.mode === "Remote" ? " (Remote)" : `, ${place}`) : ""}${job.expiredAt ? " (closed)" : ""}`;
-  const description = job.summary || `${job.company} is hiring a ${job.title} (${job.mode}, ${where(job)}).${job.pay ? ` Pay: ${job.pay}.` : ""} See the details and apply on the original posting.`;
+  // Built only from the job itself (title, company, place, mode, pay, description), never from where it was found.
+  const title = jobTitle(job);
+  const description = jobDescription(job);
   return pageMeta({
     title,
     description,
@@ -56,7 +56,6 @@ export default async function JobPage({ params }: Props) {
     // Links to this job's city, field and skill pages; a page without them is still fine if the counts can't load.
     landingIndex().then((ix) => jobLinks(ix, job)).catch(() => []),
   ]);
-  const sourceName = job.source.replace(/\s*\((sample|Greenhouse|Lever)\)$/, "");
 
   // Google for Jobs markup (closed jobs carry a past validThrough so they drop out), plus breadcrumbs.
   const jsonLd = [
@@ -71,7 +70,7 @@ export default async function JobPage({ params }: Props) {
 
   const path = `/jobs/${encodeURIComponent(job.id)}`;
   const share = shareText({ title: job.title, company: job.company, mode: job.mode, place: where(job) });
-  const applyTo = sourceName === "Remotive" || sourceName === "Arbeitnow" || sourceName === "Adzuna" ? sourceName : job.company;
+  const about = cleanSummary(job.summary, job.company);
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(jsonLd) }} />
@@ -107,11 +106,11 @@ export default async function JobPage({ params }: Props) {
             <article className="jd-body">
               {job.expiredAt && (
                 <p className="closed-note">
-                  This opening was removed from {sourceName} {ago(job.expiredAt).toLowerCase()}, so it has probably been filled. <Link href={`/?q=${encodeURIComponent(job.company)}`}>See open roles at {job.company}</Link>.
+                  This opening closed {ago(job.expiredAt).toLowerCase()}, so it has probably been filled. <Link href={`/?q=${encodeURIComponent(job.company)}`}>See open roles at {job.company}</Link>.
                 </p>
               )}
               <h2>About the role</h2>
-              <p>{job.summary || `${job.company} is hiring for this role. The full description is on ${sourceName}.`}</p>
+              <p>{about || `${job.company} is hiring ${/^[aeiou]/i.test(job.title) ? "an" : "a"} ${job.title}${job.mode === "Remote" ? " to work remotely" : ` in ${where(job)}`}.`}</p>
               {(job.details ?? []).map((sec) => (
                 <div key={sec.kind} className="jd-sec">
                   <h2>{HEADINGS[sec.kind]}</h2>
@@ -120,7 +119,7 @@ export default async function JobPage({ params }: Props) {
               ))}
               <p className="note">
                 {job.details?.length ? "These are the key points from the posting." : "This is a short summary."} Read the full description on{" "}
-                <a href={job.url} target="_blank" rel="noopener nofollow">{sourceName} ↗</a> before you apply.
+                <a href={job.url} target="_blank" rel="noopener nofollow">the employer&apos;s posting ↗</a> before you apply.
               </p>
               {job.skills.length > 0 && (
                 <>
@@ -165,13 +164,12 @@ export default async function JobPage({ params }: Props) {
                 </>
               ) : (
                 <>
-                  <a className="btn" href={job.url} target="_blank" rel="noopener nofollow">Apply on {applyTo} ↗</a>
-                  <p className="note">You&apos;ll leave {BRAND.name} and apply directly on the original posting.</p>
+                  <a className="btn" href={job.url} target="_blank" rel="noopener nofollow">Apply now ↗</a>
+                  <p className="note">You&apos;ll leave {BRAND.name} and apply directly with {job.company}.</p>
                 </>
               )}
               <dl className="kv">
                 <dt>Posted</dt><dd>{ago(job.postedAt)}</dd>
-                <dt>Source</dt><dd>{job.source}</dd>
                 {job.lastSeen && <><dt>{job.expiredAt ? "Closed" : "Checked"}</dt><dd>{ago(job.expiredAt ?? job.lastSeen)}</dd></>}
               </dl>
             </div>

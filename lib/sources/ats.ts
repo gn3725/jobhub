@@ -178,7 +178,7 @@ export function mapWorkday(w: WorkdayPosting, board: string, company: string): J
   return {
     id: `workday-${tenant}-${(w.bulletFields?.[0] || w.externalPath).replace(/[^a-z0-9]+/gi, "-").slice(-50)}`, title: w.title.trim(), company, city, ...(region ? { region } : {}), country, mode,
     role: classifyRole(w.title), type: "Full Time", pay: null, postedAt: workdayPosted(w.postedOn), source: `${company} careers (Workday)`,
-    url: `https://${host}.myworkdayjobs.com/${site}${w.externalPath}`, skills: extractSkills(w.title), summary: `${company} is hiring a ${w.title.trim()}${loc ? ` in ${loc}` : ""}. See the full description on the company's careers site.`,
+    url: `https://${host}.myworkdayjobs.com/${site}${w.externalPath}`, skills: extractSkills(w.title), summary: `${company} is hiring a ${w.title.trim()}${loc ? ` in ${loc}` : ""}.`,
   };
 }
 export async function fetchWorkday(board: string, company?: string, max = 2000): Promise<Job[]> {

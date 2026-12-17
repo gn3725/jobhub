@@ -266,7 +266,7 @@ export function facetDescription(f: Facet, count: number, s: FacetSummary): stri
   return [
     `${jobs}${firms.length ? ` at ${list(firms)}${s.companies.length > 3 ? " and more" : ""}` : ""}.`,
     flex ? `${flex}% remote or hybrid.` : "",
-    "Updated daily. Apply on the original posting.",
+    "Updated daily. Apply directly with the employer.",
   ].filter(Boolean).join(" ");
 }
 

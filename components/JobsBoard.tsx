@@ -224,7 +224,7 @@ export default function JobsBoard({ initial, overview }: { initial: SearchResult
       <section className="ohero ohero-home wrap">
         <div className="in">
           <h1>Find your next job, anywhere in the world</h1>
-          <p>Openings from company career pages and job boards, refreshed every day. Pick one, read the details, then apply on the original site.</p>
+          <p>Open jobs worldwide, refreshed every day. Pick one, read the details, then apply directly with the employer.</p>
           <div className="ostats">
             <div><b>{stats.total.toLocaleString("en")}</b><span>open jobs</span></div>
             <div><b>{stats.countries}</b><span>countries</span></div>

@@ -2,6 +2,7 @@
 import type { Job, SectionKind } from "./types";
 import { AREAS, COUNTRIES, countryCode } from "./places";
 import { abs, SITE_DESCRIPTION, SITE_NAME } from "./site";
+import { cleanSummary } from "./jobmeta";
 
 export const HEADINGS: Record<SectionKind, string> = {
   Responsibilities: "What you'll do",
@@ -28,7 +29,8 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 /** The description as simple HTML: summary, then each list of key points. */
 export function jobDescriptionHtml(job: Job): string {
-  const parts = [job.summary ? `<p>${esc(job.summary)}</p>` : `<p>${esc(job.company)} is hiring a ${esc(job.title)}.</p>`];
+  const summary = cleanSummary(job.summary, job.company);
+  const parts = [summary ? `<p>${esc(summary)}</p>` : `<p>${esc(job.company)} is hiring a ${esc(job.title)}.</p>`];
   for (const d of job.details ?? []) parts.push(`<p><strong>${esc(HEADINGS[d.kind])}</strong></p><ul>${d.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`);
   if (job.skills.length) parts.push(`<p><strong>Skills:</strong> ${esc(job.skills.join(", "))}</p>`);
   return parts.join("");

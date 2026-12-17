@@ -103,7 +103,7 @@ test("titles, descriptions and questions use the page's own numbers", () => {
   assert.equal(facetTitle(f, 11), "Python jobs in Bengaluru, India: 11 openings");
   assert.equal(facetTitle({ country: "India", city: blr }, 1), "Jobs in Bengaluru, India: 1 opening");
   const stats = { companies: [{ name: "Acme", count: 5 }, { name: "Globex", count: 4 }, { name: "Initech", count: 2 }], modes: { Onsite: 6, Hybrid: 3, Remote: 2 }, skills: [{ name: "Python", count: 11 }, { name: "SQL", count: 4 }], withPay: 3 };
-  assert.equal(facetDescription(f, 11, stats), "11 open Python jobs in Bengaluru, India at Acme, Globex and Initech. 45% remote or hybrid. Updated daily. Apply on the original posting.");
+  assert.equal(facetDescription(f, 11, stats), "11 open Python jobs in Bengaluru, India at Acme, Globex and Initech. 45% remote or hybrid. Updated daily. Apply directly with the employer.");
   const faq = facetFaq(f, 11, stats);
   assert.equal(faq[0].q, "How many Python jobs are open in Bengaluru?");
   assert.match(faq[1].a, /^Acme \(5\), Globex \(4\) and Initech \(2\)/);

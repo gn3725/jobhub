@@ -138,9 +138,9 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
     });
 
   const intro = [
-    `${total.toLocaleString("en")} open ${what ? `${what} ` : ""}${total === 1 ? "job" : "jobs"}${where ? ` in ${facetWhereLong(f)}` : " worldwide"}, gathered every day from company career pages and job boards.`,
+    `${total.toLocaleString("en")} open ${what ? `${what} ` : ""}${total === 1 ? "job" : "jobs"}${where ? ` in ${facetWhereLong(f)}` : " worldwide"}, updated every day.`,
     stats.companies.length ? `${stats.companies.slice(0, 3).map((c) => c.name).join(", ")} ${stats.companies.length > 1 ? "are" : "is"} hiring the most.` : "",
-    "Each one links to the original posting, so you apply directly with the employer.",
+    "Each one links to the employer's posting, so you apply directly.",
   ].filter(Boolean).join(" ");
 
   const ld = [

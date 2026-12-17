@@ -14,6 +14,14 @@ export function snippet(text: string, max = 158): string {
   return (at > max * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.–-]+$/, "") + "…";
 }
 
+/** "December 2026": shows a page is current, which helps people pick it in search results. */
+export function monthYear(d = new Date()): string {
+  return d.toLocaleString("en", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+/** "1,234 openings" or "1 opening". */
+export const openings = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "opening" : "openings"}`;
+
 type PageMeta = {
   /** Page title; the layout adds " · UrJobHub" in the browser tab. */
   title: string;
@@ -37,7 +45,7 @@ export function pageMeta({ title, description, path, keywords = [], type = "webs
   const desc = snippet(description);
   const share = `${title} · ${BRAND.name}`;
   // The site's share picture (app/opengraph-image.tsx); a page's own picture file wins only when this is left out.
-  const pic = ownImage ? {} : { images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: `${BRAND.name}: jobs from career sites and job boards worldwide` }] };
+  const pic = ownImage ? {} : { images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: `${BRAND.name}: find jobs worldwide, remote and onsite` }] };
   return {
     title,
     description: desc,
