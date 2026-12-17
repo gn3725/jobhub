@@ -489,7 +489,6 @@
       "duolingo",
       "reddit",
       "dropbox",
-      "webflow",
       "vercel",
       "cloudflare",
       "datadog",
@@ -529,6 +528,66 @@
       {
         "id": "sproutsocial",
         "company": "Sprout Social"
+      },
+      {
+        "id": "mozilla",
+        "company": "Mozilla"
+      },
+      {
+        "id": "tailscale",
+        "company": "Tailscale"
+      },
+      {
+        "id": "netlify",
+        "company": "Netlify"
+      },
+      {
+        "id": "wikimedia",
+        "company": "Wikimedia Foundation"
+      },
+      {
+        "id": "customerio",
+        "company": "Customer.io"
+      },
+      {
+        "id": "remote",
+        "company": "Remote"
+      },
+      {
+        "id": "planetscale",
+        "company": "PlanetScale"
+      },
+      {
+        "id": "calendly",
+        "company": "Calendly"
+      },
+      {
+        "id": "typeform",
+        "company": "Typeform"
+      },
+      {
+        "id": "pagerduty",
+        "company": "PagerDuty"
+      },
+      {
+        "id": "hubspotjobs",
+        "company": "HubSpot"
+      },
+      {
+        "id": "brave",
+        "company": "Brave"
+      },
+      {
+        "id": "mercury",
+        "company": "Mercury"
+      },
+      {
+        "id": "bitwarden",
+        "company": "Bitwarden"
+      },
+      {
+        "id": "storyblok",
+        "company": "Storyblok"
       }
     ],
     "lever": [
@@ -539,20 +598,26 @@
       "binance",
       "paytm",
       "zeta",
-      "wealthsimple"
+      "wealthsimple",
+      {
+        "id": "cloudinary",
+        "company": "Cloudinary"
+      },
+      {
+        "id": "articulate",
+        "company": "Articulate"
+      }
     ],
     "ashby": [
       "openai",
       "notion",
       "linear",
       "ramp",
-      "deel",
       "supabase",
       "posthog",
       "zapier",
       "replit",
       "vanta",
-      "mercury",
       "attio",
       "perplexity",
       "elevenlabs",
@@ -567,6 +632,82 @@
       {
         "id": "claylabs",
         "company": "Clay"
+      },
+      {
+        "id": "kit",
+        "company": "Kit"
+      },
+      {
+        "id": "render",
+        "company": "Render"
+      },
+      {
+        "id": "temporal",
+        "company": "Temporal"
+      },
+      {
+        "id": "ashby",
+        "company": "Ashby"
+      },
+      {
+        "id": "1password",
+        "company": "1Password"
+      },
+      {
+        "id": "oyster",
+        "company": "Oyster"
+      },
+      {
+        "id": "synthesia",
+        "company": "Synthesia"
+      },
+      {
+        "id": "cohere",
+        "company": "Cohere"
+      },
+      {
+        "id": "sanity",
+        "company": "Sanity"
+      },
+      {
+        "id": "revenuecat",
+        "company": "RevenueCat"
+      },
+      {
+        "id": "clickhouse",
+        "company": "ClickHouse"
+      },
+      {
+        "id": "circle",
+        "company": "Circle"
+      },
+      {
+        "id": "quora",
+        "company": "Quora"
+      },
+      {
+        "id": "railway",
+        "company": "Railway"
+      },
+      {
+        "id": "frontcareers",
+        "company": "Front"
+      },
+      {
+        "id": "close",
+        "company": "Close"
+      },
+      {
+        "id": "helpscout",
+        "company": "Help Scout"
+      },
+      {
+        "id": "chilipiper",
+        "company": "Chili Piper"
+      },
+      {
+        "id": "webflow",
+        "company": "Webflow"
       }
     ],
     "workable": [
@@ -578,7 +719,11 @@
     ],
     "recruitee": [
       "bunq",
-      "personio"
+      "personio",
+      {
+        "id": "mailerlite",
+        "company": "MailerLite"
+      }
     ],
     "workday": [
       {
@@ -603,6 +748,28 @@
       {
         "id": "rippling",
         "company": "Rippling"
+      }
+    ],
+    "pinpoint": [
+      {
+        "id": "trailofbits",
+        "company": "Trail of Bits"
+      },
+      {
+        "id": "safetywing",
+        "company": "SafetyWing"
+      }
+    ],
+    "teamtailor": [
+      {
+        "id": "gitguardian",
+        "company": "GitGuardian"
+      }
+    ],
+    "bamboohr": [
+      {
+        "id": "flyio",
+        "company": "Fly.io"
       }
     ]
   },
