@@ -25,7 +25,7 @@ import { isGone } from "../lib/sources/verify";
 import { tidyPlace } from "../lib/places";
 import { deleteJobs, fromRow, hasDb, q, setupSchema, upsertJobs } from "../lib/db";
 import { withTimeout } from "../lib/timeout";
-import { closeIds, closeMissing, dbSizeMb, newestJobs, prune, retidy, saveSeen, skillMonthFromDb, startCrawl } from "../lib/ingestdb";
+import { closeIds, closeMissing, deleteClosed, dbSizeMb, newestJobs, prune, retidy, saveSeen, skillMonthFromDb, startCrawl } from "../lib/ingestdb";
 import { fetchRemotive } from "../lib/sources/remotive";
 import { fetchArbeitnow } from "../lib/sources/arbeitnow";
 import { fetchGreenhouse } from "../lib/sources/greenhouse";
@@ -33,12 +33,14 @@ import { fetchLever } from "../lib/sources/lever";
 import { fetchAdzuna } from "../lib/sources/adzuna";
 import { fetchCareerSite, type CareerSite } from "../lib/sources/careersite";
 import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
-import { countCall, fetchDevIT, fetchIndianApi, indianApiDue, type ApiUsage, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
-import { fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
+import { fetchGetOnBoard, fetchWorkingNomads } from "../lib/sources/morefeeds";
+import { DEVIT_SITES, countCall, fetchDevIT, fetchIndianApi, indianApiDue, type ApiUsage, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
+import { isPartial, fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
+import { fetchOracle, fetchRippling } from "../lib/sources/bigats";
 import { discoveredBoards } from "../lib/sources/discover";
 import { addSkillMonth, recordSkillStats } from "../lib/skills";
 import { refreshSkills } from "../lib/normalize";
-import { addDiscovered, boardKey, pickBatch, recordResults, serializeBoards, type BoardEntry } from "../lib/boards";
+import { addDiscovered, boardKey, cleanRegistry, pickBatch, recordResults, serializeBoards, type BoardEntry } from "../lib/boards";
 import { fetchJobTech } from "../lib/sources/jobtech";
 import { fetchArbeitsagentur } from "../lib/sources/arbeitsagentur";
 
@@ -102,6 +104,8 @@ const BOARD_FETCH: Record<BoardKind, (id: string, company?: string, max?: number
   teamtailor: (id, c) => fetchTeamtailor(id, c),
   pinpoint: (id, c) => fetchPinpoint(id, c),
   workday: (id, c, max) => fetchWorkday(id, c, max),
+  oracle: (id, c, max) => fetchOracle(id, c, max),
+  rippling: (id, c) => fetchRippling(id, c),
 };
 
 /** A hash of the code that tidies places and skills: when it changes, jobs saved earlier are tidied again. */
@@ -157,10 +161,14 @@ async function main() {
   const portals = cfg.portals ?? {};
   if (portals.remoteok) go("Remote OK", fetchRemoteOK);
   if (portals.jobicy) go("Jobicy", () => fetchJobicy());
-  if (portals.himalayas) go("Himalayas", () => fetchHimalayas());
+  if (portals.himalayas) go("Himalayas", () => fetchHimalayas(cfg.himalayas?.pages ?? 3));
   if (portals.weworkremotely) go("We Work Remotely", fetchWWR);
   if (portals.themuse) go("The Muse", () => fetchMuse());
-  if (portals.devitjobs) go("DevITjobs UK", fetchDevIT);
+  if (portals.devitjobs) go("DevITjobs UK", () => fetchDevIT(DEVIT_SITES[0]));
+  if (portals.germantechjobs) go("GermanTechJobs", () => fetchDevIT(DEVIT_SITES[1]));
+  if (portals.swissdevjobs) go("SwissDevJobs", () => fetchDevIT(DEVIT_SITES[2]));
+  if (portals.workingnomads) go("Working Nomads", fetchWorkingNomads);
+  if (portals.getonboard) go("Get on Board", () => fetchGetOnBoard());
   if (portals.arbeitsagentur) {
     const ba = cfg.arbeitsagentur ?? {};
     go("Bundesagentur für Arbeit", async (emit) => {
@@ -189,7 +197,9 @@ async function main() {
     ...(cfg.greenhouse ?? []).map((g: { board: string; company: string }) => ({ kind: "greenhouse", id: g.board, company: g.company })),
     ...(cfg.lever ?? []).map((l: { site: string; company: string }) => ({ kind: "lever", id: l.site, company: l.company })),
     ...(cfg.smartrecruiters ?? []).map((s: { id: string; company: string }) => ({ kind: "smartrecruiters", id: s.id, company: s.company })),
-    ...Object.entries((cfg.boards ?? {}) as Record<string, string[]>).flatMap(([kind, ids]) => (kind.startsWith("_") ? [] : ids.map((id) => ({ kind: kind as BoardKind, id })))),
+    // Each entry is a board id, or { id, company } when the system doesn't give a good company name.
+    ...Object.entries((cfg.boards ?? {}) as Record<string, (string | { id: string; company?: string })[]>).flatMap(([kind, ids]) =>
+      kind.startsWith("_") ? [] : ids.map((e) => (typeof e === "string" ? { kind: kind as BoardKind, id: e } : { kind: kind as BoardKind, id: e.id, company: e.company }))),
   ];
   // Boards found in links today, plus the web-wide list from the weekly company search.
   const discoveredFile = path.join(root, "data/discovered.json");
@@ -197,8 +207,9 @@ async function main() {
   const found = [...discoveredBoards(), ...webWide];
   const seedKeys = new Set(seeds.map(boardKey));
   const add = addDiscovered(registry, found.filter((b) => !seedKeys.has(boardKey(b))), now, cfg.discovery?.maxBoards ?? 100000);
-  registry = add.reg;
-  console.log(`• Boards: ${seeds.length} seeds, ${registry.length} discovered (${add.added} new this run)`);
+  const clean = cleanRegistry(add.reg);
+  registry = clean.reg;
+  console.log(`• Boards: ${seeds.length} seeds, ${registry.length} discovered (${add.added} new this run${clean.dropped ? `, ${clean.dropped} duplicates or non-boards dropped` : ""})`);
 
   const lim = cfg.boardLimits ?? {};
   const perBoard: number = lim.jobsPerBoard ?? 2000;
@@ -228,7 +239,8 @@ async function main() {
     let listed = 0;
     const r = await run(`${b.kind}:${b.id}`, async () => {
       const jobs = await withTimeout(BOARD_FETCH[b.kind](b.id, b.company, limit + 1), boardMs, `${b.kind}:${b.id}`);
-      listed = jobs.length;
+      // A list the system says is only partial counts as more than the limit: never read in full.
+      listed = isPartial(jobs) ? limit + 1 : jobs.length;
       return [...jobs].sort((x, y) => y.postedAt.localeCompare(x.postedAt)).slice(0, limit);
     }, sink, !b.seed);
     feeds.set(r.source, { ok: !r.error, complete: !r.error && listed <= limit });
@@ -242,6 +254,8 @@ async function main() {
   registry = recordResults(registry, boardLog, now);
   console.log(`• Company boards: ${boardJobs} jobs from ${boardsWithJobs} of ${toFetch.length} boards${skippedForTime ? ` (${skippedForTime} left for the next run: time budget reached)` : ""}`);
   results.push(...boardResults);
+  // Get on Board is read in full, and its terms ask us to drop a job within 24 hours of it leaving their list.
+  for (const r of results) if (r.source === "Get on Board") feeds.set(r.source, { ok: !r.error, complete: !r.error && r.count > 0 });
   for (const r of results) if (!feeds.has(r.source)) feeds.set(r.source, { ok: !r.error, complete: false });
 
   if (fetched === 0) {
@@ -272,6 +286,8 @@ async function main() {
     const c = await closeMissing(complete, now, staleDays, checkLimit);
     console.log(`• Closed: ${c.closedByFeed} removed from fully read boards, ${c.closedStale} not seen for ${staleDays} days`);
     await closeIds([...(await checkLinks(c.toVerify, c.unconfirmed))], now);
+    const dropped = await deleteClosed(["Get on Board"]);
+    if (dropped) console.log(`• Deleted ${dropped} closed Get on Board jobs (their terms ask for removal, not an Expired page)`);
     // One clean country / state / city and fresh skills for jobs saved earlier, but only after those rules changed.
     const t = await retidy(await tidyVersion(), (j) => ({ ...tidyPlace(j), skills: refreshSkills(j) }));
     if (!t.skipped) console.log(`• Re-tidied places and skills: ${t.changed} of ${t.checked} older jobs changed`);

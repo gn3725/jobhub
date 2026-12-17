@@ -4,7 +4,7 @@ import type { Job, WorkMode } from "../types";
 import { classifyRole, detectMode, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
 import { withDetails } from "../details";
 import { tidyCountry } from "../countries";
-import { getJSON, getText, UA } from "./http";
+import { getJSON, getText, politeFetch, UA } from "./http";
 import { decodeEntities } from "../normalize";
 
 const titleCase = (s: string) => s.replace(/[_-]+/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -190,10 +190,11 @@ export async function fetchWorkday(board: string, company?: string, max = 2000):
   // Workday gives the total only on the first page (later pages say 0), and stops paging at 2,000.
   let total = 0;
   for (let offset = 0; offset < Math.min(max, 2000); offset += 20) {
-    const res = await fetch(`https://${host}.myworkdayjobs.com/wday/cxs/${tenant}/${site}/jobs`, {
+    // politeFetch: Workday rate-limits across all its companies, so only a few requests run at once and 429s are retried.
+    const res = await politeFetch(`https://${host}.myworkdayjobs.com/wday/cxs/${tenant}/${site}/jobs`, {
       method: "POST", headers: { "User-Agent": UA, Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ appliedFacets: {}, limit: 20, offset, searchText: "" }), signal: AbortSignal.timeout(20000),
-    });
+      body: JSON.stringify({ appliedFacets: {}, limit: 20, offset, searchText: "" }),
+    }, 1); // One retry only: some Workday sites keep answering 429 to bots, and waiting longer doesn't help.
     if (!res.ok) throw new Error(`${res.status} ${res.statusText} for Workday ${board}`);
     const d = (await res.json()) as { total?: number; jobPostings?: WorkdayPosting[] };
     const page = d.jobPostings ?? [];
@@ -201,11 +202,16 @@ export async function fetchWorkday(board: string, company?: string, max = 2000):
     if (offset === 0) total = d.total ?? 0;
     if (page.length < 20 || (total > 0 && total <= offset + 20)) break;
   }
-  return out;
+  // Workday can't page past 2,000, so a bigger board is only partly read: say so, so its other jobs aren't closed.
+  return total > out.length ? markPartial(out) : out;
 }
 
+/** A list that is only part of what the board has (the crawl then doesn't close the board's missing jobs). */
+export const markPartial = <T extends object>(list: T[]): T[] => Object.assign(list, { partial: true });
+export const isPartial = (list: unknown): boolean => !!(list as { partial?: boolean })?.partial;
+
 /* Finding boards: links to these systems inside any job URL or description. */
-export type BoardKind = "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "smartrecruiters" | "personio" | "breezy" | "bamboohr" | "teamtailor" | "pinpoint" | "workday";
+export type BoardKind = "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "smartrecruiters" | "personio" | "breezy" | "bamboohr" | "teamtailor" | "pinpoint" | "workday" | "oracle" | "rippling";
 const BOARD_PATTERNS: [BoardKind, RegExp][] = [
   ["greenhouse", /(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io\/(?:embed\/job_board\?for=)?([a-z0-9_-]+)/gi],
   ["lever", /jobs\.(?:eu\.)?lever\.co\/([a-z0-9_.-]+)/gi],
@@ -218,17 +224,23 @@ const BOARD_PATTERNS: [BoardKind, RegExp][] = [
   ["bamboohr", /([a-z0-9-]+)\.bamboohr\.com(?:\/(?:careers|jobs|hiring)|\/?(?=["'\s?#]|$))/gi],
   ["teamtailor", /([a-z0-9-]+)\.teamtailor\.com/gi],
   ["pinpoint", /([a-z0-9-]+)\.pinpointhq\.com/gi],
-  ["workday", /([a-z0-9-]+\.wd\d{1,2})\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([A-Za-z0-9_-]+)/g],
+  ["workday", /([a-z0-9-]+\.wd\d{1,3})\.myworkdayjobs\.com\/(?:[a-z]{2}-[a-z]{2}\/)?([A-Za-z0-9_-]+)(?![A-Za-z0-9_.-])/gi],
+  ["oracle", /([a-z0-9-]+\.fa(?:\.[a-z0-9-]+)?\.oraclecloud\.com)\/hcmUI\/CandidateExperience\/[a-z]{2}(?:-[a-z]{2})?\/sites\/([A-Za-z0-9_-]+)/gi],
+  ["rippling", /ats\.rippling\.com\/(?:[a-z]{2}-[a-z]{2}\/)?([a-z0-9_-]+)\/jobs/gi],
 ];
-const NOT_BOARDS = new Set(["embed", "api", "v1", "j", "jobs", "careers", "www", "static", "assets", "oneclick-ui", "app", "help", "support", "docs", "wday", "career", "status", "blog", "marketplace", "partners", "go", "info"]);
+const NOT_BOARDS = new Set(["embed", "api", "v1", "j", "jobs", "careers", "www", "static", "assets", "oneclick-ui", "app", "help", "support", "docs", "wday", "career", "status", "blog", "marketplace", "partners", "go", "info", "robots", "sitemap", "favicon"]);
 
 export function findBoards(text: string): { kind: BoardKind; id: string }[] {
   const out = new Map<string, { kind: BoardKind; id: string }>();
   for (const [kind, re] of BOARD_PATTERNS) {
     for (const m of text.matchAll(re)) {
-      if (kind === "workday") {
+      if (kind === "workday" || kind === "oracle") {
+        // Site names keep their case (Workday shows it that way), but one board is kept once whatever the case.
         const id = `${m[1].toLowerCase()}/${m[2]}`;
-        if (!NOT_BOARDS.has(m[2].toLowerCase())) out.set(`workday:${id}`, { kind, id });
+        if (!NOT_BOARDS.has(m[2].toLowerCase()) && !/^[a-z]{2}-[a-z]{2}$/i.test(m[2])) {
+          const key = `${kind}:${id.toLowerCase()}`;
+          if (!out.has(key)) out.set(key, { kind, id });
+        }
         continue;
       }
       const id = decodeURIComponent(m[1]).replace(/[.]+$/, "");

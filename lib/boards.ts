@@ -12,12 +12,38 @@ export interface BoardEntry {
   failures?: number;
 }
 
-export const boardKey = (b: { kind: string; id: string }) => `${b.kind}:${b.id}`;
+/** Workday and Oracle site names are not case-sensitive, so "x.wd5/External" and "x.wd5/external" are one board. */
+export const boardKey = (b: { kind: string; id: string }) => `${b.kind}:${b.kind === "workday" || b.kind === "oracle" ? b.id.toLowerCase() : b.id}`;
+
+/** Ids that were picked up from links but are not boards (robots.txt, a language code in place of the site name). */
+export function isJunkBoard(b: { kind: string; id: string }): boolean {
+  if (b.kind !== "workday" && b.kind !== "oracle") return false;
+  const site = (b.id.split("/")[1] || "").toLowerCase();
+  return !site || ["robots", "sitemap", "favicon", "wday", "jobs", "job"].includes(site) || /^[a-z]{2}-[a-z]{2}$/.test(site);
+}
+
+/** Drop junk ids and keep one entry per board (the first one, which has the longest history). */
+export function cleanRegistry(reg: BoardEntry[]): { reg: BoardEntry[]; dropped: number } {
+  const seen = new Set<string>();
+  const out = reg.filter((b) => {
+    const k = boardKey(b);
+    if (isJunkBoard(b) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { reg: out, dropped: reg.length - out.length };
+}
 
 /** Add newly found boards; keep the registry bounded. */
 export function addDiscovered(reg: BoardEntry[], found: { kind: BoardKind; id: string }[], now: string, max = 100000): { reg: BoardEntry[]; added: number } {
   const have = new Set(reg.map(boardKey));
-  const fresh = found.filter((b) => !have.has(boardKey(b))).map((b) => ({ ...b, discoveredAt: now }));
+  const fresh: BoardEntry[] = [];
+  for (const b of found) {
+    const k = boardKey(b);
+    if (have.has(k) || isJunkBoard(b)) continue;
+    have.add(k);
+    fresh.push({ ...b, discoveredAt: now });
+  }
   return { reg: [...reg, ...fresh].slice(0, max), added: fresh.length };
 }
 
