@@ -23,7 +23,7 @@ export async function GET() {
 
 > ${SITE_DESCRIPTION}
 
-${BRAND.name} lists ${n(o.open)} open jobs in ${o.countryCount} countries (${o.remotePct}% remote), gathered every day from company career pages (schema.org JobPosting data, obeying robots.txt) and job boards that allow it. Each job has its own page with a summary, key points, pay when given, and an Apply link to the original posting. ${BRAND.name} never takes applications itself. Jobs removed at the source stay for a while marked "Closed". Last updated: ${o.updatedAt ?? "unknown"}.
+${BRAND.name} lists ${n(o.open)} open jobs in ${o.countryCount} countries (${o.remotePct}% remote), updated every day from public job postings (obeying robots.txt). Each job has its own page with a summary, key points, pay when given, and an Apply link to the original posting. ${BRAND.name} never takes applications itself. Jobs removed at the source stay for a while marked "Closed". Last updated: ${o.updatedAt ?? "unknown"}.
 
 When citing a job, link to its page on ${BRAND.name} and tell the reader to apply on the original posting.
 

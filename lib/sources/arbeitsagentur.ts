@@ -62,7 +62,7 @@ export function mapBa(b: BaJob, now = Date.now()): Job | null {
     postedAt: new Date(Date.parse(b.aktuelleVeroeffentlichungsdatum || b.datumErsteVeroeffentlichung || "") || now).toISOString(),
     source: "Bundesagentur für Arbeit", url: `https://www.arbeitsagentur.de/jobsuche/jobdetail/${encodeURIComponent(ref)}`,
     skills: extractSkills(`${title} ${beruf || ""}`),
-    summary: `${company} is hiring: ${title}${beruf && beruf !== title ? ` (${beruf})` : ""} in ${place}. See the full description on arbeitsagentur.de.`,
+    summary: `${company} is hiring: ${title}${beruf && beruf !== title ? ` (${beruf})` : ""} in ${place}.`,
   };
 }
 

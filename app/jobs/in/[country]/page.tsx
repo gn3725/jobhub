@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { pageMeta } from "@/lib/meta";
+import { monthYear, openings, pageMeta } from "@/lib/meta";
 import { notFound } from "next/navigation";
 import Listing from "@/components/Listing";
 import { searchJobs } from "@/lib/store";
@@ -20,10 +20,13 @@ const heading = (c: string) => (COUNTRIES.has(c) ? `Jobs in ${c}` : `${c} jobs`)
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const country = await countryFromSlug((await params).country);
   if (!country) return { title: "Not found" };
-  const { total } = await searchJobs({ country, limit: 1 });
+  // Country counts are cached with the site overview, so this doesn't count the jobs table again.
+  const total = (await countryCounts(1)).find((c) => c.name === country)?.count ?? (await searchJobs({ country, limit: 1 })).total;
   const path = countryPath(country);
-  const description = `${total.toLocaleString("en")} open jobs ${COUNTRIES.has(country) ? `in ${country}` : `for ${country}`}: engineering, data, design, marketing, sales and more, from career sites and job boards, updated daily.`;
-  return pageMeta({ title: heading(country), description, path, keywords: [heading(country), `${country} jobs`, `jobs in ${country}`, `remote jobs ${country}`, `hiring in ${country}`] });
+  const inC = COUNTRIES.has(country) ? `in ${country}` : `for ${country}`;
+  const title = `${heading(country)}: ${openings(total)} (${monthYear()})`;
+  const description = `Find ${total.toLocaleString("en")} open jobs ${inC}: IT, engineering, data, healthcare, sales, marketing, finance and more. Remote, hybrid and onsite roles, updated daily. Apply directly with the employer.`;
+  return pageMeta({ title, description, path, keywords: [heading(country), `${country} jobs`, `jobs in ${country}`, `vacancies in ${country}`, `latest jobs ${country}`, `remote jobs ${country}`, `hiring in ${country}`] });
 }
 
 export default async function CountryPage({ params }: Props) {
@@ -34,7 +37,7 @@ export default async function CountryPage({ params }: Props) {
   return (
     <Listing
       title={heading(country)}
-      intro={`Openings ${COUNTRIES.has(country) ? `in ${country}` : `open to people in ${country}`}, onsite, hybrid and remote, gathered daily from company career pages and job boards. Apply on the original posting.`}
+      intro={`Openings ${COUNTRIES.has(country) ? `in ${country}` : `open to people in ${country}`}, onsite, hybrid and remote, updated every day. Each one links to the employer's posting, so you apply directly.`}
       crumbs={[{ name: "Jobs", path: "/jobs" }, { name: country, path: countryPath(country) }]}
       jobs={jobs}
       total={total}

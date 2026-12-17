@@ -6,13 +6,23 @@ import { skillSlug, trends, type SkillStats } from "@/lib/skills";
 import { pct } from "@/lib/skillfmt";
 import type { Metadata } from "next";
 import AdSlot from "@/components/AdSlot";
-import { AD_SLOTS } from "@/lib/site";
+import { AD_SLOTS, SITE_DESCRIPTION } from "@/lib/site";
+import { BRAND } from "@/lib/brand";
+import { pageMeta } from "@/lib/meta";
 import { ldJson, websiteLd } from "@/lib/seo";
 import { countryCounts, countryLinks } from "@/lib/browse";
 import { landingIndex, topCities } from "@/lib/landing";
 import { COUNTRIES } from "@/lib/places";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+// Title and description carry the live job and country counts; the overview is cached, so this costs no extra query.
+export async function generateMetadata(): Promise<Metadata> {
+  const o = await getOverview().catch(() => null);
+  const title = `${BRAND.name}: Find jobs worldwide, remote and onsite${o?.open ? ` (${Math.floor(o.open / 1000).toLocaleString("en")}k+ openings)` : ""}`;
+  const description = o?.open
+    ? `Search ${o.open.toLocaleString("en")} open jobs in ${o.countryCount} countries: remote, hybrid and onsite roles at companies hiring now, updated daily. Apply directly with the employer. Free resume builder.`
+    : SITE_DESCRIPTION;
+  return { ...pageMeta({ title, description, path: "/", keywords: ["jobs near me", "latest jobs", "jobs hiring now", "job vacancies"] }), title: { absolute: title } };
+}
 
 // With a database the page refreshes hourly; with data/jobs.json it updates on each deploy.
 export const revalidate = 3600;

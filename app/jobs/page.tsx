@@ -33,7 +33,7 @@ export default async function BrowsePage() {
         <div className="in">
           <h1>Browse {overview.open.toLocaleString("en")} open jobs</h1>
           <p>
-            {BRAND.name} checks company career pages and job boards in {overview.countryCount} countries every day. Pick a field or a country, or <Link href="/">search everything</Link>.
+            {BRAND.name} lists open jobs in {overview.countryCount} countries, updated every day. Pick a field or a country, or <Link href="/">search everything</Link>.
           </p>
         </div>
       </section>

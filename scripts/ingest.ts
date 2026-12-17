@@ -35,7 +35,7 @@ import { fetchCareerSite, type CareerSite } from "../lib/sources/careersite";
 import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
 import { fetchGetOnBoard, fetchWorkingNomads } from "../lib/sources/morefeeds";
 import { DEVIT_SITES, countCall, fetchDevIT, fetchIndianApi, indianApiDue, type ApiUsage, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
-import { fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
+import { isPartial, fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
 import { fetchOracle, fetchRippling } from "../lib/sources/bigats";
 import { discoveredBoards } from "../lib/sources/discover";
 import { addSkillMonth, recordSkillStats } from "../lib/skills";
@@ -239,7 +239,8 @@ async function main() {
     let listed = 0;
     const r = await run(`${b.kind}:${b.id}`, async () => {
       const jobs = await withTimeout(BOARD_FETCH[b.kind](b.id, b.company, limit + 1), boardMs, `${b.kind}:${b.id}`);
-      listed = jobs.length;
+      // A list the system says is only partial counts as more than the limit: never read in full.
+      listed = isPartial(jobs) ? limit + 1 : jobs.length;
       return [...jobs].sort((x, y) => y.postedAt.localeCompare(x.postedAt)).slice(0, limit);
     }, sink, !b.seed);
     feeds.set(r.source, { ok: !r.error, complete: !r.error && listed <= limit });

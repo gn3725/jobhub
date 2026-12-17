@@ -30,7 +30,7 @@ export default function JobCard({ job }: { job: LiteJob }) {
       <div className="meta">
         <span>{job.pay || "Pay not listed"}</span>
         <span>
-          {ago(job.postedAt)} · via {job.source}
+          {ago(job.postedAt)}
         </span>
       </div>
       {!job.expiredAt && (

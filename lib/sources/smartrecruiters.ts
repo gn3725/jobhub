@@ -32,7 +32,7 @@ export function mapSmartRecruiters(p: SRPosting, company: string): Job {
     source: `${company} careers (SmartRecruiters)`,
     url: `https://jobs.smartrecruiters.com/${p.company.identifier}/${p.id}`,
     skills: [],
-    summary: `${company} is hiring a ${p.name.trim()}${p.location?.fullLocation ? ` in ${p.location.fullLocation}` : ""}. See the full description on the company's careers site.`,
+    summary: `${company} is hiring a ${p.name.trim()}${p.location?.fullLocation ? ` in ${p.location.fullLocation}` : ""}.`,
   };
 }
 

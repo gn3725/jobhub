@@ -110,3 +110,18 @@ test("Bundesagentur v6 search results (Dec 2026 shape)", () => {
   assert.equal(t?.title, "Pflegefachkraft (m/w/d)");
   assert.equal(t?.region, "Thuringia");
 });
+
+test("A Workday board bigger than Workday lets us page through is marked partial, so its other jobs aren't closed", async () => {
+  const { fetchWorkday, isPartial } = await import("./sources/ats");
+  globalThis.fetch = (async (_u: string, init: RequestInit) => {
+    const off = JSON.parse(String(init.body)).offset;
+    return json({ total: off === 0 ? 5000 : 0, jobPostings: Array.from({ length: 20 }, (_, i) => ({ title: `Job ${off + i}`, externalPath: `/job/x_${off + i}`, bulletFields: [`R${off + i}`] })) });
+  }) as typeof fetch;
+  try {
+    const big = await fetchWorkday("acme.wd5/careers", "Acme", 100);
+    assert.equal(big.length, 100);
+    assert.ok(isPartial(big));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

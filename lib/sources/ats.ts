@@ -178,7 +178,7 @@ export function mapWorkday(w: WorkdayPosting, board: string, company: string): J
   return {
     id: `workday-${tenant}-${(w.bulletFields?.[0] || w.externalPath).replace(/[^a-z0-9]+/gi, "-").slice(-50)}`, title: w.title.trim(), company, city, ...(region ? { region } : {}), country, mode,
     role: classifyRole(w.title), type: "Full Time", pay: null, postedAt: workdayPosted(w.postedOn), source: `${company} careers (Workday)`,
-    url: `https://${host}.myworkdayjobs.com/${site}${w.externalPath}`, skills: extractSkills(w.title), summary: `${company} is hiring a ${w.title.trim()}${loc ? ` in ${loc}` : ""}. See the full description on the company's careers site.`,
+    url: `https://${host}.myworkdayjobs.com/${site}${w.externalPath}`, skills: extractSkills(w.title), summary: `${company} is hiring a ${w.title.trim()}${loc ? ` in ${loc}` : ""}.`,
   };
 }
 export async function fetchWorkday(board: string, company?: string, max = 2000): Promise<Job[]> {
@@ -202,8 +202,13 @@ export async function fetchWorkday(board: string, company?: string, max = 2000):
     if (offset === 0) total = d.total ?? 0;
     if (page.length < 20 || (total > 0 && total <= offset + 20)) break;
   }
-  return out;
+  // Workday can't page past 2,000, so a bigger board is only partly read: say so, so its other jobs aren't closed.
+  return total > out.length ? markPartial(out) : out;
 }
+
+/** A list that is only part of what the board has (the crawl then doesn't close the board's missing jobs). */
+export const markPartial = <T extends object>(list: T[]): T[] => Object.assign(list, { partial: true });
+export const isPartial = (list: unknown): boolean => !!(list as { partial?: boolean })?.partial;
 
 /* Finding boards: links to these systems inside any job URL or description. */
 export type BoardKind = "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "smartrecruiters" | "personio" | "breezy" | "bamboohr" | "teamtailor" | "pinpoint" | "workday" | "oracle" | "rippling";
