@@ -9,6 +9,7 @@ import { pageMeta } from "@/lib/meta";
 import { abs } from "@/lib/site";
 import { countryPath, rolePath } from "@/lib/seo";
 import { skillSlug } from "@/lib/skills";
+import { remoteFor, remoteHeading, remoteIndex, remotePath } from "@/lib/remote";
 import {
   boardHref, byRegion, byWhat, byWhere, countOf, facetDescription, facetFaq, facetFilters, facetHeading, facetPath, facetTitle, facetWhat, facetWhere,
   facetWhereLong, landingIndex, MIN_LANDING_JOBS, placeAt, regionOfCity, regionWord, skillFromSlug, topCities, topRegions, type Facet, type LinkRow,
@@ -125,7 +126,10 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
     related.push({ title: `${what} jobs in other countries`, links: byWhere(ix, { role: f.role, skill: f.skill }).filter((l) => l.href !== path) });
     related.push({ title: `More jobs in ${f.country}`, links: [...byWhat(ix, "role", place, 12, f.role), ...byWhat(ix, "skill", place, 12, f.skill)] });
   } else {
-    related.push({ title: `${what} jobs by country`, links: byWhere(ix, { role: f.role, skill: f.skill }) });
+    // Worldwide field or skill page: the remote page first, since "remote <skill> jobs" is what many people look for.
+    const rp = remoteFor(await remoteIndex(), f.role ? "role" : "skill", what);
+    const remote = rp && rp.count >= MIN_LANDING_JOBS ? [{ name: remoteHeading(rp), href: remotePath(rp), count: rp.count }] : [];
+    related.push({ title: `${what} jobs by country`, links: [...remote, ...byWhere(ix, { role: f.role, skill: f.skill })] });
   }
 
   const skillLinks = stats.skills
