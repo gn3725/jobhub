@@ -422,10 +422,16 @@ export const getJob = cache(async (id: string): Promise<Job | undefined> => {
 export async function similarJobs(job: Job, n = 3): Promise<LiteJob[]> {
   if (dbOn()) {
     try {
-      const rows = await q(
-        `select ${LITE_COLS} from jobs where expired_at is null and id <> $1 and (role = $2 or skills && $3::text[]) order by posted_at desc limit ${n}`,
-        [job.id, job.role, job.skills],
-      );
+      // Same field first (one index read); jobs sharing a skill only if the field has too few. The old single query
+      // ("same field OR shared skill") walked the whole table newest-first when few jobs matched.
+      const rows = await q(`select ${LITE_COLS} from jobs where expired_at is null and role = $2 and id <> $1 order by posted_at desc limit ${n}`, [job.id, job.role]);
+      if (rows.length < n && job.skills.length)
+        rows.push(
+          ...(await q(
+            `select ${LITE_COLS} from jobs where expired_at is null and skills && $2::text[] and id <> all($1::text[]) order by posted_at desc limit ${n - rows.length}`,
+            [[job.id, ...rows.map((r) => (r as { id: string }).id)], job.skills],
+          )),
+        );
       return rows.map((r) => toLiteRow(r as never));
     } catch (e) {
       dbFailed(e);

@@ -55,7 +55,8 @@ export default async function JobPage({ params }: Props) {
   const [similar, more] = await Promise.all([
     similarJobs(job),
     // Links to this job's city, field and skill pages; a page without them is still fine if the counts can't load.
-    landingIndex().then((ix) => jobLinks(ix, job)).catch(() => []),
+    // If the counts aren't ready within 3 s (just after a restart), the page goes out without these links.
+    Promise.race([landingIndex().then((ix) => jobLinks(ix, job)), new Promise<[]>((r) => setTimeout(() => r([]), 3000))]).catch(() => []),
   ]);
 
   // Google for Jobs markup (closed jobs carry a past validThrough so they drop out), plus breadcrumbs.

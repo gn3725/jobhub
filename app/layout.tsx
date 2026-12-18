@@ -4,6 +4,7 @@ import Link from "next/link";
 import Header from "@/components/Header";
 import Logo from "@/components/Logo";
 import { getOverview } from "@/lib/store";
+import { hasDb } from "@/lib/db";
 import { BRAND } from "@/lib/brand";
 import "./globals.css";
 import "./ocean.css";
@@ -40,7 +41,9 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 const brandVars = { "--g1": BRAND.colors.g1, "--g2": BRAND.colors.g2, "--g3": BRAND.colors.g3 } as React.CSSProperties;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { isSample } = await getOverview().catch(() => ({ isSample: false }));
+  // Only the backup file can be sample data. With a database, don't make every page wait for the site totals
+  // (after a restart they take a while to count, and every page in the meantime waited for them).
+  const { isSample } = hasDb() ? { isSample: false } : await getOverview().catch(() => ({ isSample: false }));
   return (
     <html lang="en" style={brandVars}>
       <head>
