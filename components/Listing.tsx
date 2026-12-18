@@ -5,6 +5,9 @@ import AdSlot from "./AdSlot";
 import type { LiteJob } from "@/lib/lite";
 import { AD_SLOTS } from "@/lib/site";
 import { breadcrumbLd, ldJson } from "@/lib/seo";
+import { feedPath, feedPhrase, feedTitle, type FeedFilters } from "@/lib/rss";
+import { alertsOn } from "@/lib/alerts";
+import AlertForm from "./AlertForm";
 
 type Crumb = { name: string; path: string };
 type Props = {
@@ -20,12 +23,16 @@ type Props = {
   extra?: ReactNode;
   /** More structured data for the page. */
   ld?: unknown[];
+  /** Filters for this list's RSS feed of new jobs. */
+  feed?: FeedFilters;
 };
 
 /** A server-rendered page of openings (by role, by country, remote), built for search engines and quick reading. */
-export default function Listing({ title, intro, crumbs, jobs, total, filterHref, related = [], extra, ld = [] }: Props) {
+export default function Listing({ title, intro, crumbs, jobs, total, filterHref, related = [], extra, ld = [], feed }: Props) {
   return (
     <>
+      {/* React puts this in the page head, so feed readers find the feed from the page's address. */}
+      {feed && <link rel="alternate" type="application/rss+xml" title={feedTitle(feed)} href={feedPath(feed)} />}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd(crumbs)) }} />
       {ld.map((d, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(d) }} />)}
       <section className="ohero wrap">
@@ -52,7 +59,14 @@ export default function Listing({ title, intro, crumbs, jobs, total, filterHref,
           <div className="browse-more">
             <a className="btn" href={filterHref}>Search and filter all {total.toLocaleString("en")} →</a>
             <Link href="/jobs">Browse by country or role</Link>
+            {feed && (
+              <a href={feedPath(feed)} className="feed-link" title="Add this address to a feed reader to see new jobs every week">
+                Follow new jobs (RSS)
+              </a>
+            )}
           </div>
+          {/* Shown once email sending is set up (ALERTS_FROM_EMAIL on a verified domain). */}
+          {feed && alertsOn() && <AlertForm filters={feed} what={feedPhrase(feed)} />}
           <AdSlot slot={AD_SLOTS.feed} />
           {extra}
           {related.map((r) =>

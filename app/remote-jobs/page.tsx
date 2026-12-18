@@ -3,6 +3,7 @@ import { monthYear, openings, pageMeta } from "@/lib/meta";
 import Listing from "@/components/Listing";
 import { searchJobs } from "@/lib/store";
 import { roleCounts, roleLinks } from "@/lib/browse";
+import { remoteIndex, remoteLinks } from "@/lib/remote";
 
 export const revalidate = 3600;
 
@@ -13,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RemotePage() {
-  const [{ total, jobs }, roles] = await Promise.all([searchJobs({ mode: "Remote", limit: 60 }), roleCounts()]);
+  const [{ total, jobs }, roles, remote] = await Promise.all([searchJobs({ mode: "Remote", limit: 60 }), roleCounts(), remoteIndex()]);
   return (
     <Listing
       title="Remote jobs"
@@ -22,7 +23,12 @@ export default async function RemotePage() {
       jobs={jobs}
       total={total}
       filterHref="/?mode=Remote"
-      related={[{ title: "All jobs by field", links: roleLinks(roles) }]}
+      feed={{ mode: "Remote" }}
+      related={[
+        { title: "Remote jobs by field", links: remoteLinks(remote.filter((p) => p.kind === "role"), 40) },
+        { title: "Remote jobs by skill", links: remoteLinks(remote.filter((p) => p.kind === "skill"), 60) },
+        { title: "All jobs by field", links: roleLinks(roles) },
+      ]}
     />
   );
 }
