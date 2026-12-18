@@ -96,6 +96,7 @@ export default async function RemoteFacetPage({ params }: Props) {
       total={total}
       filterHref={`/?${boardParams}`}
       extra={extra}
+      feed={{ mode: "Remote", ...(page.kind === "role" ? { role: page.name } : { skill: page.name }) }}
       ld={ld}
       related={[
         { title: page.kind === "role" ? "Other remote fields" : "Other remote skills", links: remoteLinks(same, 40) },

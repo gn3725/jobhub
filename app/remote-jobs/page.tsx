@@ -23,6 +23,7 @@ export default async function RemotePage() {
       jobs={jobs}
       total={total}
       filterHref="/?mode=Remote"
+      feed={{ mode: "Remote" }}
       related={[
         { title: "Remote jobs by field", links: remoteLinks(remote.filter((p) => p.kind === "role"), 40) },
         { title: "Remote jobs by skill", links: remoteLinks(remote.filter((p) => p.kind === "skill"), 60) },

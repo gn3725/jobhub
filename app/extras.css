@@ -159,3 +159,4 @@
 .iq-real{display:inline-block;margin:0 0 8px 40px;padding:3px 10px;border-radius:999px;background:var(--panel);color:var(--accink,#2343B8);font-size:12px;font-weight:800}
 @media(max-width:600px){.iq-real{margin-left:0}}
 .iq-src{margin:0 0 28px;font-size:13px;color:var(--muted,#4b5a78)}
+.feed-link{display:inline-flex;align-items:center;gap:6px}.feed-link::before{content:"";width:8px;height:8px;border-radius:50%;background:#f26522}

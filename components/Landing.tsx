@@ -218,6 +218,7 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
       jobs={jobs}
       total={total}
       filterHref={boardHref(f)}
+      feed={{ role: f.role, skill: f.skill, country: f.country, place: f.city?.name ?? f.region?.name }}
       related={related}
       extra={extra}
       ld={ld}

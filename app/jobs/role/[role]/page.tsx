@@ -42,6 +42,7 @@ export default async function RolePage({ params }: Props) {
       jobs={jobs}
       total={total}
       filterHref={`/?role=${encodeURIComponent(role)}`}
+      feed={{ role }}
       related={[
         { title: `${role} jobs by country`, links: role === "Other" ? [] : [...remoteLink, ...byWhere(ix, { role }, undefined, 40)] },
         { title: "Other fields", links: roleLinks(roles.filter((r) => r.name !== role)) },
