@@ -19,6 +19,8 @@ export function cleanDbUrl(raw: string | undefined): string {
 export const hasDb = () => !!cleanDbUrl(process.env.DATABASE_URL) || runner !== null;
 
 let pool: Pool | null = null;
+/** True inside the running website (Next.js sets NEXT_RUNTIME), false for the crawler and scripts. */
+export const isWebsite = (env: Record<string, string | undefined> = process.env) => !!env.NEXT_RUNTIME && !(Number(env.DB_QUERY_TIMEOUT_MS) > 0);
 /** Read the RDS certificate bundle. If it can't be read (wrong path, no permission), say so loudly and still connect
  *  over SSL without verifying the server, instead of failing every query and quietly showing the backup jobs file. */
 export function readCa(file: string | undefined, read: (f: string) => string = (f) => readFileSync(f, "utf8")): string | undefined {
@@ -36,15 +38,22 @@ export function db() {
   if (pool) return pool;
   const ca = readCa(process.env.DB_SSL_CA);
   const local = /@(localhost|127\.0\.0\.1)(:|\/)/.test(url);
+  const site = isWebsite();
+  const statementMs = site ? Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 25_000 : 0;
   pool = new Pool({
     // SSL comes from the settings below, not from ?sslmode= in the URL.
     connectionString: url.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, ""),
     ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
-    max: Number(process.env.DB_POOL_MAX) || 5,
+    // The website gets more connections: Googlebot asks for many pages at once, and with 5 they queued behind each other.
+    max: Number(process.env.DB_POOL_MAX) || (site ? 12 : 5),
     idleTimeoutMillis: 30_000,
     // Notice a connection that died silently (network blip, RDS failover) instead of waiting on it forever.
     keepAlive: true,
-    connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS) || 60_000,
+    // A page that can't get a connection in 15 s should fail (the last good copy keeps being served) rather than hang for a minute.
+    connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS) || (site ? 15_000 : 60_000),
+    // Website only: a page query that runs past 25 s is stopped in the database, so one runaway query can't hold
+    // connections and slow every other page. The crawler and scripts (index builds) have no such limit.
+    ...(statementMs > 0 ? { options: `-c statement_timeout=${statementMs}` } : {}),
     // The crawler sets this so one stuck query fails (and the run moves on) instead of freezing the whole run.
     // The website leaves it unset: its page queries can be slow on a big table and must not fail.
     ...(Number(process.env.DB_QUERY_TIMEOUT_MS) > 0 ? { query_timeout: Number(process.env.DB_QUERY_TIMEOUT_MS) } : {}),

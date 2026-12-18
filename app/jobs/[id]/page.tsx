@@ -21,8 +21,9 @@ import { jobLinks, landingIndex } from "@/lib/landing";
 
 type Props = { params: Promise<{ id: string }> };
 
-// The newest openings are built ahead of time; any other job page renders on its first visit and is cached for an hour.
-export const revalidate = 3600;
+// The newest openings are built ahead of time; any other job page renders on its first visit and is kept for a day.
+// Jobs change once a week (Friday crawl), so re-rendering every hour only added database load while Google crawled.
+export const revalidate = 86400;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {

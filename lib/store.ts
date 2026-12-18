@@ -6,6 +6,7 @@ import { hasDb, isTimeout, LITE_COLS, q, qTimed, fromRow, toLiteRow } from "./db
 import { AREAS, COUNTRIES } from "./places";
 import { SKILL_TERMS } from "./normalize";
 import { memo } from "./memo";
+import { cache } from "react";
 
 let dbBroken = false;
 /** Use the database when it's configured and working; otherwise fall back to data/jobs.json (e.g. before the first run creates the tables). */
@@ -405,7 +406,8 @@ function strictFail(e: unknown): never {
   throw new Error("Database unavailable", { cause: e });
 }
 
-export async function getJob(id: string): Promise<Job | undefined> {
+/** A job page asks twice (its title and its body); React's cache makes that one database read per render. */
+export const getJob = cache(async (id: string): Promise<Job | undefined> => {
   if (hasDb()) {
     try {
       const [r] = await q("select * from jobs where id = $1", [id]);
@@ -415,7 +417,7 @@ export async function getJob(id: string): Promise<Job | undefined> {
     }
   }
   return getJobData().jobs.find((j) => j.id === id);
-}
+});
 
 export async function similarJobs(job: Job, n = 3): Promise<LiteJob[]> {
   if (dbOn()) {
@@ -491,13 +493,43 @@ export async function sitemapJobCount(strict = false): Promise<number> {
   return getJobData().jobs.filter((j) => inSitemap(j)).length;
 }
 
+/**
+ * Where each sitemap file starts: the (posted_at, id) of every `per`-th job, found in one pass and kept for an hour.
+ * A file then reads its jobs straight from the index from that point, instead of skipping (OFFSET) up to 600k rows,
+ * which made the last files take seconds each time Google fetched them.
+ */
+const sitemapStarts = new Map<number, () => Promise<{ p: string; id: string }[]>>();
+function dbSitemapStarts(per: number) {
+  if (!sitemapStarts.has(per))
+    sitemapStarts.set(
+      per,
+      memo(3600_000, async () =>
+        (
+          await q<{ p: string | Date; id: string }>(
+            `select p, id from (select posted_at as p, id, row_number() over (order by posted_at desc, id) as rn from jobs where ${SITEMAP_WHERE}) t where (rn - 1) % ${per} = 0 order by rn`,
+          )
+        ).map((r) => ({ p: new Date(r.p).toISOString(), id: r.id })),
+      ),
+    );
+  return sitemapStarts.get(per)!();
+}
+
 export async function sitemapJobs(offset: number, limit: number): Promise<SitemapJob[]> {
   if (hasDb()) {
     try {
-      const rows = await q<{ id: string; lastmod: string | Date }>(
-        `select id, coalesce(expired_at, last_seen, posted_at) as lastmod from jobs where ${SITEMAP_WHERE} order by posted_at desc, id limit $1 offset $2`,
-        [limit, offset],
-      );
+      const cols = "id, coalesce(expired_at, last_seen, posted_at) as lastmod";
+      let rows: { id: string; lastmod: string | Date }[];
+      if (offset % limit === 0) {
+        const start = (await dbSitemapStarts(limit))[offset / limit];
+        if (!start) return [];
+        // Newest first, then by id: everything from the start row on (same order as the jobs_posted_id index).
+        rows = await q(
+          `select ${cols} from jobs where (${SITEMAP_WHERE}) and posted_at <= $1 and (posted_at < $1 or id >= $2) order by posted_at desc, id limit $3`,
+          [start.p, start.id, limit],
+        );
+      } else {
+        rows = await q(`select ${cols} from jobs where ${SITEMAP_WHERE} order by posted_at desc, id limit $1 offset $2`, [limit, offset]);
+      }
       return rows.map((r) => ({ id: r.id, lastmod: new Date(r.lastmod).toISOString() }));
     } catch (e) {
       strictFail(e);
