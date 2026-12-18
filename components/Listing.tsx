@@ -5,7 +5,9 @@ import AdSlot from "./AdSlot";
 import type { LiteJob } from "@/lib/lite";
 import { AD_SLOTS } from "@/lib/site";
 import { breadcrumbLd, ldJson } from "@/lib/seo";
-import { feedPath, feedTitle, type FeedFilters } from "@/lib/rss";
+import { feedPath, feedPhrase, feedTitle, type FeedFilters } from "@/lib/rss";
+import { alertsOn } from "@/lib/alerts";
+import AlertForm from "./AlertForm";
 
 type Crumb = { name: string; path: string };
 type Props = {
@@ -63,6 +65,8 @@ export default function Listing({ title, intro, crumbs, jobs, total, filterHref,
               </a>
             )}
           </div>
+          {/* Shown once email sending is set up (ALERTS_FROM_EMAIL on a verified domain). */}
+          {feed && alertsOn() && <AlertForm filters={feed} what={feedPhrase(feed)} />}
           <AdSlot slot={AD_SLOTS.feed} />
           {extra}
           {related.map((r) =>

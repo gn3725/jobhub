@@ -1,0 +1,28 @@
+name: Job alert emails
+# Every morning at 10:00 India time: send the weekly job alert emails that are due (see scripts/alerts.ts).
+# Needs repository secrets RESEND_API_KEY and ALERTS_FROM_EMAIL (an address on a domain verified in Resend);
+# without them it does nothing.
+on:
+  schedule:
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: alerts
+jobs:
+  send:
+    runs-on: [self-hosted, jobhub]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run alerts
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERTS_FROM_EMAIL: ${{ secrets.ALERTS_FROM_EMAIL }}
+          ALERTS_DAILY_LIMIT: "90"

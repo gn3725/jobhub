@@ -43,6 +43,9 @@ export function feedTitle(f: FeedFilters): string {
   return f.q ? `${base} matching “${f.q}”` : base;
 }
 
+/** The title inside a sentence: "remote Python jobs", "jobs in India", "Engineering jobs". */
+export const feedPhrase = (f: FeedFilters) => feedTitle(f).replace(/^(Remote|Jobs|Hybrid|Onsite)\b/, (w) => w.toLowerCase());
+
 /** The page a feed belongs to: the search board with the same filters. */
 export function feedBoard(f: FeedFilters): string {
   const p = new URLSearchParams();
