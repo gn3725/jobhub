@@ -42,7 +42,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run ingest
+      # The crawl shares the EC2 server with the website: run it at low CPU and disk priority, so pages Google asks
+      # for during the crawl are still answered quickly (the crawl just takes a little longer).
+      - run: nice -n 15 ionice -c 2 -n 7 npm run ingest
         env:
           # Jobs are saved to the database as they arrive, so a run needs well under 1 GB however many jobs there are.
           # The limit leaves the rest of the EC2 server's memory to the website.

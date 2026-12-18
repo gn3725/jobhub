@@ -1,6 +1,7 @@
 import { jobsSitemap, landingSitemap, pagesSitemap } from "@/lib/sitemap";
 
-export const revalidate = 3600;
+// Rebuilt every 6 hours at most (jobs change weekly).
+export const revalidate = 21600;
 export async function generateStaticParams() {
   return [];
 }

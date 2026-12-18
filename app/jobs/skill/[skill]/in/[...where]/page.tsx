@@ -3,7 +3,8 @@ import Landing, { landingMetadata, resolveFacet } from "@/components/Landing";
 
 // /jobs/skill/python/in/india and /jobs/skill/python/in/india/bengaluru
 type Props = { params: Promise<{ skill: string; where: string[] }> };
-export const revalidate = 3600;
+// Landing pages re-render every 6 hours (jobs change weekly); thousands of them re-rendering hourly loaded the database.
+export const revalidate = 21600;
 // Rendered on first visit, then cached for an hour.
 export async function generateStaticParams() {
   return [];
