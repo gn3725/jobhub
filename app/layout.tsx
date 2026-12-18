@@ -30,8 +30,12 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large", "max-video-preview": -1 } },
   alternates: { types: { "text/plain": "/llms.txt" } },
   verification,
-  // Lets AdSense confirm the site belongs to your account.
-  ...(ADSENSE_CLIENT ? { other: { "google-adsense-account": ADSENSE_CLIENT } } : {}),
+  other: {
+    // Lets AdSense confirm the site belongs to your account.
+    ...(ADSENSE_CLIENT ? { "google-adsense-account": ADSENSE_CLIENT } : {}),
+    // Monetag site verification.
+    monetag: "b8397b263fabb72f1c16690eed995bb2",
+  },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: BRAND.colors.g2 };
