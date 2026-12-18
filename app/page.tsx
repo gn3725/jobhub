@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const o = await getOverview().catch(() => null);
   const title = `${BRAND.name}: Find jobs worldwide, remote and onsite${o?.open ? ` (${Math.floor(o.open / 1000).toLocaleString("en")}k+ openings)` : ""}`;
   const description = o?.open
-    ? `Search ${o.open.toLocaleString("en")} open jobs in ${o.countryCount} countries: remote, hybrid and onsite roles at companies hiring now, updated daily. Apply directly with the employer. Free resume builder.`
+    ? `Search ${o.open.toLocaleString("en")} open jobs in ${o.countryCount} countries: remote, hybrid and onsite roles at companies hiring now, updated weekly. Apply directly with the employer. Free resume builder.`
     : SITE_DESCRIPTION;
   return { ...pageMeta({ title, description, path: "/", keywords: ["jobs near me", "latest jobs", "jobs hiring now", "job vacancies"] }), title: { absolute: title } };
 }

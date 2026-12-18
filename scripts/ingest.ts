@@ -286,8 +286,10 @@ async function main() {
     const c = await closeMissing(complete, now, staleDays, checkLimit);
     console.log(`• Closed: ${c.closedByFeed} removed from fully read boards, ${c.closedStale} not seen for ${staleDays} days`);
     await closeIds([...(await checkLinks(c.toVerify, c.unconfirmed))], now);
-    const dropped = await deleteClosed(["Get on Board"]);
-    if (dropped) console.log(`• Deleted ${dropped} closed Get on Board jobs (their terms ask for removal, not an Expired page)`);
+    // Get on Board's terms ask for daily refresh and removal within 24 hours of delisting. With a weekly crawl that
+    // can't be met, so when the feed is turned off all of its jobs are deleted rather than left to go stale.
+    const dropped = await deleteClosed(["Get on Board"], !portals.getonboard);
+    if (dropped) console.log(`• Deleted ${dropped} ${portals.getonboard ? "closed " : ""}Get on Board jobs (their terms ask for removal, not an Expired page)`);
     // One clean country / state / city and fresh skills for jobs saved earlier, but only after those rules changed.
     const t = await retidy(await tidyVersion(), (j) => ({ ...tidyPlace(j), skills: refreshSkills(j) }));
     if (!t.skipped) console.log(`• Re-tidied places and skills: ${t.changed} of ${t.checked} older jobs changed`);

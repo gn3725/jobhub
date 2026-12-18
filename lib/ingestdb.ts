@@ -73,8 +73,9 @@ export async function closeMissing(completeFeeds: string[], now: string, staleDa
 }
 
 /** Delete closed jobs from feeds whose terms say a job must be removed once it is no longer listed. */
-export async function deleteClosed(feeds: string[]): Promise<number> {
-  const [{ n }] = await q<{ n: number }>("with d as (delete from jobs where feed = any($1::text[]) and expired_at is not null returning 1) select count(*)::int as n from d", [feeds]);
+/** Delete the closed jobs of these feeds, or all of their jobs when `all` is set (for a feed that has been turned off). */
+export async function deleteClosed(feeds: string[], all = false): Promise<number> {
+  const [{ n }] = await q<{ n: number }>(`with d as (delete from jobs where feed = any($1::text[])${all ? "" : " and expired_at is not null"} returning 1) select count(*)::int as n from d`, [feeds]);
   return n;
 }
 

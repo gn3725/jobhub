@@ -29,7 +29,7 @@ export interface SkillDetail {
   payUsd?: { median: number; jobs: number };
 }
 
-/** Monthly counts written by the daily update: month "YYYY-MM" → open jobs and how many mention each skill. */
+/** Monthly counts written by the weekly update: month "YYYY-MM" → open jobs and how many mention each skill. */
 export interface SkillStats {
   updatedAt: string | null;
   months: Record<string, { jobs: number; skills: Record<string, number>; info?: Record<string, SkillDetail> }>;

@@ -34,11 +34,11 @@ export async function pagesSitemap(): Promise<string> {
   const [roles, countries] = await Promise.all([roleCounts(), countryCounts()]);
   const skills = trends(stats as unknown as SkillStats).rows;
   return urlset([
-    { loc: abs("/"), lastmod: today, changefreq: "daily", priority: 1 },
-    { loc: abs("/jobs"), lastmod: today, changefreq: "daily", priority: 0.9 },
-    { loc: abs("/remote-jobs"), lastmod: today, changefreq: "daily", priority: 0.9 },
-    ...roles.map((r) => ({ loc: abs(rolePath(r.name)), lastmod: today, changefreq: "daily", priority: 0.8 })),
-    ...countries.map((c) => ({ loc: abs(countryPath(c.name)), lastmod: today, changefreq: "daily", priority: 0.8 })),
+    { loc: abs("/"), lastmod: today, changefreq: "weekly", priority: 1 },
+    { loc: abs("/jobs"), lastmod: today, changefreq: "weekly", priority: 0.9 },
+    { loc: abs("/remote-jobs"), lastmod: today, changefreq: "weekly", priority: 0.9 },
+    ...roles.map((r) => ({ loc: abs(rolePath(r.name)), lastmod: today, changefreq: "weekly", priority: 0.8 })),
+    ...countries.map((c) => ({ loc: abs(countryPath(c.name)), lastmod: today, changefreq: "weekly", priority: 0.8 })),
     { loc: abs("/skills"), lastmod: today, changefreq: "weekly", priority: 0.7 },
     ...skills.map((s) => ({ loc: abs(`/skills/${skillSlug(s.name)}`), changefreq: "weekly", priority: 0.6 })),
     { loc: abs("/resume"), changefreq: "monthly", priority: 0.7 },
@@ -55,7 +55,7 @@ export async function pagesSitemap(): Promise<string> {
 export async function landingSitemap(): Promise<string> {
   const today = new Date().toISOString().slice(0, 10);
   const pages = indexablePages(await landingIndex());
-  return urlset(pages.map((p) => ({ loc: abs(p.path), lastmod: today, changefreq: "daily", priority: p.count >= 50 ? 0.7 : 0.6 })));
+  return urlset(pages.map((p) => ({ loc: abs(p.path), lastmod: today, changefreq: "weekly", priority: p.count >= 50 ? 0.7 : 0.6 })));
 }
 
 export async function jobsSitemap(n: number): Promise<string> {

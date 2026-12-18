@@ -49,7 +49,7 @@ export default function SkillsPage() {
         <div className="in">
           <h1>Skills employers want right now</h1>
           <p>
-            Counted from every open job on {BRAND.name} in {monthName(t.month)}. Updated daily, compared month to month. Pick a skill to see who is hiring for it, where, what it pays and where to learn it for free.
+            Counted from every open job on {BRAND.name} in {monthName(t.month)}. Updated weekly, compared month to month. Pick a skill to see who is hiring for it, where, what it pays and where to learn it for free.
           </p>
         </div>
       </section>
@@ -133,7 +133,7 @@ export default function SkillsPage() {
           <div className="how">
             <h2>How we count</h2>
             <ul>
-              <li>Every day we read each open job on {BRAND.name} and note which of about 100 known skills it mentions, in the title, description or the employer&apos;s own tags.</li>
+              <li>Every week we read each open job on {BRAND.name} and note which of about 100 known skills it mentions, in the title, description or the employer&apos;s own tags.</li>
               <li>A skill&apos;s share is the percentage of all open jobs that mention it, so months with more or fewer jobs compare fairly.</li>
               <li>Learning links go to free or low-cost courses on other sites; we aren&apos;t paid for them.</li>
             </ul>

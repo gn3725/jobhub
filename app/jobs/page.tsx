@@ -14,7 +14,7 @@ export const revalidate = 3600;
 
 export const metadata: Metadata = pageMeta({
   title: "Browse jobs by country, city, field and skill",
-  description: "Browse open jobs worldwide by country, city, field and skill: engineering, data and AI, design, product, marketing, sales and more. Remote and onsite, updated daily.",
+  description: "Browse open jobs worldwide by country, city, field and skill: engineering, data and AI, design, product, marketing, sales and more. Remote and onsite, updated weekly.",
   path: "/jobs",
   keywords: ["jobs by country", "jobs by field", "engineering jobs", "data jobs", "design jobs", "marketing jobs", "sales jobs"],
 });
@@ -33,7 +33,7 @@ export default async function BrowsePage() {
         <div className="in">
           <h1>Browse {overview.open.toLocaleString("en")} open jobs</h1>
           <p>
-            {BRAND.name} lists open jobs in {overview.countryCount} countries, updated every day. Pick a field or a country, or <Link href="/">search everything</Link>.
+            {BRAND.name} lists open jobs in {overview.countryCount} countries, updated every week. Pick a field or a country, or <Link href="/">search everything</Link>.
           </p>
         </div>
       </section>

@@ -477,7 +477,7 @@
     "germantechjobs": true,
     "swissdevjobs": true,
     "workingnomads": true,
-    "getonboard": true
+    "getonboard": false
   },
   "_comment_boards": "Small and medium companies and agencies on public job-board systems. Seeds below are fetched every run; more are discovered automatically from links in other listings and saved to data/boards.json. Workday and Oracle ids are \"<host>/<site>\"; an entry can be {\"id\": ..., \"company\": ...} to set the company name.",
   "boards": {

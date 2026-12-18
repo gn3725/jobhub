@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const path = countryPath(country);
   const inC = COUNTRIES.has(country) ? `in ${country}` : `for ${country}`;
   const title = `${heading(country)}: ${openings(total)} (${monthYear()})`;
-  const description = `Find ${total.toLocaleString("en")} open jobs ${inC}: IT, engineering, data, healthcare, sales, marketing, finance and more. Remote, hybrid and onsite roles, updated daily. Apply directly with the employer.`;
+  const description = `Find ${total.toLocaleString("en")} open jobs ${inC}: IT, engineering, data, healthcare, sales, marketing, finance and more. Remote, hybrid and onsite roles, updated weekly. Apply directly with the employer.`;
   return pageMeta({ title, description, path, keywords: [heading(country), `${country} jobs`, `jobs in ${country}`, `vacancies in ${country}`, `latest jobs ${country}`, `remote jobs ${country}`, `hiring in ${country}`] });
 }
 
@@ -37,7 +37,7 @@ export default async function CountryPage({ params }: Props) {
   return (
     <Listing
       title={heading(country)}
-      intro={`Openings ${COUNTRIES.has(country) ? `in ${country}` : `open to people in ${country}`}, onsite, hybrid and remote, updated every day. Each one links to the employer's posting, so you apply directly.`}
+      intro={`Openings ${COUNTRIES.has(country) ? `in ${country}` : `open to people in ${country}`}, onsite, hybrid and remote, updated every week. Each one links to the employer's posting, so you apply directly.`}
       crumbs={[{ name: "Jobs", path: "/jobs" }, { name: country, path: countryPath(country) }]}
       jobs={jobs}
       total={total}
