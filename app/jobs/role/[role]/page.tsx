@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const path = rolePath(role);
   const what = role === "Other" ? "" : `${role} `;
   const title = `${role === "Other" ? "Jobs in other fields" : `${role} jobs`}: ${openings(total)} worldwide (${monthYear()})`;
-  const description = `Find ${total.toLocaleString("en")} open ${what}jobs worldwide: remote, hybrid and onsite roles at companies hiring now. See pay, skills and job details, then apply directly with the employer. Updated daily.`;
+  const description = `Find ${total.toLocaleString("en")} open ${what}jobs worldwide: remote, hybrid and onsite roles at companies hiring now. See pay, skills and job details, then apply directly with the employer. Updated weekly.`;
   return pageMeta({ title, description, path, keywords: [roleTitle(role), `${role} jobs near me`, `remote ${role} jobs`, `${role} vacancies`, `${role} careers`, `${role} openings`, `${role} hiring now`] });
 }
 
@@ -34,7 +34,7 @@ export default async function RolePage({ params }: Props) {
   return (
     <Listing
       title={roleTitle(role)}
-      intro={`Open ${role === "Other" ? "" : `${role.toLowerCase()} `}roles around the world, checked every day. Each one links to the employer's posting, so you apply directly.`}
+      intro={`Open ${role === "Other" ? "" : `${role.toLowerCase()} `}roles around the world, checked every week. Each one links to the employer's posting, so you apply directly.`}
       crumbs={[{ name: "Jobs", path: "/jobs" }, { name: role, path: rolePath(role) }]}
       jobs={jobs}
       total={total}

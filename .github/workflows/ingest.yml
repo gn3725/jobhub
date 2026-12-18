@@ -1,13 +1,13 @@
 name: Update jobs
-# Pull fresh openings once a day, at 8 PM India time, and commit data/jobs.json.
+# Pull fresh openings once a week, on Friday at 8 PM India time, and commit data/jobs.json.
 # A host connected to this repo (e.g. Vercel) redeploys the site on that commit.
-# The 8 PM run is started on time by a nightly "Run workflow" call (GitHub's own schedule is often 10+ hours late).
-# These schedule slots are only a fallback: a slot skips itself when jobs were updated in the last 20 hours, so there is one full run a day.
+# The Friday 8 PM run is started on time by a weekly "Run workflow" call (GitHub's own schedule is often 10+ hours late).
+# These schedule slots are only a fallback: a slot skips itself when jobs were updated in the last 20 hours, so there is one full run a week.
 on:
   schedule:
-    - cron: "30 14 * * *" # 20:00 IST
-    - cron: "47 15 * * *" # 21:17 IST backup
-    - cron: "17 17 * * *" # 22:47 IST backup
+    - cron: "30 14 * * 5" # Friday 20:00 IST
+    - cron: "47 15 * * 5" # Friday 21:17 IST backup
+    - cron: "17 17 * * 5" # Friday 22:47 IST backup
   workflow_dispatch:
 permissions:
   contents: write

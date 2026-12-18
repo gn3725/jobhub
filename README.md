@@ -18,7 +18,7 @@ npm run build
 
 ## Where jobs come from
 
-`npm run ingest` (and the daily **Update jobs** GitHub Action) reads `data/sources.json` and pulls from official APIs and public feeds only:
+`npm run ingest` (and the weekly **Update jobs** GitHub Action) reads `data/sources.json` and pulls from official APIs and public feeds only:
 
 | Source | What | Notes |
 | --- | --- | --- |
@@ -57,14 +57,14 @@ Code lives in GitHub; jobs can live in any Postgres database (AWS RDS, Neon, …
 Both sides use one secret, `DATABASE_URL`:
 
 1. Vercel → jobhub → Storage → Create Database → Neon (free) → connect to the project. Vercel sets `DATABASE_URL` for the site.
-2. Copy that value into GitHub → Settings → Secrets and variables → Actions → `DATABASE_URL`, so the daily run can write jobs.
+2. Copy that value into GitHub → Settings → Secrets and variables → Actions → `DATABASE_URL`, so the weekly run can write jobs.
 
-The daily run creates the tables itself (`db/schema.sql`). To load the current `data/jobs.json` straight away: `DATABASE_URL=... npm run db:setup`.
+The weekly run creates the tables itself (`db/schema.sql`). To load the current `data/jobs.json` straight away: `DATABASE_URL=... npm run db:setup`.
 Without `DATABASE_URL` everything keeps working from `data/jobs.json`.
 
 ## Deploying
 
-Any Next.js host works. With Vercel, import the repo; every push (including the daily jobs commit) redeploys the site.
+Any Next.js host works. With Vercel, import the repo; every push (including the weekly jobs commit) redeploys the site.
 
 ## Ads and search engines
 

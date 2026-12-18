@@ -1,9 +1,9 @@
 name: Discover companies
 # Weekly: find company job boards across the web via the Common Crawl index and add them
-# to data/discovered.json. The daily "Update jobs" run adds them to its list and reads them in rotating batches.
+# to data/discovered.json. The weekly "Update jobs" run (Friday 8 PM India time) adds them to its list and reads them in rotating batches.
 on:
   schedule:
-    - cron: "0 20 * * 6" # Sunday 01:30 India time, before the daily jobs update
+    - cron: "0 8 * * 5" # Friday 13:30 India time, before the weekly jobs update at 8 PM
   workflow_dispatch:
 permissions:
   contents: write

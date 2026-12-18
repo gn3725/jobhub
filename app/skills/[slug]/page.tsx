@@ -93,7 +93,7 @@ export default async function SkillPage({ params }: Props) {
               <>
                 <div className="panel">
                   <h2>Who&apos;s hiring</h2>
-                  {d.n && d.n < r.jobs * 0.9 && <p className="muted" style={{ margin: "-6px 0 10px", fontSize: 13 }}>Based on a sample of {d.n.toLocaleString("en")} of these jobs; full counts arrive with the next daily update.</p>}
+                  {d.n && d.n < r.jobs * 0.9 && <p className="muted" style={{ margin: "-6px 0 10px", fontSize: 13 }}>Based on a sample of {d.n.toLocaleString("en")} of these jobs; full counts arrive with the next weekly update.</p>}
                   <Bars items={d.companies} href={(k) => `/?q=${encodeURIComponent(k)}`} />
                 </div>
                 <div className="two">
@@ -117,7 +117,7 @@ export default async function SkillPage({ params }: Props) {
                 )}
               </>
             ) : (
-              <p className="note">Hiring details for this skill appear after the next daily update.</p>
+              <p className="note">Hiring details for this skill appear after the next weekly update.</p>
             )}
           </div>
           <aside className="side">

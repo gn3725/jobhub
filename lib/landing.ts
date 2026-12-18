@@ -266,7 +266,7 @@ export function facetDescription(f: Facet, count: number, s: FacetSummary): stri
   return [
     `${jobs}${firms.length ? ` at ${list(firms)}${s.companies.length > 3 ? " and more" : ""}` : ""}.`,
     flex ? `${flex}% remote or hybrid.` : "",
-    "Updated daily. Apply directly with the employer.",
+    "Updated weekly. Apply directly with the employer.",
   ].filter(Boolean).join(" ");
 }
 
@@ -278,7 +278,7 @@ export function facetFaq(f: Facet, count: number, s: FacetSummary): { q: string;
   const out: { q: string; a: string }[] = [];
   out.push({
     q: `How many ${kind} are open in ${where}?`,
-    a: `There are ${count.toLocaleString("en")} open ${kind} in ${facetWhereLong(f) || "the world"} right now. The list is checked every day, and closed postings are taken off it.`,
+    a: `There are ${count.toLocaleString("en")} open ${kind} in ${facetWhereLong(f) || "the world"} right now. The list is checked every week, and closed postings are taken off it.`,
   });
   if (s.companies.length) {
     out.push({
