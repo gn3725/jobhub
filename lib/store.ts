@@ -589,3 +589,47 @@ export async function placeRows(): Promise<{ roles: PlaceRow[]; skills: PlaceRow
   }
   return { roles: [...roles.values()], skills: [...skills.values()] };
 }
+
+/** Open remote jobs per field and per skill, for the remote landing pages (/remote-jobs/data-ai, /remote-jobs/python). */
+export async function remoteRows(): Promise<{ roles: { key: string; n: number }[]; skills: { key: string; n: number }[] }> {
+  if (dbOn()) {
+    try {
+      const [roles, skills] = await Promise.all([
+        q<{ key: string; n: number }>("select role as key, count(*)::int as n from jobs where expired_at is null and mode = 'Remote' group by 1"),
+        q<{ key: string; n: number }>("select s as key, count(*)::int as n from jobs cross join lateral unnest(skills) s where expired_at is null and mode = 'Remote' group by 1"),
+      ]);
+      return { roles, skills };
+    } catch (e) {
+      dbFailed(e);
+    }
+  }
+  const roles = new Map<string, number>(), skills = new Map<string, number>();
+  for (const j of getJobData().jobs) {
+    if (j.expiredAt || j.mode !== "Remote") continue;
+    roles.set(j.role, (roles.get(j.role) ?? 0) + 1);
+    for (const s of j.skills) skills.set(s, (skills.get(s) ?? 0) + 1);
+  }
+  const rows = (m: Map<string, number>) => [...m].map(([key, n]) => ({ key, n }));
+  return { roles: rows(roles), skills: rows(skills) };
+}
+
+/** A job page that changed recently: new this week, or closed this week. For IndexNow pings after a crawl. */
+export interface ChangedJob {
+  id: string;
+  closed: boolean;
+}
+/** Jobs first seen or closed since `since`, newest first, at most `limit`. */
+export async function changedJobs(since: Date, limit: number): Promise<ChangedJob[]> {
+  if (dbOn()) {
+    const rows = await q<ChangedJob>(
+      "select id, expired_at is not null as closed from jobs where first_seen >= $1 or expired_at >= $1 order by coalesce(expired_at, first_seen) desc limit $2",
+      [since.toISOString(), limit],
+    );
+    return rows;
+  }
+  const t = since.getTime();
+  return getJobData()
+    .jobs.filter((j) => (j.firstSeen && Date.parse(j.firstSeen) >= t) || (j.expiredAt && Date.parse(j.expiredAt) >= t))
+    .slice(0, limit)
+    .map((j) => ({ id: j.id, closed: !!j.expiredAt }));
+}
