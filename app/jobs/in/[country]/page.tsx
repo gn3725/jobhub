@@ -43,6 +43,7 @@ export default async function CountryPage({ params }: Props) {
       jobs={jobs}
       total={total}
       filterHref={`/?country=${encodeURIComponent(country)}`}
+      feed={{ country }}
       related={[
         { title: `Jobs by city in ${country}`, links: topCities(ix, country, 40) },
         { title: `Jobs by ${regionWord(country)} in ${country}`, links: topRegions(ix, country) },

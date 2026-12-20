@@ -9,6 +9,7 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "ingest": "tsx scripts/ingest.ts",
+    "indexnow": "tsx scripts/indexnow.ts",
     "test": "tsx --test lib/*.test.ts",
     "postinstall": "node scripts/copy-pdf-worker.mjs",
     "discover": "tsx scripts/discover.ts",
