@@ -26,6 +26,8 @@ async function mainAddressIsLive() {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // scripts/deploy.sh builds into a separate folder and swaps it in, so the live site keeps running during a build.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Rendered pages are kept in memory with a size limit (cache-handler.cjs), not on disk: the disk cache never
   // deletes anything and filled 14 GB with job pages.
   cacheHandler: fileURLToPath(new URL("./cache-handler.cjs", import.meta.url)),
