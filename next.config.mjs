@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 // The site's public address, worked out the same way as siteUrl() in lib/site.ts (www.urjobhub.com unless set).
 const DOMAIN = "urjobhub.com"; // keep in step with BRAND.domain in lib/brand.ts
 const siteUrl =
@@ -25,6 +26,10 @@ async function mainAddressIsLive() {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Rendered pages are kept in memory with a size limit (cache-handler.cjs), not on disk: the disk cache never
+  // deletes anything and filled 14 GB with job pages.
+  cacheHandler: fileURLToPath(new URL("./cache-handler.cjs", import.meta.url)),
+  cacheMaxMemorySize: 0,
   // Inlined into browser code too, so share links built in client components use the same site address as the server.
   env: { VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL || "" },
   // Search engines should index one address only. Visits to the other spelling of the domain (urjobhub.com vs
