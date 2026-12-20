@@ -60,6 +60,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           // Google AdSense. Loads only when NEXT_PUBLIC_ADSENSE_CLIENT is set; units are placed by <AdSlot>, and Auto ads can be turned on in AdSense.
           <script async src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`} crossOrigin="anonymous" />
         )}
+        {/* Monetag ad tag (zone 325764). */}
+        <script src="https://quge5.com/88/tag.min.js" data-zone="325764" async data-cfasync="false" />
       </head>
       <body>
         {GTM_ID && (
