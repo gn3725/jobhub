@@ -75,15 +75,3 @@ returns tsvector language sql immutable parallel safe as $find$
 $find$;
 create index if not exists jobs_find_title on jobs using gin (jobs_find_title(title)) where expired_at is null;
 create index if not exists jobs_find on jobs using gin (jobs_find(title, skills, company)) where expired_at is null;
-
--- Weekly job alerts by email. Only the address and the chosen search are kept; unsubscribing deletes the row.
-create table if not exists alerts (
-  token        text primary key,            -- random; the confirm and unsubscribe links carry it
-  email        text not null,
-  filters      jsonb not null,              -- the search: q, mode, role, skill, country, place (see lib/rss.ts)
-  created_at   timestamptz not null default now(),
-  confirmed_at timestamptz,                 -- set when the person clicks the link in the confirm email
-  last_sent_at timestamptz
-);
-create unique index if not exists alerts_email_filters on alerts (lower(email), filters);
-create index if not exists alerts_due on alerts (last_sent_at nulls first) where confirmed_at is not null;

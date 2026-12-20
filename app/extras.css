@@ -160,8 +160,3 @@
 @media(max-width:600px){.iq-real{margin-left:0}}
 .iq-src{margin:0 0 28px;font-size:13px;color:var(--muted,#4b5a78)}
 .feed-link{display:inline-flex;align-items:center;gap:6px}.feed-link::before{content:"";width:8px;height:8px;border-radius:50%;background:#f26522}
-.alert-box{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:space-between;margin:0 0 36px;padding:20px 24px;border-radius:16px;background:linear-gradient(120deg,rgba(0,201,167,.10),rgba(45,125,255,.10),rgba(91,61,245,.10));border:1px solid rgba(45,125,255,.18)}
-.alert-box h2{margin:0 0 4px;font-size:1.15rem}.alert-box p{margin:0;color:#4a5a75}
-.alert-box form{display:flex;flex-wrap:wrap;gap:10px;align-items:center;position:relative}
-.alert-box input[type=email]{min-width:240px;flex:1;padding:11px 14px;border-radius:10px;border:1px solid #cfd8e6;font:inherit}
-.alert-box .alert-ok{color:#08795f;font-weight:600}.alert-box .alert-err{flex-basis:100%;color:#c0262d}

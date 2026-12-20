@@ -5,7 +5,7 @@ import LegalPage from "@/components/LegalPage";
 import { BRAND } from "@/lib/brand";
 import { LEGAL_UPDATED } from "@/lib/legal";
 
-const description = `How ${BRAND.name} handles your data: no account, only your email if you ask for job alerts, and the resume builder runs in your browser so your files stay with you.`;
+const description = `How ${BRAND.name} handles your data: no account, no personal details stored, and the resume builder runs in your browser so your files stay with you.`;
 
 export const metadata: Metadata = pageMeta({ title: "Privacy Policy", description, path: "/privacy", keywords: ["privacy policy"] });
 
@@ -17,12 +17,6 @@ export default function PrivacyPage() {
       <p>
         You can use {name} without an account. We don&apos;t ask for or store your personal details. The resume builder works in your browser, and your
         files are not uploaded to us. If you contact us, we use your message only to reply.
-      </p>
-
-      <h2>Job alert emails</h2>
-      <p>
-        If you sign up for a job alert, we keep only your email address and the search you picked, and use them only to send you that alert once a
-        week. Every email has an unsubscribe link; unsubscribing deletes your address from that alert straight away.
       </p>
 
       <h2>Applying for jobs</h2>
