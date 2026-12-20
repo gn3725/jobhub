@@ -116,7 +116,11 @@ export async function setupSchema(sqlText: string) {
   for (const stmt of sqlText.replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) {
     // Indexes only make things faster: if one can't be made (e.g. the login doesn't own the table), carry on without it.
     if (/^create index/i.test(stmt)) await q(stmt).catch((e) => console.warn(`! Skipped index: ${e instanceof Error ? e.message : e}`));
-    else await q(stmt);
+    // A login that doesn't own the table or a function (e.g. the website's) can't change them: the crawl's login does.
+    else await q(stmt).catch((e) => {
+      if ((e as { code?: string }).code !== "42501") throw e;
+      console.warn(`! Skipped (this login doesn't own it): ${stmt.split("\n")[0].slice(0, 80)}`);
+    });
   }
 }
 
