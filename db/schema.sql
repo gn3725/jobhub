@@ -42,6 +42,8 @@ create index if not exists jobs_open_posted on jobs (posted_at desc) where expir
 create index if not exists jobs_expired on jobs (expired_at) where expired_at is not null;
 create index if not exists jobs_country_region on jobs (country, region);
 create index if not exists jobs_role on jobs (role);
+-- "More jobs like this" on a job page: newest open jobs in the same field, read straight from this index.
+create index if not exists jobs_open_role_posted on jobs (role, posted_at desc) where expired_at is null;
 
 -- Word search. Weights: A title, B field + skills, C company + place, D summary. English stemming ("doctors" = "doctor")
 -- plus the title as written, so short words like "it" or "go" still count. Wrapped in a function because a generated
