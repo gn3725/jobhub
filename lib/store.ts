@@ -2,10 +2,10 @@
 import type { Job } from "./types";
 import { toLite, type LiteJob } from "./lite";
 import { getJobData } from "./jobs";
-import { hasDb, isTimeout, LITE_COLS, q, qTimed, fromRow, toLiteRow } from "./db";
+import { hasDb, isTimeout, isWebsite, LITE_COLS, q, qTimed, fromRow, toLiteRow } from "./db";
 import { AREAS, COUNTRIES } from "./places";
 import { SKILL_TERMS } from "./normalize";
-import { memo } from "./memo";
+import { memo, memoKeyed } from "./memo";
 import { cache } from "react";
 
 let dbBroken = false;
@@ -43,6 +43,8 @@ export interface Filters {
   sort?: "new" | "az";
   offset?: number;
   limit?: number;
+  /** false: skip counting (the page already knows the count, e.g. from the landing index); total is then 0. */
+  count?: boolean;
 }
 export interface SearchResult {
   total: number;
@@ -178,8 +180,8 @@ export function matches(j: Job | LiteJob, f: Filters, deep = false): boolean {
   );
 }
 
-/** The site-wide totals: three passes over the whole jobs table, so they are kept for 10 minutes (every page uses them). */
-const dbOverview = memo(10 * 60_000, async (): Promise<Overview> => {
+/** The site-wide totals: three passes over the whole jobs table, so they are kept for an hour (jobs change weekly). */
+const dbOverview = memo(3600_000, async (): Promise<Overview> => {
   const [s] = await q<{ open: number; expired: number; remote: number; updated: string | null }>(
     "select count(*) filter (where expired_at is null)::int as open, count(*) filter (where expired_at is not null)::int as expired, count(*) filter (where expired_at is null and mode = 'Remote')::int as remote, max(last_seen) as updated from jobs",
   );
@@ -220,6 +222,20 @@ export async function getOverview(): Promise<Overview> {
     countryCount: countries.filter((c) => COUNTRIES.has(c.name)).length,
     roles: [...new Set(open.map((j) => j.role))].sort(),
   };
+}
+
+/** Open jobs per field, in one pass (it used to be one full count per field). */
+export async function openPerRole(): Promise<{ name: string; count: number }[]> {
+  if (dbOn()) {
+    try {
+      return (await q<{ role: string; n: number }>("select role, count(*)::int as n from jobs where expired_at is null group by role")).map((r) => ({ name: r.role, count: r.n }));
+    } catch (e) {
+      dbFailed(e);
+    }
+  }
+  const m = new Map<string, number>();
+  for (const j of getJobData().jobs) if (!j.expiredAt) m.set(j.role, (m.get(j.role) ?? 0) + 1);
+  return [...m].map(([name, count]) => ({ name, count }));
 }
 
 /** The SQL "where" clause for the filters (mirrors matches()). */
@@ -329,7 +345,16 @@ const COUNT_CAP = 1000;
 const FIND_CAP = 300;
 const SEARCH_MS = 20_000;
 
-export async function searchJobs(f: Filters): Promise<SearchResult> {
+/**
+ * Searches and listings, kept for 30 minutes per search (jobs change once a week). The same search from many visitors,
+ * RSS readers or Google then reads the database once. Only in the website, and never a result from the backup file.
+ */
+const searchCached = memoKeyed(30 * 60_000, 2000, (f: Filters) => searchJobsNow(f), () => dbHealthy());
+export function searchJobs(f: Filters): Promise<SearchResult> {
+  return isWebsite() && hasDb() ? searchCached(f) : searchJobsNow(f);
+}
+
+async function searchJobsNow(f: Filters): Promise<SearchResult> {
   const offset = f.offset ?? 0;
   const limit = f.limit ?? 60;
   const order = f.sort === "az" ? "title asc" : "posted_at desc";
@@ -376,7 +401,7 @@ export async function searchJobs(f: Filters): Promise<SearchResult> {
         if (ms > 2000) console.warn(`Slow search ${ms} ms (${s.rank ? "word index" : "plain"}):`, JSON.stringify(f));
         return { total: Math.min(n, COUNT_CAP), jobs: rows.map((r) => toLiteRow(r as never)), ...(n > COUNT_CAP ? { more: true } : {}) };
       }
-      const [counted] = await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
+      const [counted] = f.count === false ? [{ total: 0 }] : await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
       const rows = await q<Record<string, unknown>>(`select ${LITE_COLS} from jobs ${s.w} order by ${order}, id limit ${limit} offset ${offset}`, s.params);
       return { total: counted.total, jobs: rows.map((r) => toLiteRow(r as never)) };
     } catch (e) {
@@ -500,7 +525,7 @@ export async function sitemapJobCount(strict = false): Promise<number> {
 }
 
 /**
- * Where each sitemap file starts: the (posted_at, id) of every `per`-th job, found in one pass and kept for an hour.
+ * Where each sitemap file starts: the (posted_at, id) of every `per`-th job, found in one pass and kept for 6 hours.
  * A file then reads its jobs straight from the index from that point, instead of skipping (OFFSET) up to 600k rows,
  * which made the last files take seconds each time Google fetched them.
  */
@@ -509,7 +534,7 @@ function dbSitemapStarts(per: number) {
   if (!sitemapStarts.has(per))
     sitemapStarts.set(
       per,
-      memo(3600_000, async () =>
+      memo(6 * 3600_000, async () =>
         (
           await q<{ p: string | Date; id: string }>(
             `select p, id from (select posted_at as p, id, row_number() over (order by posted_at desc, id) as rn from jobs where ${SITEMAP_WHERE}) t where (rn - 1) % ${per} = 0 order by rn`,
@@ -556,41 +581,53 @@ export interface FacetStats {
   newest: string | null;
 }
 
-export async function facetStats(f: Filters): Promise<FacetStats> {
+/** Facts for a landing page are worked out from at most this many of its newest jobs (scaled up when there are more). */
+const FACET_SAMPLE = 2000;
+/** Kept for 6 hours per page: a page asks twice (its description and its body) and the jobs change weekly. */
+const facetCached = memoKeyed(6 * 3600_000, 2000, ([f, total]: [Filters, number | undefined]) => facetStatsNow(f, total), () => dbHealthy());
+/** `total`: how many jobs match, when the page already knows (saves a count on big pages). */
+export function facetStats(f: Filters, total?: number): Promise<FacetStats> {
+  return isWebsite() && hasDb() ? facetCached([f, total]) : facetStatsNow(f, total);
+}
+
+/** Tally companies, work modes and skills. `scale` turns counts from a sample into estimates for the whole set. */
+function tallyFacets(rows: { company: string; mode: string; skills: string[] | null; pay: string | null; posted_at: string | Date }[], scale = 1): FacetStats {
+  const tally = (names: string[], n: number) => {
+    const m = new Map<string, number>();
+    for (const k of names) m.set(k, (m.get(k) ?? 0) + 1);
+    return [...m].map(([name, count]) => ({ name, count: Math.round(count * scale) })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, n);
+  };
+  const newest = rows.reduce<number | null>((a, r) => Math.max(a ?? 0, new Date(r.posted_at).getTime()), null);
+  return {
+    companies: tally(rows.map((r) => r.company), 8),
+    modes: Object.fromEntries(tally(rows.map((r) => r.mode), 3).map((r) => [r.name, r.count])),
+    skills: tally(rows.flatMap((r) => r.skills ?? []), 12),
+    withPay: Math.round(rows.filter((r) => r.pay).length * scale),
+    newest: newest ? new Date(newest).toISOString() : null,
+  };
+}
+
+async function facetStatsNow(f: Filters, total?: number): Promise<FacetStats> {
   if (dbOn()) {
     try {
       if (f.q) await checkFts();
+      // One read of the newest FACET_SAMPLE jobs, tallied here. It used to be four counts over every matching job;
+      // on a page for a big country that read hundreds of thousands of rows from disk each time Google visited.
       const { w, params } = whereSql(f);
-      const [companies, modes, skills, [x]] = await Promise.all([
-        q<{ name: string; n: number }>(`select company as name, count(*)::int as n from jobs ${w} group by company order by n desc, company limit 8`, params),
-        q<{ mode: string; n: number }>(`select mode, count(*)::int as n from jobs ${w} group by mode`, params),
-        q<{ name: string; n: number }>(`select s as name, count(*)::int as n from jobs cross join lateral unnest(skills) s ${w} group by s order by n desc, s limit 12`, params),
-        q<{ pay: number; newest: string | Date | null }>(`select count(pay)::int as pay, max(posted_at) as newest from jobs ${w}`, params),
-      ]);
-      return {
-        companies: companies.map((r) => ({ name: r.name, count: r.n })),
-        modes: Object.fromEntries(modes.map((r) => [r.mode, r.n])),
-        skills: skills.map((r) => ({ name: r.name, count: r.n })),
-        withPay: x?.pay ?? 0,
-        newest: x?.newest ? new Date(x.newest).toISOString() : null,
-      };
+      const rows = await q<{ company: string; mode: string; skills: string[] | null; pay: string | null; posted_at: string | Date }>(
+        `select company, mode, skills, pay, posted_at from jobs ${w} order by posted_at desc limit ${FACET_SAMPLE + 1}`,
+        params,
+      );
+      if (rows.length <= FACET_SAMPLE) return tallyFacets(rows);
+      // More jobs than the sample: scale the counts up to the total (counted only if the page didn't give it).
+      const n = total ?? (await q<{ n: number }>(`select count(*)::int as n from jobs ${w}`, params))[0].n;
+      return tallyFacets(rows.slice(0, FACET_SAMPLE), n / FACET_SAMPLE);
     } catch (e) {
       dbFailed(e);
     }
   }
   const jobs = getJobData().jobs.filter((j) => matches(j, f));
-  const tally = (names: string[], n: number) => {
-    const m = new Map<string, number>();
-    for (const k of names) m.set(k, (m.get(k) ?? 0) + 1);
-    return [...m].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, n);
-  };
-  return {
-    companies: tally(jobs.map((j) => j.company), 8),
-    modes: Object.fromEntries(tally(jobs.map((j) => j.mode), 3).map((r) => [r.name, r.count])),
-    skills: tally(jobs.flatMap((j) => j.skills), 12),
-    withPay: jobs.filter((j) => j.pay).length,
-    newest: jobs.reduce<string | null>((a, j) => (!a || j.postedAt > a ? j.postedAt : a), null),
-  };
+  return tallyFacets(jobs.map((j) => ({ company: j.company, mode: j.mode, skills: j.skills, pay: j.pay, posted_at: j.postedAt })));
 }
 
 /** One count of open jobs for a field (or skill) in one city. The raw input for the city and role landing pages. */

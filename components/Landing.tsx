@@ -46,7 +46,7 @@ export async function resolveFacet(s: { role?: string; skill?: string; country?:
 export async function landingMetadata(f: Facet | undefined): Promise<Metadata> {
   if (!f) return { title: "Not found", robots: { index: false } };
   const count = countOf(await landingIndex(), f);
-  const stats = await facetStats(facetFilters(f));
+  const stats = await facetStats(facetFilters(f), count);
   const what = facetWhat(f), where = facetWhere(f);
   const keywords = [
     facetHeading(f),
@@ -90,8 +90,13 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
   if (!f) notFound();
   const ix = await landingIndex();
   const filters = facetFilters(f);
-  const [{ total, jobs }, stats] = await Promise.all([searchJobs({ ...filters, limit: 60 }), facetStats(filters)]);
-  if (!total) notFound();
+  // The count comes from the landing index (worked out once an hour), not from counting this page's jobs again.
+  // (If the index has no count for this page, count its jobs as before.)
+  const known = countOf(ix, f);
+  const [res, stats] = await Promise.all([searchJobs({ ...filters, limit: 60, count: !known ? undefined : false }), facetStats(filters, known || undefined)]);
+  const total = known || res.total;
+  const jobs = res.jobs;
+  if (!total || !jobs.length) notFound();
   const what = facetWhat(f), where = facetWhere(f);
   const heading = facetHeading(f);
   const faq = facetFaq(f, total, stats);

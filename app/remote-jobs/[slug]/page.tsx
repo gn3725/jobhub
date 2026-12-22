@@ -12,8 +12,8 @@ import { facetPath, MIN_LANDING_JOBS } from "@/lib/landing";
 import { REMOTE_BASE, remoteDescription, remoteFind, remoteHeading, remoteIndex, remoteLinks, remotePath, remoteTitle, type RemotePage } from "@/lib/remote";
 
 type Props = { params: Promise<{ slug: string }> };
-export const revalidate = 3600;
-// Rendered on first visit, then cached for an hour.
+export const revalidate = 21600;
+// Rendered on first visit, then cached for 6 hours (jobs change weekly).
 export async function generateStaticParams() {
   return [];
 }
@@ -23,7 +23,7 @@ const filtersOf = (p: RemotePage): Filters => ({ mode: "Remote", ...(p.kind === 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = remoteFind(await remoteIndex(), (await params).slug);
   if (!page) return { title: "Not found", robots: { index: false } };
-  const stats = await facetStats(filtersOf(page));
+  const stats = await facetStats(filtersOf(page), page.count);
   return pageMeta({
     title: remoteTitle(page, page.count, monthYear()),
     description: remoteDescription(page, page.count, stats.companies.map((c) => c.name)),
@@ -38,8 +38,9 @@ export default async function RemoteFacetPage({ params }: Props) {
   const page = remoteFind(ix, (await params).slug);
   if (!page) notFound();
   const filters = filtersOf(page);
-  const [{ total, jobs }, stats] = await Promise.all([searchJobs({ ...filters, limit: 60 }), facetStats(filters)]);
-  if (!total) notFound();
+  const total = page.count;
+  const [{ jobs }, stats] = await Promise.all([searchJobs({ ...filters, limit: 60, count: false }), facetStats(filters, total)]);
+  if (!total || !jobs.length) notFound();
   const path = remotePath(page);
   const heading = remoteHeading(page);
   const firms = stats.companies.slice(0, 3).map((c) => c.name);

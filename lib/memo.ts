@@ -20,3 +20,38 @@ export function memo<T>(ttl: number, load: () => Promise<T>, keep: (v: T) => boo
     return Promise.resolve(value.v);
   };
 }
+
+/**
+ * Like memo, but one cached value per key (for searches and page facts), up to `max` keys; the least recently used
+ * key is dropped first. Results that `keep` refuses (e.g. made from the backup file) are returned but not kept.
+ */
+export function memoKeyed<A, T>(ttl: number, max: number, load: (a: A) => Promise<T>, keep: (v: T) => boolean = () => true): (a: A) => Promise<T> {
+  const cache = new Map<string, { v: T; at: number }>();
+  const pending = new Map<string, Promise<T>>();
+  const refresh = (k: string, a: A) => {
+    let p = pending.get(k);
+    if (!p) {
+      p = load(a)
+        .then((v) => {
+          if (keep(v)) {
+            cache.delete(k);
+            cache.set(k, { v, at: Date.now() });
+            while (cache.size > max) cache.delete(cache.keys().next().value!);
+          }
+          return v;
+        })
+        .finally(() => pending.delete(k));
+      pending.set(k, p);
+    }
+    return p;
+  };
+  return (a: A) => {
+    const k = JSON.stringify(a);
+    const hit = cache.get(k);
+    if (!hit) return refresh(k, a);
+    cache.delete(k);
+    cache.set(k, hit);
+    if (Date.now() - hit.at > ttl) refresh(k, a).catch(() => {});
+    return Promise.resolve(hit.v);
+  };
+}
