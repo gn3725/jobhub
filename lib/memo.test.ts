@@ -41,3 +41,17 @@ test("memo does not store a refused result", async () => {
   assert.equal(await get(), 2);
   assert.equal(await get(), 2);
 });
+
+test("memoKeyed keeps one value per key, drops the least recently used, refuses unkept values", async () => {
+  const { memoKeyed } = await import("./memo");
+  let calls = 0;
+  const get = memoKeyed(60_000, 2, async (k: { q: string }) => `${k.q}${++calls}`, (v) => !v.startsWith("bad"));
+  assert.equal(await get({ q: "a" }), "a1");
+  assert.equal(await get({ q: "a" }), "a1");
+  assert.equal(await get({ q: "b" }), "b2");
+  assert.equal(await get({ q: "a" }), "a1"); // a is now the most recently used
+  assert.equal(await get({ q: "c" }), "c3"); // drops b
+  assert.equal(await get({ q: "b" }), "b4");
+  assert.equal(await get({ q: "bad" }), "bad5");
+  assert.equal(await get({ q: "bad" }), "bad6");
+});
