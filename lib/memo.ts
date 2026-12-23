@@ -4,20 +4,23 @@
  * the old value. `keep` can refuse a result (for example one made from the backup file when the database was down),
  * so it is returned once but not stored.
  */
-export function memo<T>(ttl: number, load: () => Promise<T>, keep: (v: T) => boolean = () => true): () => Promise<T> {
-  let value: { v: T; at: number } | null = null;
+export function memo<T>(ttl: number, load: () => Promise<T>, keep: (v: T) => boolean = () => true, version?: () => Promise<string>): () => Promise<T> {
+  let value: { v: T; at: number; ver?: string } | null = null;
   let pending: Promise<T> | null = null;
+  let ver: string | undefined;
   const refresh = () =>
     (pending ??= load()
       .then((v) => {
-        if (keep(v)) value = { v, at: Date.now() };
+        if (keep(v)) value = { v, at: Date.now(), ver };
         return v;
       })
       .finally(() => (pending = null)));
-  return () => {
+  return async () => {
+    // With `version`: also load again (in the background) as soon as the data's version changes.
+    if (version) ver = await version().catch(() => ver);
     if (!value) return refresh();
-    if (Date.now() - value.at > ttl) refresh().catch(() => {});
-    return Promise.resolve(value.v);
+    if (Date.now() - value.at > ttl || (version && ver !== value.ver)) refresh().catch(() => {});
+    return value.v;
   };
 }
 
