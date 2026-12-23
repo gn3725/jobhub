@@ -33,3 +33,19 @@ test("remote titles and descriptions come from the page's own numbers", () => {
   );
   assert.equal(remoteDescription({ kind: "role", name: "Sales" }, 7, []), "7 remote and work-from-home Sales jobs. Updated weekly. Apply directly with the employer.");
 });
+
+test("work from home pages per country: real countries only, with their own addresses and words", () => {
+  const ix2 = buildRemoteIndex({ roles: [], skills: [], countries: [{ key: "India", n: 312 }, { key: "Worldwide", n: 90 }, { key: "United States", n: 4 }] });
+  assert.deepEqual(ix2.map((p) => `${p.kind}:${p.name}:${p.slug}`), ["country:India:in-india", "country:United States:in-united-states"]);
+  const india = remoteFind(ix2, "in-india")!;
+  assert.equal(remoteFor(ix2, "country", "India"), india);
+  assert.equal(remotePath(india), "/remote-jobs/in-india");
+  assert.equal(remoteTitle(india, 312, "December 2026"), "Work from home jobs in India: 312 remote openings (December 2026)");
+  assert.equal(remoteDescription(india, 312, ["Acme"]), "312 remote and work-from-home jobs in India at Acme. Updated weekly. Apply directly with the employer.");
+  assert.deepEqual(remoteLinks(ix2), [{ name: "Work from home jobs in India", href: "/remote-jobs/in-india", count: 312 }]);
+});
+
+test("country names read naturally", () => {
+  const us = buildRemoteIndex({ roles: [], skills: [], countries: [{ key: "United States", n: 9 }] })[0];
+  assert.equal(remoteLinks([us])[0].name, "Work from home jobs in the United States");
+});

@@ -7,6 +7,8 @@ import { abs } from "./site";
 import { countryPath, rolePath } from "./seo";
 import { indexablePages, landingIndex } from "./landing";
 import { remoteIndex, remoteIndexable, remotePath } from "./remote";
+import { levelIndex, levelIndexable } from "./levelpages";
+import { levelPath } from "./level";
 import { INTERVIEW_BASE, INTERVIEW_COUNTRIES_PATH, INTERVIEW_ROLES, interviewPath } from "./interview";
 
 /** Jobs per sitemap file (the limit is 50,000; smaller files are quicker to build and fetch). */
@@ -55,8 +57,12 @@ export async function pagesSitemap(): Promise<string> {
 /** City pages and field or skill pages per country and city, only those with enough jobs to be worth a visit. */
 export async function landingSitemap(): Promise<string> {
   const today = new Date().toISOString().slice(0, 10);
-  const [ix, remote] = await Promise.all([landingIndex(), remoteIndex()]);
-  const pages = [...remoteIndexable(remote).map((p) => ({ path: remotePath(p), count: p.count })), ...indexablePages(ix)];
+  const [ix, remote, levels] = await Promise.all([landingIndex(), remoteIndex(), levelIndex()]);
+  const pages = [
+    ...levelIndexable(levels).map((p) => ({ path: levelPath(p), count: p.count })),
+    ...remoteIndexable(remote).map((p) => ({ path: remotePath(p), count: p.count })),
+    ...indexablePages(ix),
+  ];
   return urlset(pages.map((p) => ({ loc: abs(p.path), lastmod: today, changefreq: "weekly", priority: p.count >= 50 ? 0.7 : 0.6 })));
 }
 

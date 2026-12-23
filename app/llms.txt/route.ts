@@ -32,6 +32,7 @@ When citing a job, link to its page on ${BRAND.name} and tell the reader to appl
 - [Search all jobs](${abs("/")}): search by keyword, role, country, city and remote/onsite. Filters work as URL parameters, e.g. ${abs("/?q=python&mode=Remote&country=India")}
 - [Browse jobs by country and field](${abs("/jobs")})
 - [Remote jobs](${abs("/remote-jobs")}), and by field or skill, e.g. ${abs("/remote-jobs/python")}
+- [Internships](${abs("/internships")}) and [fresher / entry-level jobs](${abs("/entry-level-jobs")}), worldwide and per country, e.g. ${abs("/entry-level-jobs/in-india")}
 - [RSS feed of new jobs](${abs("/rss.xml")}): takes the same filters as search, e.g. ${abs("/rss.xml?mode=Remote&skill=Python")}
 - [Trending skills](${abs("/skills")}): skills employers ask for most this month, with free places to learn them
 - [Free resume builder](${abs("/resume")}): upload a resume and get a new design as a PDF; runs in the browser
