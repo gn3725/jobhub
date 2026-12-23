@@ -311,6 +311,10 @@ async function main() {
     }
     stats = addSkillMonth(prevStats, await skillMonthFromDb(), now);
     jobs = await newestJobs(cfg.fileBackupJobs ?? 3000);
+    // Clean up after the big write, so the website's counts can read from the indexes alone instead of the whole
+    // table, then tell the website that the jobs changed: it re-counts its totals once, not every hour.
+    await q("vacuum (analyze) jobs").catch((e) => console.warn(`! vacuum skipped: ${e instanceof Error ? e.message : e}`));
+    await q("insert into ingest_meta (key, value) values ('data_version', $1) on conflict (key) do update set value = excluded.value", [now]);
   } else {
     // No database: the whole list lives in data/jobs.json.
     const jobsFile = path.join(root, "data/jobs.json");

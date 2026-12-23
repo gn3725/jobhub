@@ -10,6 +10,7 @@ import { BRAND } from "@/lib/brand";
 import { countOf, facetPath, landingIndex, MIN_LANDING_JOBS, topCities } from "@/lib/landing";
 import { ALL_SKILLS } from "@/lib/skills";
 
+import { levelIndex, levelLinks } from "@/lib/levelpages";
 export const revalidate = 3600;
 
 export const metadata: Metadata = pageMeta({
@@ -20,7 +21,7 @@ export const metadata: Metadata = pageMeta({
 });
 
 export default async function BrowsePage() {
-  const [overview, roles, countries, remote, ix] = await Promise.all([getOverview(), roleCounts(), countryCounts(), searchJobs({ mode: "Remote", limit: 1 }), landingIndex()]);
+  const [overview, roles, countries, remote, ix, levels] = await Promise.all([getOverview(), roleCounts(), countryCounts(), searchJobs({ mode: "Remote", limit: 1 }), landingIndex(), levelIndex()]);
   const cities = topCities(ix, undefined, 48);
   const skills = ALL_SKILLS.map((skill) => ({ name: `${skill} jobs`, href: facetPath({ skill }), count: countOf(ix, { skill }) }))
     .filter((s) => s.count >= MIN_LANDING_JOBS)
@@ -42,6 +43,7 @@ export default async function BrowsePage() {
           <h2 className="browse-h">By field</h2>
           <ul className="browse-grid">
             <li><Link href="/remote-jobs">Remote jobs<em>{remote.total.toLocaleString("en")}</em></Link></li>
+            {levelLinks(levels, { worldwide: true }).map((l) => <li key={l.href}><Link href={l.href}>{l.name}<em>{l.count.toLocaleString("en")}</em></Link></li>)}
             {roleLinks(roles).map((l) => <li key={l.href}><Link href={l.href}>{l.name}<em>{l.count.toLocaleString("en")}</em></Link></li>)}
           </ul>
           <AdSlot slot={AD_SLOTS.feed} />

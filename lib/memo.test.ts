@@ -55,3 +55,15 @@ test("memoKeyed keeps one value per key, drops the least recently used, refuses 
   assert.equal(await get({ q: "bad" }), "bad5");
   assert.equal(await get({ q: "bad" }), "bad6");
 });
+
+test("memo with a version loads again in the background when the version changes", async () => {
+  let n = 0, v = "a";
+  const get = memo(60_000, async () => ++n, undefined, async () => v);
+  assert.equal(await get(), 1);
+  assert.equal(await get(), 1);
+  v = "b";
+  assert.equal(await get(), 1); // old value served at once, new load started
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(await get(), 2);
+  assert.equal(await get(), 2);
+});

@@ -95,6 +95,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/">Find jobs</Link>
               <Link href="/jobs">Browse by country</Link>
               <Link href="/remote-jobs">Remote jobs</Link>
+              <Link href="/internships">Internships</Link>
+              <Link href="/entry-level-jobs">Fresher jobs</Link>
               <Link href="/skills">Trending skills</Link>
               <Link href="/resume">Resume builder</Link>
               <Link href="/interview-questions">Interview questions</Link>
