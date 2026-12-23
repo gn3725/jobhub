@@ -737,10 +737,27 @@ export async function changedJobs(since: Date, limit: number): Promise<ChangedJo
     .map((j) => ({ id: j.id, closed: !!j.expiredAt }));
 }
 
-/** Open internships and entry-level jobs per country, for /internships and /entry-level-jobs. */
+/**
+ * Whether the partial indexes for the level pages (jobs_level_intern, jobs_level_entry in db/schema.sql) exist yet.
+ * The weekly crawl creates them. Without them every level query reads the whole jobs table, so the pages stay off
+ * (no counts, no links, no sitemap entries) until they exist. Checked at most every 10 minutes; once true it stays true.
+ */
+let levelIdx = { ok: false, at: 0 };
+export async function levelIndexesReady(): Promise<boolean> {
+  if (levelIdx.ok || Date.now() - levelIdx.at < 600_000) return levelIdx.ok;
+  levelIdx = { ok: false, at: Date.now() };
+  const [r] = await q<{ n: number }>("select count(*)::int as n from pg_indexes where tablename = 'jobs' and indexname in ('jobs_level_intern', 'jobs_level_entry')");
+  levelIdx.ok = r?.n === 2;
+  return levelIdx.ok;
+}
+/** For tests: check the indexes again on the next call. */
+export const recheckLevelIndexes = () => (levelIdx = { ok: false, at: 0 });
+
+/** Open internships and entry-level jobs per country, for /internships and /entry-level-jobs. None until the indexes exist. */
 export async function levelRows(): Promise<{ level: Level; country: string; n: number }[]> {
   if (dbOn()) {
     try {
+      if (!(await levelIndexesReady())) return [];
       const parts = await Promise.all(
         LEVELS.map(async (level) =>
           (await q<{ country: string; n: number }>(`select country, count(*)::int as n from jobs where expired_at is null and ${LEVEL_SQL[level]} group by 1`)).map((r) => ({ level, ...r })),
