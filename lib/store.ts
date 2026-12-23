@@ -16,6 +16,24 @@ function dbOn() {
 }
 /** False for a minute after a database failure, while pages use the backup file: such results must not be cached. */
 export const dbHealthy = () => !dbBroken;
+
+/**
+ * When the jobs last changed: the weekly crawl writes it at the end of each run (ingest_meta.data_version). Site-wide
+ * counts are kept until it changes (or for a day at most), so they are worked out about once a week instead of every
+ * hour. Read at most every 10 minutes (one tiny row).
+ */
+let ver = { v: "", at: 0 };
+export async function dataVersion(): Promise<string> {
+  if (!hasDb() || Date.now() - ver.at < 600_000) return ver.v;
+  ver = { v: ver.v, at: Date.now() };
+  try {
+    ver.v = (await q<{ value: string }>("select value from ingest_meta where key = 'data_version'"))[0]?.value ?? "";
+  } catch {
+    // Not readable yet (older database): the counts just fall back to their daily refresh.
+  }
+  return ver.v;
+}
+const DAY_MS = 86_400_000;
 function dbFailed(e: unknown) {
   // A slow query isn't a broken database: don't switch the whole site to the small backup file for it.
   if (isTimeout(e)) {
@@ -185,7 +203,7 @@ export function matches(j: Job | LiteJob, f: Filters, deep = false): boolean {
 }
 
 /** The site-wide totals: three passes over the whole jobs table, so they are kept for an hour (jobs change weekly). */
-const dbOverview = memo(3600_000, async (): Promise<Overview> => {
+const dbOverview = memo(DAY_MS, async (): Promise<Overview> => {
   const [s] = await q<{ open: number; expired: number; remote: number; updated: string | null }>(
     "select count(*) filter (where expired_at is null)::int as open, count(*) filter (where expired_at is not null)::int as expired, count(*) filter (where expired_at is null and mode = 'Remote')::int as remote, max(last_seen) as updated from jobs",
   );
@@ -201,7 +219,7 @@ const dbOverview = memo(3600_000, async (): Promise<Overview> => {
     countryCount: countries.filter((c) => COUNTRIES.has(c.name)).length,
     roles,
   };
-});
+}, undefined, dataVersion);
 
 export async function getOverview(): Promise<Overview> {
   if (dbOn()) {
@@ -352,10 +370,10 @@ const FIND_CAP = 300;
 const SEARCH_MS = 20_000;
 
 /**
- * Searches and listings, kept for 30 minutes per search (jobs change once a week). The same search from many visitors,
+ * Searches and listings, kept for 6 hours per search (jobs change once a week). The same search from many visitors,
  * RSS readers or Google then reads the database once. Only in the website, and never a result from the backup file.
  */
-const searchCached = memoKeyed(30 * 60_000, 2000, (f: Filters) => searchJobsNow(f), () => dbHealthy());
+const searchCached = memoKeyed(6 * 3600_000, 2000, (f: Filters) => searchJobsNow(f), () => dbHealthy());
 export function searchJobs(f: Filters): Promise<SearchResult> {
   return isWebsite() && hasDb() ? searchCached(f) : searchJobsNow(f);
 }
@@ -450,20 +468,18 @@ export const getJob = cache(async (id: string): Promise<Job | undefined> => {
   return getJobData().jobs.find((j) => j.id === id);
 });
 
+/** The newest open jobs per field, kept for a day: every job page shows 3 of them, so it costs no query per page. */
+const newestInRole = memoKeyed(
+  DAY_MS,
+  200,
+  async (role: string) => (await q(`select ${LITE_COLS} from jobs where expired_at is null and role = $1 order by posted_at desc limit 8`, [role])).map((r) => toLiteRow(r as never)),
+  () => dbHealthy(),
+);
+
 export async function similarJobs(job: Job, n = 3): Promise<LiteJob[]> {
   if (dbOn()) {
     try {
-      // Same field first (one index read); jobs sharing a skill only if the field has too few. The old single query
-      // ("same field OR shared skill") walked the whole table newest-first when few jobs matched.
-      const rows = await q(`select ${LITE_COLS} from jobs where expired_at is null and role = $2 and id <> $1 order by posted_at desc limit ${n}`, [job.id, job.role]);
-      if (rows.length < n && job.skills.length)
-        rows.push(
-          ...(await q(
-            `select ${LITE_COLS} from jobs where expired_at is null and skills && $2::text[] and id <> all($1::text[]) order by posted_at desc limit ${n - rows.length}`,
-            [[job.id, ...rows.map((r) => (r as { id: string }).id)], job.skills],
-          )),
-        );
-      return rows.map((r) => toLiteRow(r as never));
+      return (await newestInRole(job.role)).filter((j) => j.id !== job.id).slice(0, n);
     } catch (e) {
       dbFailed(e);
     }
@@ -516,7 +532,7 @@ const lastmodOf = (j: Pick<Job, "postedAt" | "lastSeen" | "expiredAt">) => j.exp
 
 /** strict: fail rather than count the backup file when the database is down (the sitemap index). */
 /** Counted at most once an hour: Google asks for the sitemap index often, and the count reads the whole table. */
-const dbSitemapCount = memo(3600_000, async () => (await q<{ n: number }>(`select count(*)::int as n from jobs where ${SITEMAP_WHERE}`))[0].n);
+const dbSitemapCount = memo(DAY_MS, async () => (await q<{ n: number }>(`select count(*)::int as n from jobs where ${SITEMAP_WHERE}`))[0].n, undefined, dataVersion);
 
 export async function sitemapJobCount(strict = false): Promise<number> {
   if (strict ? hasDb() : dbOn()) {
@@ -531,7 +547,7 @@ export async function sitemapJobCount(strict = false): Promise<number> {
 }
 
 /**
- * Where each sitemap file starts: the (posted_at, id) of every `per`-th job, found in one pass and kept for 6 hours.
+ * Where each sitemap file starts: the (posted_at, id) of every `per`-th job, found in one pass and kept until the jobs change.
  * A file then reads its jobs straight from the index from that point, instead of skipping (OFFSET) up to 600k rows,
  * which made the last files take seconds each time Google fetched them.
  */
@@ -540,12 +556,16 @@ function dbSitemapStarts(per: number) {
   if (!sitemapStarts.has(per))
     sitemapStarts.set(
       per,
-      memo(6 * 3600_000, async () =>
-        (
-          await q<{ p: string | Date; id: string }>(
-            `select p, id from (select posted_at as p, id, row_number() over (order by posted_at desc, id) as rn from jobs where ${SITEMAP_WHERE}) t where (rn - 1) % ${per} = 0 order by rn`,
-          )
-        ).map((r) => ({ p: new Date(r.p).toISOString(), id: r.id })),
+      memo(
+        DAY_MS,
+        async () =>
+          (
+            await q<{ p: string | Date; id: string }>(
+              `select p, id from (select posted_at as p, id, row_number() over (order by posted_at desc, id) as rn from jobs where ${SITEMAP_WHERE}) t where (rn - 1) % ${per} = 0 order by rn`,
+            )
+          ).map((r) => ({ p: new Date(r.p).toISOString(), id: r.id })),
+        undefined,
+        dataVersion,
       ),
     );
   return sitemapStarts.get(per)!();

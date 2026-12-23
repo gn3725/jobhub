@@ -1,5 +1,5 @@
 // Data for the browse pages (/jobs, /jobs/role/*, /jobs/in/*, /remote-jobs).
-import { dbHealthy, getOverview, openPerRole } from "./store";
+import { dataVersion, dbHealthy, getOverview, openPerRole } from "./store";
 import { memo } from "./memo";
 import { COUNTRIES } from "./places";
 import { countryPath, rolePath, slugify } from "./seo";
@@ -7,15 +7,16 @@ import { countryPath, rolePath, slugify } from "./seo";
 /** Countries with at least this many open jobs are listed on /jobs and in the sitemap (any country with an open job has a page). */
 export const MIN_COUNTRY_JOBS = 3;
 
-/** Open jobs per field: one pass over the table, so kept for an hour (not kept if the database failed meanwhile). */
+/** Open jobs per field: one pass over the table, so kept until the jobs change or a day (not kept if the database failed meanwhile). */
 export const roleCounts = memo(
-  3600_000,
+  86_400_000,
   async () => {
     const rows = await openPerRole();
     // "Other" goes last: it is a catch-all, not a field people look for.
     return rows.filter((r) => r.count > 0).sort((a, b) => Number(a.name === "Other") - Number(b.name === "Other") || b.count - a.count);
   },
   dbHealthy,
+  dataVersion,
 );
 
 export async function countryCounts(min = MIN_COUNTRY_JOBS) {

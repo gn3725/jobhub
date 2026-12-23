@@ -1,7 +1,7 @@
 // Remote landing pages by field and by skill: /remote-jobs/data-ai ("Remote Data & AI jobs"), /remote-jobs/python ("Remote Python jobs").
 // People search "remote <job> jobs" far more than plain "remote jobs", so each field and skill with enough remote openings gets a page.
 // Each country gets one too: /remote-jobs/in-india ("Work from home jobs in India"), one of the most searched job phrases.
-import { dbHealthy, remoteRows } from "./store";
+import { dataVersion, dbHealthy, remoteRows } from "./store";
 import { memo } from "./memo";
 import { slugify } from "./seo";
 import { COUNTRIES } from "./places";
@@ -48,7 +48,7 @@ export function buildRemoteIndex(rows: { roles: { key: string; n: number }[]; sk
 }
 
 /** Remote pages, rebuilt at most once an hour (the old list is served while it rebuilds). */
-export const remoteIndex: () => Promise<RemotePage[]> = memo(3600_000, () => remoteRows().then(buildRemoteIndex), dbHealthy);
+export const remoteIndex: () => Promise<RemotePage[]> = memo(86_400_000, () => remoteRows().then(buildRemoteIndex), dbHealthy, dataVersion);
 
 export const remotePath = (p: { slug: string }) => `${REMOTE_BASE}/${p.slug}`;
 export const remoteFind = (ix: RemotePage[], slug: string) => ix.find((p) => p.slug === slug);

@@ -1,5 +1,5 @@
 // The list of internship and entry-level pages, from one grouped count per level (cached like the other landing pages).
-import { dbHealthy, levelRows } from "./store";
+import { dataVersion, dbHealthy, levelRows } from "./store";
 import { memo } from "./memo";
 import { COUNTRIES } from "./places";
 import { slugify } from "./seo";
@@ -18,7 +18,8 @@ export function buildLevelIndex(rows: { level: Level; country: string; n: number
   return out.sort((a, b) => Number(!!a.country) - Number(!!b.country) || b.count - a.count || (a.country ?? "").localeCompare(b.country ?? ""));
 }
 
-export const levelIndex: () => Promise<LevelPage[]> = memo(3600_000, () => levelRows().then(buildLevelIndex), dbHealthy);
+/** Rebuilt when the weekly crawl changes the jobs (or once a day at most), like the other landing page counts. */
+export const levelIndex: () => Promise<LevelPage[]> = memo(86_400_000, () => levelRows().then(buildLevelIndex), dbHealthy, dataVersion);
 
 export const levelFind = (ix: LevelPage[], level: Level, slug = "") => ix.find((p) => p.level === level && p.slug === slug);
 export const levelIndexable = (ix: LevelPage[]) => ix.filter((p) => p.count >= MIN_LANDING_JOBS);
