@@ -18,8 +18,11 @@ export function buildLevelIndex(rows: { level: Level; country: string; n: number
   return out.sort((a, b) => Number(!!a.country) - Number(!!b.country) || b.count - a.count || (a.country ?? "").localeCompare(b.country ?? ""));
 }
 
-/** Rebuilt when the weekly crawl changes the jobs (or once a day at most), like the other landing page counts. */
-export const levelIndex: () => Promise<LevelPage[]> = memo(86_400_000, () => levelRows().then(buildLevelIndex), dbHealthy, dataVersion);
+/**
+ * Rebuilt when the weekly crawl changes the jobs (or once a day at most), like the other landing page counts.
+ * An empty list (indexes not made yet) is not kept, so the pages appear within minutes of the crawl creating them.
+ */
+export const levelIndex: () => Promise<LevelPage[]> = memo(86_400_000, () => levelRows().then(buildLevelIndex), (v) => v.length > 0 && dbHealthy(), dataVersion);
 
 export const levelFind = (ix: LevelPage[], level: Level, slug = "") => ix.find((p) => p.level === level && p.slug === slug);
 export const levelIndexable = (ix: LevelPage[]) => ix.filter((p) => p.count >= MIN_LANDING_JOBS);
