@@ -82,10 +82,12 @@ export default async function SkillPage({ params }: Props) {
           <div className="tile"><b>{r.jobs.toLocaleString("en")}</b><span>open jobs ask for it</span></div>
           <div className="tile"><b>{pct(r.share)}</b><span>of all {r.total.toLocaleString("en")} open jobs</span></div>
           <div className="tile"><b>#{r.rank}</b><span>of {r.of} skills this month</span></div>
-          <div className="tile">
-            <b className={r.growth === null ? "" : r.growth > 0 ? "up" : r.growth < 0 ? "down" : ""}>{r.growth === null ? "New" : growthLabel(r.growth)}</b>
-            <span>{r.growth === null ? "change shown from next month" : `share vs ${monthName(r.previous)}`}</span>
-          </div>
+          {r.previous && (
+            <div className="tile">
+              <b className={r.growth === null ? "" : r.growth > 0 ? "up" : r.growth < 0 ? "down" : ""}>{r.growth === null ? "New" : growthLabel(r.growth)}</b>
+              <span>{r.growth === null ? "too few jobs last month to compare" : `share vs ${monthName(r.previous)}`}</span>
+            </div>
+          )}
           {remote !== null && <div className="tile"><b>{remote}%</b><span>of these jobs are remote</span></div>}
           {d?.payUsd && <div className="tile"><b>{usd(d.payUsd.median)}</b><span>median yearly pay listed, from {d.payUsd.jobs} US-dollar jobs</span></div>}
         </div>

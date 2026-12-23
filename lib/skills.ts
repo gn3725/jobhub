@@ -182,7 +182,7 @@ export function skillReport(stats: SkillStats, name: string) {
   const t = trends(stats);
   const idx = t.rows.findIndex((r) => r.name === name);
   if (idx < 0 || !t.month) return null;
-  const history = Object.keys(stats.months).sort().map((m) => {
+  const history = Object.keys(stats.months).sort().filter((m) => comparable(stats.months[m], stats.months[t.month!])).map((m) => {
     const b = stats.months[m];
     return { month: m, jobs: b.skills[name] ?? 0, share: b.jobs ? (100 * (b.skills[name] ?? 0)) / b.jobs : 0 };
   });
@@ -201,11 +201,15 @@ export interface TrendRow extends SkillInfo {
 
 const MIN_COMPARE = 20;
 
+/** Two months compare fairly only when both counted a similar number of jobs; the first months of the site counted far fewer. */
+export const comparable = (a: { jobs: number }, b: { jobs: number }) => Math.min(a.jobs, b.jobs) * 2 >= Math.max(a.jobs, b.jobs);
+
 /** Rank skills for the page: this month's demand and growth against the previous month. */
 export function trends(stats: SkillStats): { month: string | null; previous: string | null; total: number; rows: TrendRow[] } {
   const keys = Object.keys(stats.months).sort();
   const month = keys.at(-1) ?? null;
-  const previous = keys.at(-2) ?? null;
+  const before = keys.at(-2);
+  const previous = month && before && comparable(stats.months[month], stats.months[before]) ? before : null;
   if (!month) return { month: null, previous: null, total: 0, rows: [] };
   const cur = stats.months[month];
   const prev = previous ? stats.months[previous] : null;
