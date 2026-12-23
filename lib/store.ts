@@ -666,26 +666,28 @@ export async function placeRows(): Promise<{ roles: PlaceRow[]; skills: PlaceRow
 }
 
 /** Open remote jobs per field and per skill, for the remote landing pages (/remote-jobs/data-ai, /remote-jobs/python). */
-export async function remoteRows(): Promise<{ roles: { key: string; n: number }[]; skills: { key: string; n: number }[] }> {
+export async function remoteRows(): Promise<{ roles: { key: string; n: number }[]; skills: { key: string; n: number }[]; countries: { key: string; n: number }[] }> {
   if (dbOn()) {
     try {
-      const [roles, skills] = await Promise.all([
+      const [roles, skills, countries] = await Promise.all([
         q<{ key: string; n: number }>("select role as key, count(*)::int as n from jobs where expired_at is null and mode = 'Remote' group by 1"),
         q<{ key: string; n: number }>("select s as key, count(*)::int as n from jobs cross join lateral unnest(skills) s where expired_at is null and mode = 'Remote' group by 1"),
+        q<{ key: string; n: number }>("select country as key, count(*)::int as n from jobs where expired_at is null and mode = 'Remote' group by 1"),
       ]);
-      return { roles, skills };
+      return { roles, skills, countries };
     } catch (e) {
       dbFailed(e);
     }
   }
-  const roles = new Map<string, number>(), skills = new Map<string, number>();
+  const roles = new Map<string, number>(), skills = new Map<string, number>(), countries = new Map<string, number>();
   for (const j of getJobData().jobs) {
     if (j.expiredAt || j.mode !== "Remote") continue;
     roles.set(j.role, (roles.get(j.role) ?? 0) + 1);
+    countries.set(j.country, (countries.get(j.country) ?? 0) + 1);
     for (const s of j.skills) skills.set(s, (skills.get(s) ?? 0) + 1);
   }
   const rows = (m: Map<string, number>) => [...m].map(([key, n]) => ({ key, n }));
-  return { roles: rows(roles), skills: rows(skills) };
+  return { roles: rows(roles), skills: rows(skills), countries: rows(countries) };
 }
 
 /** A job page that changed recently: new this week, or closed this week. For IndexNow pings after a crawl. */

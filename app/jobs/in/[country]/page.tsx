@@ -6,7 +6,8 @@ import { searchJobs } from "@/lib/store";
 import { countryCounts, countryFromSlug, countryLinks, roleCounts, roleLinks } from "@/lib/browse";
 import { countryPath } from "@/lib/seo";
 import { COUNTRIES } from "@/lib/places";
-import { byWhat, landingIndex, regionWord, topCities, topRegions } from "@/lib/landing";
+import { byWhat, landingIndex, MIN_LANDING_JOBS, regionWord, topCities, topRegions } from "@/lib/landing";
+import { remoteFor, remoteHeading, remoteIndex, remotePath } from "@/lib/remote";
 
 type Props = { params: Promise<{ country: string }> };
 // Landing pages re-render every 6 hours (jobs change weekly); thousands of them re-rendering hourly loaded the database.
@@ -33,8 +34,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CountryPage({ params }: Props) {
   const country = await countryFromSlug((await params).country);
   if (!country) notFound();
-  const [{ total, jobs }, countries, roles, ix] = await Promise.all([searchJobs({ country, limit: 60 }), countryCounts(), roleCounts(), landingIndex()]);
+  const [{ total, jobs }, countries, roles, ix, remote] = await Promise.all([searchJobs({ country, limit: 60 }), countryCounts(), roleCounts(), landingIndex(), remoteIndex()]);
   if (!total) notFound();
+  const rp = remoteFor(remote, "country", country);
+  const wfh = rp && rp.count >= MIN_LANDING_JOBS ? [{ name: remoteHeading(rp), href: remotePath(rp), count: rp.count }] : [];
   return (
     <Listing
       title={heading(country)}
@@ -47,7 +50,7 @@ export default async function CountryPage({ params }: Props) {
       related={[
         { title: `Jobs by city in ${country}`, links: topCities(ix, country, 40) },
         { title: `Jobs by ${regionWord(country)} in ${country}`, links: topRegions(ix, country) },
-        { title: `Jobs by field in ${country}`, links: byWhat(ix, "role", { country }) },
+        { title: `Jobs by field in ${country}`, links: [...wfh, ...byWhat(ix, "role", { country })] },
         { title: `Skills in demand in ${country}`, links: byWhat(ix, "skill", { country }) },
         { title: "Jobs by field worldwide", links: roleLinks(roles) },
         { title: "Other countries", links: countryLinks(countries.filter((c) => c.name !== country).slice(0, 24)) },
