@@ -93,3 +93,12 @@ export const GENERAL_TIPS = [
   "Read the job posting again before the interview and prepare one example for each main requirement.",
   "Prepare three questions to ask at the end. It shows real interest.",
 ];
+
+/** Interview guides that test a skill, those where it matters most first. */
+export function rolesForSkill(skill: string, n = 4): InterviewRole[] {
+  return INTERVIEW_ROLES.map((r) => ({ r, at: r.skills.indexOf(skill) }))
+    .filter((x) => x.at >= 0)
+    .sort((a, b) => a.at - b.at)
+    .slice(0, n)
+    .map((x) => x.r);
+}

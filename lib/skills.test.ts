@@ -86,3 +86,11 @@ test("SEM / Google Ads needs real marketing context", () => {
   assert.ok(!refreshSkills({ title: "Analista Pleno", summary: "Vaga sem experiência", skills: ["SEM / Google Ads"] }).includes("SEM / Google Ads"));
   assert.ok(refreshSkills({ title: "Senior Media Strategist", summary: "Plan budgets across channels.", skills: ["SEM / Google Ads"] }).includes("SEM / Google Ads"));
 });
+
+test("a month that counted far fewer jobs is not compared or charted", () => {
+  const st = { updatedAt: null, months: { "2026-11": { jobs: 3000, skills: { Python: 394 } }, "2026-12": { jobs: 496467, skills: { Python: 19092 } } } };
+  const t = trends(st);
+  assert.equal(t.previous, null);
+  assert.equal(t.rows[0].growth, null);
+  assert.deepEqual(skillReport(st, "Python")!.history.map((h) => h.month), ["2026-12"]);
+});

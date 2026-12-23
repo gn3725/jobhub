@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { pageMeta } from "@/lib/meta";
 import AdSlot from "@/components/AdSlot";
-import { AD_SLOTS } from "@/lib/site";
+import { AD_SLOTS, abs } from "@/lib/site";
 import { breadcrumbLd, ldJson } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import stats from "@/data/skill-stats.json";
 import { skillReport, skillSlug, trends, type SkillStats } from "@/lib/skills";
+import { skillGuide } from "@/lib/skillguides";
+import { SkillIntro, SkillPath, SkillQuestions, SkillRoleGuides } from "@/components/SkillGuide";
 import { growthLabel, monthName, pct, usd } from "@/lib/skillfmt";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -23,19 +25,34 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const name = nameFor((await params).slug);
   const r = name ? skillReport(st, name) : null;
   if (!r) return { title: "Skill not found" };
+  const g = skillGuide(r.name);
   return pageMeta({
-    title: `${r.name} jobs and demand, ${monthName(r.month)}`,
-    description: `${r.name} is asked for in ${r.jobs.toLocaleString("en")} open jobs (${pct(r.share)}). See who is hiring, where, typical pay and free places to learn ${r.name}.`,
+    title: g ? `${r.name}: what it is, how to learn it, interview questions` : `${r.name} jobs and demand, ${monthName(r.month)}`,
+    description: g
+      ? `What ${r.name} is used for, a step-by-step learning path, ${g.qa.length} interview questions with answers, and who is hiring in ${r.jobs.toLocaleString("en")} open jobs.`
+      : `${r.name} is asked for in ${r.jobs.toLocaleString("en")} open jobs (${pct(r.share)}). See who is hiring, where, typical pay and free places to learn ${r.name}.`,
     path: `/skills/${skillSlug(r.name)}`,
-    keywords: [r.name, `${r.name} jobs`, `learn ${r.name}`, `${r.name} salary`, `${r.name} course free`],
+    keywords: [r.name, `${r.name} jobs`, `learn ${r.name}`, `${r.name} salary`, `${r.name} course free`, ...(g ? [`what is ${r.name}`, `${r.name} interview questions`, `${r.name} for beginners`] : [])],
   });
 }
+
+const faqLd = (name: string, path: string, qa: [string, string][]) => ({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  name,
+  url: abs(path),
+  mainEntity: qa.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+});
 
 export default async function SkillPage({ params }: Props) {
   const name = nameFor((await params).slug);
   const r = name ? skillReport(st, name) : null;
   if (!r) notFound();
   const d = r.detail;
+  const g = skillGuide(r.name);
+  // Skills without their own tagline get a generic one in lib/skills.ts; say what the page holds instead.
+  const tagline = g && r.blurb.startsWith("Asked for in") ? `What ${r.name} is, how to learn it, what interviewers ask and who is hiring for it.` : r.blurb;
+  const path = `/skills/${skillSlug(r.name)}`;
   const remote = d ? Math.round((100 * d.remote) / Math.max(1, d.n ?? r.jobs)) : null;
   const hmax = Math.max(0.0001, ...r.history.map((h) => h.share));
   const listMax = (xs: [string, number][]) => Math.max(1, ...xs.map((x) => x[1]));
@@ -56,7 +73,7 @@ export default async function SkillPage({ params }: Props) {
       <div className="in">
         <nav className="crumbs" aria-label="Breadcrumb"><Link href="/skills">Trending skills</Link><span aria-hidden="true">/</span><span>{r.field}</span></nav>
         <h1>{r.name}</h1>
-        <p>{r.blurb}</p>
+        <p>{tagline}</p>
       </div>
     </section>
     <section className="wrap">
@@ -65,16 +82,29 @@ export default async function SkillPage({ params }: Props) {
           <div className="tile"><b>{r.jobs.toLocaleString("en")}</b><span>open jobs ask for it</span></div>
           <div className="tile"><b>{pct(r.share)}</b><span>of all {r.total.toLocaleString("en")} open jobs</span></div>
           <div className="tile"><b>#{r.rank}</b><span>of {r.of} skills this month</span></div>
-          <div className="tile">
-            <b className={r.growth === null ? "" : r.growth > 0 ? "up" : r.growth < 0 ? "down" : ""}>{r.growth === null ? "New" : growthLabel(r.growth)}</b>
-            <span>{r.growth === null ? "change shown from next month" : `share vs ${monthName(r.previous)}`}</span>
-          </div>
+          {r.previous && (
+            <div className="tile">
+              <b className={r.growth === null ? "" : r.growth > 0 ? "up" : r.growth < 0 ? "down" : ""}>{r.growth === null ? "New" : growthLabel(r.growth)}</b>
+              <span>{r.growth === null ? "too few jobs last month to compare" : `share vs ${monthName(r.previous)}`}</span>
+            </div>
+          )}
           {remote !== null && <div className="tile"><b>{remote}%</b><span>of these jobs are remote</span></div>}
           {d?.payUsd && <div className="tile"><b>{usd(d.payUsd.median)}</b><span>median yearly pay listed, from {d.payUsd.jobs} US-dollar jobs</span></div>}
         </div>
 
+        {g && (
+          <nav className="chips" aria-label="Jump to a section">
+            <a className="chip" href="#what-is-it">What is it?</a>
+            <a className="chip" href="#hiring">Who&apos;s hiring</a>
+            <a className="chip" href="#how-to-learn">How to learn it</a>
+            <a className="chip" href="#interview-questions">Interview questions · {g.qa.length}</a>
+          </nav>
+        )}
+
         <div className="skd-grid">
           <div className="skd-main">
+            {g && <SkillIntro name={r.name} guide={g} />}
+            <span id="hiring" className="sg-anchor" />
             {r.history.length > 1 && (
               <div className="panel">
                 <h2>Demand by month</h2>
@@ -119,6 +149,21 @@ export default async function SkillPage({ params }: Props) {
             ) : (
               <p className="note">Hiring details for this skill appear after the next weekly update.</p>
             )}
+            {g && (
+              <>
+                <SkillPath name={r.name} guide={g}>
+                  <h3>Courses and guides to start with</h3>
+                  <div className="learn">
+                    {r.learn.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noopener">{l.name} <em>{l.cost}</em></a>)}
+                  </div>
+                </SkillPath>
+                <div id="interview-questions" className="sg-qa">
+                  <h2 className="browse-h">{r.name} interview questions and answers</h2>
+                  <SkillQuestions qa={g.qa} />
+                  <SkillRoleGuides name={r.name} />
+                </div>
+              </>
+            )}
           </div>
           <aside className="side">
             <h3 style={{ fontSize: 20 }}>Learn {r.name}</h3>
@@ -136,7 +181,8 @@ export default async function SkillPage({ params }: Props) {
         </div>
       </div>
     </section>
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd([{ name: "Trending skills", path: "/skills" }, { name: r.name, path: `/skills/${skillSlug(r.name)}` }])) }} />
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd([{ name: "Trending skills", path: "/skills" }, { name: r.name, path }])) }} />
+    {g && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(faqLd(`${r.name} interview questions and answers`, path, [[`What is ${r.name}?`, g.what], ...g.qa])) }} />}
     <div className="wrap"><AdSlot slot={AD_SLOTS.article} /></div>
     </>
   );

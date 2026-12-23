@@ -49,7 +49,7 @@ export default function SkillsPage() {
         <div className="in">
           <h1>Skills employers want right now</h1>
           <p>
-            Counted from every open job on {BRAND.name} in {monthName(t.month)}. Updated weekly, compared month to month. Pick a skill to see who is hiring for it, where, what it pays and where to learn it for free.
+            Counted from every open job on {BRAND.name} in {monthName(t.month)}. Updated weekly, compared month to month. Pick a skill to see what it is, who is hiring for it, how to learn it for free and what interviewers ask.
           </p>
         </div>
       </section>
@@ -86,7 +86,7 @@ export default function SkillsPage() {
                   <span>{r.jobs.toLocaleString("en")} <em>· {pct(r.share)}</em></span>
                   <span className="bar"><i style={{ width: `${Math.max(3, (100 * r.jobs) / max)}%` }} /></span>
                 </span>
-                <span><Change g={r.growth} /></span>
+                <span>{t.previous ? <Change g={r.growth} /> : <span className="muted">–</span>}</span>
                 <span className="hide-sm">{remotePct(r) ?? "–"}{remotePct(r) !== null ? "%" : ""}</span>
                 <span className="hide-sm muted">{info[r.name]?.roles[0]?.[0] ?? "–"}</span>
               </div>
@@ -94,7 +94,7 @@ export default function SkillsPage() {
           </div>
           <p className="note">
             Open jobs = openings that mention the skill. Change = how its share of all openings moved since {t.previous ? monthName(t.previous) : "last month"}
-            {t.previous ? "" : " (shown from next month)"}. Remote = share of those openings that are remote.
+            {t.previous ? "" : " (shown once two similar months have been counted)"}. Remote = share of those openings that are remote.
           </p>
 
           {rising.length > 0 && (
