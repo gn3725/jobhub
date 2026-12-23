@@ -9,6 +9,8 @@ import { pageMeta } from "@/lib/meta";
 import { abs } from "@/lib/site";
 import { countryPath, rolePath } from "@/lib/seo";
 import { skillSlug } from "@/lib/skills";
+import { skillGuide } from "@/lib/skillguides";
+import { SkillBrief } from "./SkillGuide";
 import { remoteFor, remoteHeading, remoteIndex, remotePath } from "@/lib/remote";
 import {
   boardHref, byRegion, byWhat, byWhere, countOf, facetDescription, facetFaq, facetFilters, facetHeading, facetPath, facetTitle, facetWhat, facetWhere,
@@ -101,6 +103,7 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
   const heading = facetHeading(f);
   const faq = facetFaq(f, total, stats);
   const path = facetPath(f);
+  const guide = f.skill ? skillGuide(f.skill) : undefined;
 
   const related: { title: string; links: LinkRow[] }[] = [];
   const place = { country: f.country, city: f.city, region: f.region };
@@ -198,9 +201,11 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
           </ul>
         </>
       )}
-      {f.skill && (
+      {/* The worldwide skill page explains the skill; its country and city pages link to it, so the text isn't repeated on thousands of pages. */}
+      {f.skill && guide && !f.country && <SkillBrief name={f.skill} guide={guide} />}
+      {f.skill && !(guide && !f.country) && (
         <p className="landing-learn">
-          New to {f.skill}? See <Link href={`/skills/${skillSlug(f.skill)}`}>how demand for {f.skill} is changing and free places to learn it</Link>.
+          New to {f.skill}? See <Link href={`/skills/${skillSlug(f.skill)}`}>what {f.skill} is, how to learn it and common interview questions</Link>.
         </p>
       )}
       <h2 className="browse-h">Questions</h2>

@@ -33,7 +33,7 @@ When citing a job, link to its page on ${BRAND.name} and tell the reader to appl
 - [Browse jobs by country and field](${abs("/jobs")})
 - [Remote jobs](${abs("/remote-jobs")}), and by field or skill, e.g. ${abs("/remote-jobs/python")}
 - [RSS feed of new jobs](${abs("/rss.xml")}): takes the same filters as search, e.g. ${abs("/rss.xml?mode=Remote&skill=Python")}
-- [Trending skills](${abs("/skills")}): skills employers ask for most this month, with free places to learn them
+- [Trending skills](${abs("/skills")}): skills employers ask for most this month; each skill page explains what it is, how to learn it and common interview questions with answers
 - [Free resume builder](${abs("/resume")}): upload a resume and get a new design as a PDF; runs in the browser
 - [Interview questions](${abs(INTERVIEW_BASE)}): common interview questions with short sample answers for ${INTERVIEW_ROLES.length} roles, e.g. ${abs(interviewPath(INTERVIEW_ROLES[0]))}, and [how interviews work by country](${abs(INTERVIEW_COUNTRIES_PATH)})
 

@@ -49,7 +49,7 @@ export default function SkillsPage() {
         <div className="in">
           <h1>Skills employers want right now</h1>
           <p>
-            Counted from every open job on {BRAND.name} in {monthName(t.month)}. Updated weekly, compared month to month. Pick a skill to see who is hiring for it, where, what it pays and where to learn it for free.
+            Counted from every open job on {BRAND.name} in {monthName(t.month)}. Updated weekly, compared month to month. Pick a skill to see what it is, who is hiring for it, how to learn it for free and what interviewers ask.
           </p>
         </div>
       </section>

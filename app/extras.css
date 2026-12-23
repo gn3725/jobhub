@@ -160,3 +160,18 @@
 @media(max-width:600px){.iq-real{margin-left:0}}
 .iq-src{margin:0 0 28px;font-size:13px;color:var(--muted,#4b5a78)}
 .feed-link{display:inline-flex;align-items:center;gap:6px}.feed-link::before{content:"";width:8px;height:8px;border-radius:50%;background:#f26522}
+/* Learning content on skill pages */
+.sg,.sg-qa{scroll-margin-top:90px}
+.panel.sg{padding:22px 24px;gap:12px}
+.sg h2{font-size:22px;margin:0}
+.sg h3{margin:0;font:700 17px/1.35 Manrope,sans-serif;color:var(--ink,#0b1a3a)}
+.sg p{margin:0;color:var(--muted,#4b5a78);line-height:1.65;max-width:75ch}
+.sg-uses{margin:0;padding-left:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px 28px;line-height:1.5}
+.sg-path{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.sg-path li{display:flex;gap:12px;align-items:flex-start}
+.sg-project{padding:14px 16px;border-radius:14px;background:var(--panel)}
+.sg-project b{color:var(--ink,#0b1a3a)}
+.sg-more{margin:0 0 12px;font:700 17px/1.35 Manrope,sans-serif}
+.sg-qa .iq-list{margin-bottom:20px}
+.sg-brief{margin:0 0 28px}
+.sg-anchor{scroll-margin-top:90px;margin-bottom:-16px}
