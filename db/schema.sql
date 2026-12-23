@@ -77,3 +77,7 @@ returns tsvector language sql immutable parallel safe as $find$
 $find$;
 create index if not exists jobs_find_title on jobs using gin (jobs_find_title(title)) where expired_at is null;
 create index if not exists jobs_find on jobs using gin (jobs_find(title, skills, company)) where expired_at is null;
+
+-- Internship and entry-level pages (lib/level.ts): the job title decides the level. Must match LEVEL_SQL exactly.
+create index if not exists jobs_level_intern on jobs (posted_at desc) where expired_at is null and title ~* '\m(intern|interns|internship|internships|apprentice|apprenticeship|werkstudent|working student|praktikum|praktikant|stagiaire)\M';
+create index if not exists jobs_level_entry on jobs (posted_at desc) where expired_at is null and title ~* '\m(fresher|freshers|graduate|graduates|entry[- ]level|junior|jr|trainee|trainees|new grad|early career)\M';

@@ -5,6 +5,7 @@ import { dbHealthy, remoteRows } from "./store";
 import { memo } from "./memo";
 import { slugify } from "./seo";
 import { COUNTRIES } from "./places";
+import { theCountry } from "./level";
 import { ALL_SKILLS, skillSlug } from "./skills";
 import { MIN_LANDING_JOBS } from "./landing";
 
@@ -55,8 +56,7 @@ export const remoteFor = (ix: RemotePage[], kind: RemoteKind, name: string) => i
 /** Pages with enough openings to be linked, indexed and put in the sitemap. */
 export const remoteIndexable = (ix: RemotePage[]) => ix.filter((p) => p.count >= MIN_LANDING_JOBS);
 
-/** "India", "the United States": country names that read with "the" in a sentence. */
-export const theCountry = (c: string) => (/^(United |Netherlands$|Philippines$|UAE$|Czech Republic$|Dominican Republic$|Bahamas$|Maldives$)/.test(c) ? `the ${c}` : c);
+export { theCountry };
 
 /** "Remote Python jobs", "Remote Data & AI jobs", "Work from home jobs in India" */
 export const remoteHeading = (p: { name: string; kind?: RemoteKind }) => (p.kind === "country" ? `Work from home jobs in ${theCountry(p.name)}` : `Remote ${p.name} jobs`);

@@ -6,6 +6,7 @@ import { hasDb, isTimeout, isWebsite, LITE_COLS, q, qTimed, fromRow, toLiteRow }
 import { AREAS, COUNTRIES } from "./places";
 import { SKILL_TERMS } from "./normalize";
 import { memo, memoKeyed } from "./memo";
+import { isLevel, LEVEL_SQL, LEVELS, type Level } from "./level";
 import { cache } from "react";
 
 let dbBroken = false;
@@ -39,6 +40,8 @@ export interface Filters {
   cities?: string[];
   /** Jobs that ask for this skill. */
   skill?: string;
+  /** Internships or fresher/entry-level jobs, read from the title (lib/level.ts). */
+  level?: Level;
   closed?: boolean;
   sort?: "new" | "az";
   offset?: number;
@@ -176,6 +179,7 @@ export function matches(j: Job | LiteJob, f: Filters, deep = false): boolean {
     (!f.region || j.region === f.region) &&
     (!f.cities?.length || f.cities.includes(j.city)) &&
     (!f.skill || j.skills.includes(f.skill)) &&
+    (!f.level || isLevel(j.title, f.level)) &&
     (!terms.length || hasAll(deep ? fullText(j) : mainText(j), terms) || searchSkills(f.q).some((k) => j.skills.includes(k)))
   );
 }
@@ -254,6 +258,8 @@ function whereSql(f: Filters, deep = false): { w: string; params: unknown[]; ran
   if (f.region) add("region = ?", f.region);
   if (f.cities?.length) add("city = any(?::text[])", f.cities);
   if (f.skill) add("? = any(skills)", f.skill);
+  // A fixed expression (no parameter), so Postgres can use the matching partial index.
+  if (f.level && LEVEL_SQL[f.level]) where.push(LEVEL_SQL[f.level]);
   // Jobs tagged with a skill the search names count too (see searchSkills).
   const skills = searchSkills(f.q);
   const orSkill = () => {
@@ -709,4 +715,30 @@ export async function changedJobs(since: Date, limit: number): Promise<ChangedJo
     .jobs.filter((j) => (j.firstSeen && Date.parse(j.firstSeen) >= t) || (j.expiredAt && Date.parse(j.expiredAt) >= t))
     .slice(0, limit)
     .map((j) => ({ id: j.id, closed: !!j.expiredAt }));
+}
+
+/** Open internships and entry-level jobs per country, for /internships and /entry-level-jobs. */
+export async function levelRows(): Promise<{ level: Level; country: string; n: number }[]> {
+  if (dbOn()) {
+    try {
+      const parts = await Promise.all(
+        LEVELS.map(async (level) =>
+          (await q<{ country: string; n: number }>(`select country, count(*)::int as n from jobs where expired_at is null and ${LEVEL_SQL[level]} group by 1`)).map((r) => ({ level, ...r })),
+        ),
+      );
+      return parts.flat();
+    } catch (e) {
+      dbFailed(e);
+    }
+  }
+  const m = new Map<string, { level: Level; country: string; n: number }>();
+  for (const j of getJobData().jobs) {
+    if (j.expiredAt) continue;
+    for (const level of LEVELS) {
+      if (!isLevel(j.title, level)) continue;
+      const k = `${level}|${j.country}`;
+      (m.get(k) ?? m.set(k, { level, country: j.country, n: 0 }).get(k)!).n++;
+    }
+  }
+  return [...m.values()];
 }
