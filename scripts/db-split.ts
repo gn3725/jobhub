@@ -8,6 +8,10 @@ import { db, hasDb } from "../lib/db";
 
 /** 5 places x 100 pages (4 MB): well under a second on a healthy database. */
 const SLOW_MS = 10_000;
+/** The split gives up and rolls back after this long (MAX_MINUTES), so a slow run can't reach into the crawl. */
+const MAX_MINUTES = Number(process.env.MAX_MINUTES) || 300;
+/** gopi chose on Dec 24 2026 to go ahead on the slow database: with GO_AHEAD_SLOW=true slowness is only reported. */
+const slowIsFine = process.env.GO_AHEAD_SLOW === "true";
 
 async function main() {
   const step = process.argv[2];
@@ -18,7 +22,11 @@ async function main() {
   const rows = async (sql: string) => (await c.query(sql)).rows;
   const started = Date.now();
   const runFile = async (file: string) => {
-    console.log(`Running db/${file}. If it stops for any reason, nothing has changed.`);
+    // The time limit sits in Postgres (17+), and Postgres also checks that this script is still there: if the runner
+    // dies, the work is rolled back instead of carrying on unseen with the table locked.
+    await c.query("set client_connection_check_interval = '10s'").catch(() => {});
+    await c.query(`set transaction_timeout = '${MAX_MINUTES}min'`).catch(() => console.log("  (this Postgres has no transaction time limit)"));
+    console.log(`Running db/${file}, for at most ${MAX_MINUTES} minutes. If it stops for any reason, nothing has changed.`);
     const res = (await c.query(readFileSync(path.resolve(__dirname, "../db", file), "utf8"))) as unknown as { command: string; rows: Record<string, unknown>[] }[];
     console.log(`Done in ${Math.round((Date.now() - started) / 1000)} s`);
     return res;
@@ -26,7 +34,7 @@ async function main() {
   if (step === "undo") return void (await runFile("split-by-country-undo.sql"));
 
   // Everything below only reads.
-  await c.query("set statement_timeout = '120s'");
+  await c.query("set statement_timeout = '600s'");
   const stop: string[] = [];
   const [s] = await rows(`select current_setting('server_version_num')::int as v, current_setting('server_version') as version, current_setting('shared_buffers') as cache,
       current_user as me, r.rolname as owner, pg_has_role(current_user, c.relowner, 'usage') as mine, has_schema_privilege(c.relowner, 'public', 'create') as can_create,
@@ -72,7 +80,8 @@ async function main() {
   }
   const ms = Date.now() - t;
   console.log(`Reading 500 pages took ${ms} ms${failed ? " and gave up" : ""}`);
-  if (failed || ms > SLOW_MS) stop.push("The database is too slow right now: a tiny read took too long, so copying every job could take many hours.");
+  if ((failed || ms > SLOW_MS) && slowIsFine) console.log("The database is slow. Going ahead anyway, as asked.");
+  else if (failed || ms > SLOW_MS) stop.push("The database is too slow right now: a tiny read took too long, so copying every job could take many hours.");
   if (stop.length) throw new Error(stop.join("\n"));
   console.log("Check passed.");
   if (step === "split") {
