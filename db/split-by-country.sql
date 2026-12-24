@@ -10,6 +10,7 @@
 -- BEFORE: merge and deploy PR 81 (the crawl can't save into the split table without it), and take an RDS snapshot.
 -- RUN:    with the crawler's login (jobhub_crawler), not while a crawl is running:
 --             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/split-by-country.sql
+--         or from GitHub: Actions > Split jobs by country (check first, then split)
 -- SAFE:   it is one transaction. If anything fails, nothing has changed. The website can read jobs while it runs.
 --         The old table is kept as jobs_before_split. To go back: db/split-by-country-undo.sql
 --
