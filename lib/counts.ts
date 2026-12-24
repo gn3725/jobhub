@@ -10,7 +10,8 @@ async function shareWithReaders(table: string) {
   const rows = await q<{ who: string }>(
     `select distinct case when a.grantee = 0 then 'public' else quote_ident(r.rolname) end as who
      from pg_class c cross join lateral aclexplode(c.relacl) a left join pg_roles r on r.oid = a.grantee
-     where c.oid = to_regclass('jobs') and a.privilege_type = 'SELECT' and a.grantee <> c.relowner`,
+     where c.oid = to_regclass('jobs') and a.privilege_type = 'SELECT'
+     union select quote_ident(tableowner) from pg_tables where tablename = 'jobs' and schemaname = current_schema()`,
   );
   for (const r of rows) await q(`grant select on ${table} to ${r.who}`);
 }

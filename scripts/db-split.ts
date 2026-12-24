@@ -29,7 +29,8 @@ async function main() {
   await c.query("set statement_timeout = '120s'");
   const stop: string[] = [];
   const [s] = await rows(`select current_setting('server_version_num')::int as v, current_setting('server_version') as version, current_setting('shared_buffers') as cache,
-      current_user as me, r.rolname as owner, pg_has_role(current_user, c.relowner, 'usage') as mine, has_schema_privilege(current_user, 'public', 'create') as can_create,
+      current_user as me, r.rolname as owner, pg_has_role(current_user, c.relowner, 'usage') as mine, has_schema_privilege(c.relowner, 'public', 'create') as can_create,
+      pg_has_role(current_user, c.relowner, case when current_setting('server_version_num')::int >= 160000 then 'set' else 'member' end) as can_act,
       c.relkind = 'p' as split, to_regclass('jobs_before_split') is not null as old_there, to_regclass('jobs_new') is not null as new_there,
       pg_total_relation_size(c.oid) as bytes, pg_size_pretty(pg_total_relation_size(c.oid)) as size, (pg_relation_size(c.oid) / 8192)::int as pages, greatest(c.reltuples, 0)::bigint as about
     from pg_class c join pg_roles r on r.oid = c.relowner where c.oid = to_regclass('public.jobs')`);
@@ -43,7 +44,9 @@ async function main() {
   console.log(`jobs: about ${s.about} jobs, ${s.size}`);
   if (s.v < 120000) stop.push("Postgres 12 or newer is needed.");
   if (!s.mine) stop.push(`The login ${s.me} doesn't own the jobs table (${s.owner} does).`);
-  if (!s.can_create) stop.push(`The login ${s.me} may not create tables in this database.`);
+  // The SQL makes the new tables as the owner of the old one, so that nothing changes for the crawl and the website.
+  if (s.mine && !s.can_act) stop.push(`The login ${s.me} may not act as ${s.owner} ("set role").`);
+  if (!s.can_create) stop.push(`${s.owner} may not create tables in this database.`);
   if (s.old_there || s.new_there) stop.push("jobs_before_split or jobs_new already exists. Look at it first.");
   const deps = await rows(`select conname::text as name from pg_constraint where confrelid = to_regclass('jobs')
     union all select tgname::text from pg_trigger where tgrelid = to_regclass('jobs') and not tgisinternal
