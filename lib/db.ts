@@ -16,7 +16,12 @@ export function cleanDbUrl(raw: string | undefined): string {
   return m ? m[0] : "";
 }
 
-export const hasDb = () => !!cleanDbUrl(process.env.DATABASE_URL) || runner !== null;
+/**
+ * Vercel builds of this repo are leftovers (the site runs on EC2, and vercel.app redirects there): they can't reach
+ * the private RDS database, so they use data/jobs.json, as before. USE_DB_ON_VERCEL=1 turns the database back on there.
+ */
+const vercelWithoutDb = () => !!process.env.VERCEL && !process.env.USE_DB_ON_VERCEL;
+export const hasDb = () => runner !== null || (!vercelWithoutDb() && !!cleanDbUrl(process.env.DATABASE_URL));
 
 let pool: Pool | null = null;
 /** True inside the running website (Next.js sets NEXT_RUNTIME), false for the crawler and scripts. */
