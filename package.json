@@ -15,6 +15,7 @@
     "postinstall": "node scripts/copy-pdf-worker.mjs",
     "discover": "tsx scripts/discover.ts",
     "check-sources": "tsx scripts/check-sources.ts",
+    "db:partition": "tsx scripts/db-partition.ts",
     "db:setup": "tsx scripts/db-setup.ts"
   },
   "dependencies": {

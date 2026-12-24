@@ -129,6 +129,27 @@ export async function setupSchema(sqlText: string) {
   }
 }
 
+let conflictKey: string | null = null;
+/**
+ * What makes a job row unique. A jobs table split by country (lib/partition.ts) needs the country in its key.
+ * Read once per process: the split never happens during a crawl.
+ */
+export async function jobsKey(): Promise<string> {
+  if (!conflictKey) {
+    const [r] = await q<{ k: string }>("select relkind::text as k from pg_class where oid = to_regclass('jobs')");
+    conflictKey = r?.k === "p" ? "(id, country)" : "(id)";
+  }
+  return conflictKey;
+}
+/** For tests: look at the table again on the next call. */
+export const recheckJobsKey = () => (conflictKey = null);
+
+/** Jobs whose country changed move to their new country's part first, so saving them updates the row instead of adding a second. */
+export async function moveCountries(jobs: Pick<Job, "id" | "country">[]) {
+  if ((await jobsKey()) === "(id)") return;
+  await q("update jobs set country = n.country from unnest($1::text[], $2::text[]) as n(id, country) where jobs.id = n.id and jobs.country <> n.country", [jobs.map((j) => j.id), jobs.map((j) => j.country)]);
+}
+
 /** Insert or update jobs, 400 at a time. */
 export async function upsertJobs(jobs: Job[]) {
   const cols = Object.keys(toRow(jobs[0] ?? ({ skills: [] } as unknown as Job)));
@@ -137,9 +158,11 @@ export async function upsertJobs(jobs: Job[]) {
   // copy behind until Postgres cleans up, so rewriting all rows twice a day was filling the free 512 MB.
   const cmp = cols.filter((c) => c !== "id" && c !== "last_seen");
   const changed = `(${cmp.map((c) => `jobs.${c}`).join(",")}) is distinct from (${cmp.map((c) => `excluded.${c}`).join(",")}) or jobs.last_seen is null or jobs.last_seen < excluded.last_seen - interval '3 days'`;
+  const key = await jobsKey();
   for (let i = 0; i < jobs.length; i += 400) {
+    await moveCountries(jobs.slice(i, i + 400));
     const batch = JSON.stringify(jobs.slice(i, i + 400).map(toRow));
-    await q(`insert into jobs (${cols.join(",")}) select ${cols.join(",")} from json_populate_recordset(null::jobs, $1::json) on conflict (id) do update set ${set} where ${changed}`, [batch]);
+    await q(`insert into jobs (${cols.join(",")}) select ${cols.join(",")} from json_populate_recordset(null::jobs, $1::json) on conflict ${key} do update set ${set} where ${changed}`, [batch]);
   }
 }
 

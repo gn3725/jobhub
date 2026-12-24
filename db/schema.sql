@@ -38,6 +38,8 @@ create unlogged table if not exists ingest_seen (id text primary key);
 -- Small notes the crawl keeps between runs (e.g. which version of the place and skill rules last tidied the table).
 create table if not exists ingest_meta (key text primary key, value text not null);
 
+-- The jobs table can be split by country (lib/partition.ts, docs/split-jobs-by-country.md). Everything below works on
+-- the split table too: Postgres makes each index on every part.
 create index if not exists jobs_open_posted on jobs (posted_at desc) where expired_at is null;
 create index if not exists jobs_expired on jobs (expired_at) where expired_at is not null;
 create index if not exists jobs_country_region on jobs (country, region);
