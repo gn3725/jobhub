@@ -65,7 +65,7 @@ To split the jobs table by country, run [db/split-by-country.sql](db/split-by-co
 
 ## Deploying
 
-**The live site (AWS).** Every merge to `main` goes live by itself: once CI passes, `.github/workflows/deploy.yml` runs `scripts/deploy.sh` on the EC2 server through its GitHub runner. If the build fails, the live site stays as it was; if the new version doesn't answer, the previous build is put back. Deploy by hand with **Actions → Deploy to AWS → Run workflow**, or `cd /data/jobhub && bash scripts/deploy.sh` on the server. A deploy waits for a running crawl to finish. Pause it with **Actions → Deploy to AWS → ⋯ → Disable workflow**.
+**The live site (AWS).** Every merge to `main` goes live by itself: once CI passes, `.github/workflows/deploy.yml` runs `scripts/deploy.sh` on the EC2 server through its GitHub runner. The build needs no database. Before switching, the new version is tried privately on the server; if the build fails or the main pages don't load (for example because the database is too slow), the live site stays as it was; if the new version doesn't answer, the previous build is put back. Deploy by hand with **Actions → Deploy to AWS → Run workflow**, or `cd /data/jobhub && bash scripts/deploy.sh` on the server. A deploy waits for a running crawl to finish. Pause it with **Actions → Deploy to AWS → ⋯ → Disable workflow**.
 
 Any other Next.js host works too. With Vercel, import the repo; every push (including the weekly jobs commit) redeploys the site.
 

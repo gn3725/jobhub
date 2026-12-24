@@ -3,6 +3,9 @@
 # GitHub runs this by itself after every merge to main (.github/workflows/deploy.yml).
 # - Saves any edits made by hand on the server (to ~/jobhub-local-<time>.diff) and sets them aside, so the pull works.
 # - Builds into a separate folder while the live site keeps running. If the build fails, the live site is untouched.
+# - Starts the new version privately on this server and opens the main pages. If they don't load (for example because
+#   the database is too slow), it stops there and the live site is untouched. This matters because a restart empties
+#   the pages the live site keeps in memory, so they must be made again from the database.
 # - Swaps the new build in and restarts the site (a few seconds).
 # - Checks that the site answers. If it doesn't within 90 seconds, the previous build is put back.
 # It never touches the database: tables and indexes are kept up to date by the weekly crawl.
@@ -17,6 +20,27 @@ site_answers() {
     if curl -fsS -o /dev/null --max-time 10 "$url" 2>/dev/null; then return 0; fi
   done
   return 1
+}
+
+# True once the new build, running privately on a spare port, shows every main page. Gives up after about 6 minutes.
+trial_ok() {
+  local port="${DEPLOY_TRIAL_PORT:-3987}" log=.next-new/trial.log pid ok=1 page code end=$((SECONDS + ${DEPLOY_TRIAL_SECONDS:-360}))
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "Port $port is in use, so the new version can't be tried." >&2; return 1; fi
+  NEXT_DIST_DIR=.next-new NODE_ENV=production node node_modules/next/dist/bin/next start -H 127.0.0.1 -p "$port" > "$log" 2>&1 9>&- &
+  pid=$!
+  sleep 3
+  for page in / /jobs /skills /remote-jobs; do
+    while :; do
+      if ! kill -0 "$pid" 2>/dev/null; then echo "The new version stopped while starting." >&2; ok=0; break 2; fi
+      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "http://127.0.0.1:$port$page" || true)
+      if [ "$code" = 200 ]; then echo "Trial: $page loads"; break; fi
+      if [ "$SECONDS" -ge "$end" ]; then echo "Trial: $page still fails (last answer: $code)." >&2; ok=0; break 2; fi
+      sleep 5
+    done
+  done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  if [ "$ok" = 0 ]; then tail -n 15 "$log" >&2; return 1; fi
 }
 
 main() {
@@ -43,6 +67,11 @@ rm -rf .next-new
 if ! NEXT_DIST_DIR=.next-new npm run build; then
   rm -rf .next-new
   echo "Build failed: the live site was not changed." >&2
+  exit 1
+fi
+if ! trial_ok; then
+  rm -rf .next-new
+  echo "The new version could not show the main pages: the live site was not changed." >&2
   exit 1
 fi
 rm -rf .next-old
