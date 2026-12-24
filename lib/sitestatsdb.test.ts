@@ -13,7 +13,7 @@ test("the website reads the counts the crawl saved, and never counts from the 3,
   await q("drop table if exists jobs, ingest_seen, ingest_meta");
   await setupSchema(readFileSync("db/schema.sql", "utf8"));
   const jobs = Array.from({ length: 40 }, (_, i) => ({
-    id: `s${i}`, title: `Nurse ${i}`, company: "Care", city: "Pune", country: "India", mode: (i % 4 ? "Onsite" : "Remote") as "Onsite" | "Remote", role: "Healthcare" as const,
+    id: `s${i}`, title: `Nurse ${i}`, company: "Care", city: "Pune", country: "India", mode: (i % 4 ? "Onsite" : "Remote") as "Onsite" | "Remote", role: "Engineering" as const,
     type: "Full Time", pay: null, source: "Care", url: `https://care.example/${i}`, skills: ["Nursing"], summary: "", postedAt: new Date(Date.UTC(2026, 11, 1 + (i % 9))).toISOString(),
   }));
   await upsertJobs(jobs);
