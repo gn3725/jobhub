@@ -1,7 +1,7 @@
 // Sitemap pieces: one index at /sitemap.xml pointing at /sitemaps/pages.xml, /sitemaps/landing.xml and /sitemaps/jobs-N.xml.
 import stats from "@/data/skill-stats.json";
 import { skillSlug, trends, type SkillStats } from "./skills";
-import { sitemapJobCount, sitemapJobs } from "./store";
+import { SITEMAP_PER_FILE, sitemapJobCount, sitemapJobs } from "./store";
 import { countryCounts, roleCounts } from "./browse";
 import { abs } from "./site";
 import { countryPath, rolePath } from "./seo";
@@ -12,7 +12,7 @@ import { levelPath } from "./level";
 import { INTERVIEW_BASE, INTERVIEW_COUNTRIES_PATH, INTERVIEW_ROLES, interviewPath } from "./interview";
 
 /** Jobs per sitemap file (the limit is 50,000; smaller files are quicker to build and fetch). */
-export const JOBS_PER_FILE = 10000;
+export const JOBS_PER_FILE = SITEMAP_PER_FILE;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 type Entry = { loc: string; lastmod?: string; changefreq?: string; priority?: number };

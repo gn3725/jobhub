@@ -1,7 +1,7 @@
 // Landing pages for a city or a state/province, and for a field or skill in a country, state or city ("Python jobs in Bengaluru").
 // Only combinations with at least MIN_LANDING_JOBS open jobs are linked, indexed and listed in the sitemap,
 // so search engines never see thin or empty pages. Smaller ones still open (marked noindex); empty ones 404.
-import { dataVersion, dbHealthy, placeRows, type Filters, type PlaceRow } from "./store";
+import { dataVersion, placeRows, type Filters, type PlaceRow } from "./store";
 import { memo } from "./memo";
 import { AREAS, COUNTRIES } from "./places";
 import { ALL_SKILLS, skillSlug } from "./skills";
@@ -177,7 +177,7 @@ export function buildIndex(roles: PlaceRow[], skills: PlaceRow[]): LandingIndex 
 }
 
 /** The landing index, rebuilt at most once an hour per server instance (the old one is served while it rebuilds). */
-export const landingIndex: () => Promise<LandingIndex> = memo(86_400_000, () => placeRows().then(({ roles, skills }) => buildIndex(roles, skills)), dbHealthy, dataVersion);
+export const landingIndex: () => Promise<LandingIndex> = memo(86_400_000, () => placeRows().then(({ roles, skills }) => buildIndex(roles, skills)), undefined, dataVersion);
 
 export const countOf = (ix: LandingIndex, f: Facet) => (f.city || f.region || f.country || f.role || f.skill ? ix.counts.get(comboKey(f)) ?? 0 : 0);
 

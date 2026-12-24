@@ -9,13 +9,10 @@ import { memo, memoKeyed } from "./memo";
 import { isLevel, LEVEL_SQL, LEVELS, type Level } from "./level";
 import { cache } from "react";
 
-let dbBroken = false;
-/** Use the database when it's configured and working; otherwise fall back to data/jobs.json (e.g. before the first run creates the tables). */
+/** The database when it's configured; otherwise data/jobs.json (a local copy without a database). */
 function dbOn() {
-  return hasDb() && !dbBroken;
+  return hasDb();
 }
-/** False for a minute after a database failure, while pages use the backup file: such results must not be cached. */
-export const dbHealthy = () => !dbBroken;
 
 /**
  * When the jobs last changed: the weekly crawl writes it at the end of each run (ingest_meta.data_version). Site-wide
@@ -34,15 +31,56 @@ export async function dataVersion(): Promise<string> {
   return ver.v;
 }
 const DAY_MS = 86_400_000;
-function dbFailed(e: unknown) {
-  // A slow query isn't a broken database: don't switch the whole site to the small backup file for it.
-  if (isTimeout(e)) {
-    console.warn("Database query timed out:", e instanceof Error ? e.message : e);
-    return;
+
+/**
+ * A failed or slow query when the database is set up. It always fails the request (the page shows an error, and the
+ * last good copy of a cached page keeps being served). It never answers from the backup file: that file holds only the
+ * newest 3,000 jobs, so pages made from it said "3,000 open jobs" and were then cached for hours or a day.
+ */
+function dbFailed(e: unknown): never {
+  if (isTimeout(e)) console.warn("Database query timed out:", e instanceof Error ? e.message : e);
+  else console.error("Database query failed:", e instanceof Error ? e.message.replace(/postgres\S+/g, "postgres://…") : e);
+  throw e instanceof Error ? e : new Error(String(e));
+}
+
+/**
+ * Site-wide counts that read the whole jobs table (totals, per field, per place, sitemap starts). The weekly crawl works
+ * them out once, with no time limit, and saves them in ingest_meta ("stats:<name>") with that run's data version. The
+ * website reads that one row instead of running the query; the query itself only runs when there's no saved copy yet.
+ */
+const STATS: Record<string, () => Promise<unknown>> = {};
+function saved<T>(name: string, live: () => Promise<T>): () => Promise<T> {
+  STATS[name] = live;
+  return async () => {
+    if (isWebsite()) {
+      const v = await dataVersion();
+      const r = await q<{ value: string }>("select value from ingest_meta where key = $1", [`stats:${name}`]).catch(() => []);
+      if (r[0]) {
+        try {
+          const s = JSON.parse(r[0].value) as { ver: string; v: T };
+          if (v && s.ver === v) return s.v;
+        } catch {
+          // A broken row: count live instead.
+        }
+      }
+    }
+    return live();
+  };
+}
+/** Run by the weekly crawl just before it writes the new data version: save every site-wide count for that version. */
+export async function saveSiteStats(version: string): Promise<{ saved: string[]; failed: string[] }> {
+  const out = { saved: [] as string[], failed: [] as string[] };
+  for (const [name, live] of Object.entries(STATS)) {
+    try {
+      const v = await live();
+      await q("insert into ingest_meta (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", [`stats:${name}`, JSON.stringify({ ver: version, v })]);
+      out.saved.push(name);
+    } catch (e) {
+      console.warn(`! Could not save ${name}: ${e instanceof Error ? e.message : e}`);
+      out.failed.push(name);
+    }
   }
-  dbBroken = true;
-  console.error("Database query failed; using data/jobs.json:", e instanceof Error ? e.message.replace(/postgres\S+/g, "postgres://…") : e);
-  setTimeout(() => (dbBroken = false), 60000).unref?.();
+  return out;
 }
 
 export interface Filters {
@@ -203,7 +241,7 @@ export function matches(j: Job | LiteJob, f: Filters, deep = false): boolean {
 }
 
 /** The site-wide totals: three passes over the whole jobs table, so they are kept for an hour (jobs change weekly). */
-const dbOverview = memo(DAY_MS, async (): Promise<Overview> => {
+const dbOverview = memo(DAY_MS, saved("overview", async (): Promise<Overview> => {
   const [s] = await q<{ open: number; expired: number; remote: number; updated: string | null }>(
     "select count(*) filter (where expired_at is null)::int as open, count(*) filter (where expired_at is not null)::int as expired, count(*) filter (where expired_at is null and mode = 'Remote')::int as remote, max(last_seen) as updated from jobs",
   );
@@ -219,7 +257,7 @@ const dbOverview = memo(DAY_MS, async (): Promise<Overview> => {
     countryCount: countries.filter((c) => COUNTRIES.has(c.name)).length,
     roles,
   };
-}, undefined, dataVersion);
+}), undefined, dataVersion);
 
 export async function getOverview(): Promise<Overview> {
   if (dbOn()) {
@@ -246,11 +284,14 @@ export async function getOverview(): Promise<Overview> {
   };
 }
 
+const perRoleSaved = saved("perRole", async () =>
+  (await q<{ role: string; n: number }>("select role, count(*)::int as n from jobs where expired_at is null group by role")).map((r) => ({ name: r.role, count: r.n })),
+);
 /** Open jobs per field, in one pass (it used to be one full count per field). */
 export async function openPerRole(): Promise<{ name: string; count: number }[]> {
   if (dbOn()) {
     try {
-      return (await q<{ role: string; n: number }>("select role, count(*)::int as n from jobs where expired_at is null group by role")).map((r) => ({ name: r.role, count: r.n }));
+      return await perRoleSaved();
     } catch (e) {
       dbFailed(e);
     }
@@ -373,7 +414,7 @@ const SEARCH_MS = 20_000;
  * Searches and listings, kept for 6 hours per search (jobs change once a week). The same search from many visitors,
  * RSS readers or Google then reads the database once. Only in the website, and never a result from the backup file.
  */
-const searchCached = memoKeyed(6 * 3600_000, 2000, (f: Filters) => searchJobsNow(f), () => dbHealthy());
+const searchCached = memoKeyed(6 * 3600_000, 2000, (f: Filters) => searchJobsNow(f), () => true);
 export function searchJobs(f: Filters): Promise<SearchResult> {
   return isWebsite() && hasDb() ? searchCached(f) : searchJobsNow(f);
 }
@@ -425,7 +466,10 @@ async function searchJobsNow(f: Filters): Promise<SearchResult> {
         if (ms > 2000) console.warn(`Slow search ${ms} ms (${s.rank ? "word index" : "plain"}):`, JSON.stringify(f));
         return { total: Math.min(n, COUNT_CAP), jobs: rows.map((r) => toLiteRow(r as never)), ...(n > COUNT_CAP ? { more: true } : {}) };
       }
-      const [counted] = f.count === false ? [{ total: 0 }] : await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
+      // All open jobs (no filter): the total is the site-wide count, not a count over 500k rows on every listing page.
+      const all = s.w === "where expired_at is null" && !s.params.length;
+      const [counted] =
+        f.count === false ? [{ total: 0 }] : all ? [{ total: (await getOverview()).open }] : await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
       const rows = await q<Record<string, unknown>>(`select ${LITE_COLS} from jobs ${s.w} order by ${order}, id limit ${limit} offset ${offset}`, s.params);
       return { total: counted.total, jobs: rows.map((r) => toLiteRow(r as never)) };
     } catch (e) {
@@ -473,7 +517,6 @@ const newestInRole = memoKeyed(
   DAY_MS,
   200,
   async (role: string) => (await q(`select ${LITE_COLS} from jobs where expired_at is null and role = $1 order by posted_at desc limit 8`, [role])).map((r) => toLiteRow(r as never)),
-  () => dbHealthy(),
 );
 
 export async function similarJobs(job: Job, n = 3): Promise<LiteJob[]> {
@@ -532,7 +575,7 @@ const lastmodOf = (j: Pick<Job, "postedAt" | "lastSeen" | "expiredAt">) => j.exp
 
 /** strict: fail rather than count the backup file when the database is down (the sitemap index). */
 /** Counted at most once an hour: Google asks for the sitemap index often, and the count reads the whole table. */
-const dbSitemapCount = memo(DAY_MS, async () => (await q<{ n: number }>(`select count(*)::int as n from jobs where ${SITEMAP_WHERE}`))[0].n, undefined, dataVersion);
+const dbSitemapCount = memo(DAY_MS, saved("sitemapCount", async () => (await q<{ n: number }>(`select count(*)::int as n from jobs where ${SITEMAP_WHERE}`))[0].n), undefined, dataVersion);
 
 export async function sitemapJobCount(strict = false): Promise<number> {
   if (strict ? hasDb() : dbOn()) {
@@ -551,23 +594,19 @@ export async function sitemapJobCount(strict = false): Promise<number> {
  * A file then reads its jobs straight from the index from that point, instead of skipping (OFFSET) up to 600k rows,
  * which made the last files take seconds each time Google fetched them.
  */
-const sitemapStarts = new Map<number, () => Promise<{ p: string; id: string }[]>>();
+/** Jobs per sitemap file (lib/sitemap.ts). The crawl saves the file starts for this size. */
+export const SITEMAP_PER_FILE = 10000;
+const startsQuery = (per: number) => async () =>
+  (
+    await q<{ p: string | Date; id: string }>(
+      `select p, id from (select posted_at as p, id, row_number() over (order by posted_at desc, id) as rn from jobs where ${SITEMAP_WHERE}) t where (rn - 1) % ${per} = 0 order by rn`,
+    )
+  ).map((r) => ({ p: new Date(r.p).toISOString(), id: r.id }));
+const sitemapStarts = new Map<number, () => Promise<{ p: string; id: string }[]>>([
+  [SITEMAP_PER_FILE, memo(DAY_MS, saved("sitemapStarts", startsQuery(SITEMAP_PER_FILE)), undefined, dataVersion)],
+]);
 function dbSitemapStarts(per: number) {
-  if (!sitemapStarts.has(per))
-    sitemapStarts.set(
-      per,
-      memo(
-        DAY_MS,
-        async () =>
-          (
-            await q<{ p: string | Date; id: string }>(
-              `select p, id from (select posted_at as p, id, row_number() over (order by posted_at desc, id) as rn from jobs where ${SITEMAP_WHERE}) t where (rn - 1) % ${per} = 0 order by rn`,
-            )
-          ).map((r) => ({ p: new Date(r.p).toISOString(), id: r.id })),
-        undefined,
-        dataVersion,
-      ),
-    );
+  if (!sitemapStarts.has(per)) sitemapStarts.set(per, memo(DAY_MS, startsQuery(per), undefined, dataVersion));
   return sitemapStarts.get(per)!();
 }
 
@@ -610,7 +649,7 @@ export interface FacetStats {
 /** Facts for a landing page are worked out from at most this many of its newest jobs (scaled up when there are more). */
 const FACET_SAMPLE = 2000;
 /** Kept for 6 hours per page: a page asks twice (its description and its body) and the jobs change weekly. */
-const facetCached = memoKeyed(6 * 3600_000, 2000, ([f, total]: [Filters, number | undefined]) => facetStatsNow(f, total), () => dbHealthy());
+const facetCached = memoKeyed(6 * 3600_000, 2000, ([f, total]: [Filters, number | undefined]) => facetStatsNow(f, total), () => true);
 /** `total`: how many jobs match, when the page already knows (saves a count on big pages). */
 export function facetStats(f: Filters, total?: number): Promise<FacetStats> {
   return isWebsite() && hasDb() ? facetCached([f, total]) : facetStatsNow(f, total);
@@ -664,14 +703,17 @@ export interface PlaceRow {
   region: string | null;
   n: number;
 }
+const placeRowsSaved = saved("placeRows", async () => {
+  const [roles, skills] = await Promise.all([
+    q<PlaceRow>("select role as key, country, city, region, count(*)::int as n from jobs where expired_at is null group by 1, 2, 3, 4"),
+    q<PlaceRow>("select s as key, country, city, region, count(*)::int as n from jobs cross join lateral unnest(skills) s where expired_at is null group by 1, 2, 3, 4"),
+  ]);
+  return { roles, skills };
+});
 export async function placeRows(): Promise<{ roles: PlaceRow[]; skills: PlaceRow[] }> {
   if (dbOn()) {
     try {
-      const [roles, skills] = await Promise.all([
-        q<PlaceRow>("select role as key, country, city, region, count(*)::int as n from jobs where expired_at is null group by 1, 2, 3, 4"),
-        q<PlaceRow>("select s as key, country, city, region, count(*)::int as n from jobs cross join lateral unnest(skills) s where expired_at is null group by 1, 2, 3, 4"),
-      ]);
-      return { roles, skills };
+      return await placeRowsSaved();
     } catch (e) {
       dbFailed(e);
     }
@@ -692,15 +734,19 @@ export async function placeRows(): Promise<{ roles: PlaceRow[]; skills: PlaceRow
 }
 
 /** Open remote jobs per field and per skill, for the remote landing pages (/remote-jobs/data-ai, /remote-jobs/python). */
+type KeyN = { key: string; n: number };
+const remoteRowsSaved = saved("remoteRows", async () => {
+  const [roles, skills, countries] = await Promise.all([
+    q<KeyN>("select role as key, count(*)::int as n from jobs where expired_at is null and mode = 'Remote' group by 1"),
+    q<KeyN>("select s as key, count(*)::int as n from jobs cross join lateral unnest(skills) s where expired_at is null and mode = 'Remote' group by 1"),
+    q<KeyN>("select country as key, count(*)::int as n from jobs where expired_at is null and mode = 'Remote' group by 1"),
+  ]);
+  return { roles, skills, countries };
+});
 export async function remoteRows(): Promise<{ roles: { key: string; n: number }[]; skills: { key: string; n: number }[]; countries: { key: string; n: number }[] }> {
   if (dbOn()) {
     try {
-      const [roles, skills, countries] = await Promise.all([
-        q<{ key: string; n: number }>("select role as key, count(*)::int as n from jobs where expired_at is null and mode = 'Remote' group by 1"),
-        q<{ key: string; n: number }>("select s as key, count(*)::int as n from jobs cross join lateral unnest(skills) s where expired_at is null and mode = 'Remote' group by 1"),
-        q<{ key: string; n: number }>("select country as key, count(*)::int as n from jobs where expired_at is null and mode = 'Remote' group by 1"),
-      ]);
-      return { roles, skills, countries };
+      return await remoteRowsSaved();
     } catch (e) {
       dbFailed(e);
     }
@@ -753,17 +799,20 @@ export async function levelIndexesReady(): Promise<boolean> {
 /** For tests: check the indexes again on the next call. */
 export const recheckLevelIndexes = () => (levelIdx = { ok: false, at: 0 });
 
+const levelRowsSaved = saved("levelRows", async () => {
+  if (!(await levelIndexesReady())) return [];
+  const parts = await Promise.all(
+    LEVELS.map(async (level) =>
+      (await q<{ country: string; n: number }>(`select country, count(*)::int as n from jobs where expired_at is null and ${LEVEL_SQL[level]} group by 1`)).map((r) => ({ level, ...r })),
+    ),
+  );
+  return parts.flat();
+});
 /** Open internships and entry-level jobs per country, for /internships and /entry-level-jobs. None until the indexes exist. */
 export async function levelRows(): Promise<{ level: Level; country: string; n: number }[]> {
   if (dbOn()) {
     try {
-      if (!(await levelIndexesReady())) return [];
-      const parts = await Promise.all(
-        LEVELS.map(async (level) =>
-          (await q<{ country: string; n: number }>(`select country, count(*)::int as n from jobs where expired_at is null and ${LEVEL_SQL[level]} group by 1`)).map((r) => ({ level, ...r })),
-        ),
-      );
-      return parts.flat();
+      return await levelRowsSaved();
     } catch (e) {
       dbFailed(e);
     }
