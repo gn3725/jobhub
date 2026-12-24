@@ -8,6 +8,10 @@ import { db, hasDb } from "../lib/db";
 
 /** 5 places x 100 pages (4 MB): well under a second on a healthy database. */
 const SLOW_MS = 10_000;
+/** The split gives up and rolls back after this long (MAX_MINUTES), so a slow run can't reach into the crawl. */
+const MAX_MINUTES = Number(process.env.MAX_MINUTES) || 300;
+/** gopi chose on Dec 24 2026 to go ahead on the slow database: with GO_AHEAD_SLOW=true slowness is only reported. */
+const slowIsFine = process.env.GO_AHEAD_SLOW === "true";
 
 async function main() {
   const step = process.argv[2];
@@ -18,7 +22,11 @@ async function main() {
   const rows = async (sql: string) => (await c.query(sql)).rows;
   const started = Date.now();
   const runFile = async (file: string) => {
-    console.log(`Running db/${file}. If it stops for any reason, nothing has changed.`);
+    // The time limit sits in Postgres (17+), and Postgres also checks that this script is still there: if the runner
+    // dies, the work is rolled back instead of carrying on unseen with the table locked.
+    await c.query("set client_connection_check_interval = '10s'").catch(() => {});
+    await c.query(`set transaction_timeout = '${Math.round(MAX_MINUTES * 60_000)}ms'`).catch(() => console.log("  (this Postgres has no transaction time limit)"));
+    console.log(`Running db/${file}, for at most ${MAX_MINUTES} minutes. If it stops for any reason, nothing has changed.`);
     const res = (await c.query(readFileSync(path.resolve(__dirname, "../db", file), "utf8"))) as unknown as { command: string; rows: Record<string, unknown>[] }[];
     console.log(`Done in ${Math.round((Date.now() - started) / 1000)} s`);
     return res;
@@ -26,10 +34,11 @@ async function main() {
   if (step === "undo") return void (await runFile("split-by-country-undo.sql"));
 
   // Everything below only reads.
-  await c.query("set statement_timeout = '120s'");
+  await c.query("set statement_timeout = '600s'");
   const stop: string[] = [];
   const [s] = await rows(`select current_setting('server_version_num')::int as v, current_setting('server_version') as version, current_setting('shared_buffers') as cache,
-      current_user as me, r.rolname as owner, pg_has_role(current_user, c.relowner, 'usage') as mine, has_schema_privilege(current_user, 'public', 'create') as can_create,
+      current_user as me, r.rolname as owner, pg_has_role(current_user, c.relowner, 'usage') as mine, has_schema_privilege(c.relowner, 'public', 'create') as can_create,
+      pg_has_role(current_user, c.relowner, case when current_setting('server_version_num')::int >= 160000 then 'set' else 'member' end) as can_act,
       c.relkind = 'p' as split, to_regclass('jobs_before_split') is not null as old_there, to_regclass('jobs_new') is not null as new_there,
       pg_total_relation_size(c.oid) as bytes, pg_size_pretty(pg_total_relation_size(c.oid)) as size, (pg_relation_size(c.oid) / 8192)::int as pages, greatest(c.reltuples, 0)::bigint as about
     from pg_class c join pg_roles r on r.oid = c.relowner where c.oid = to_regclass('public.jobs')`);
@@ -43,7 +52,9 @@ async function main() {
   console.log(`jobs: about ${s.about} jobs, ${s.size}`);
   if (s.v < 120000) stop.push("Postgres 12 or newer is needed.");
   if (!s.mine) stop.push(`The login ${s.me} doesn't own the jobs table (${s.owner} does).`);
-  if (!s.can_create) stop.push(`The login ${s.me} may not create tables in this database.`);
+  // The SQL makes the new tables as the owner of the old one, so that nothing changes for the crawl and the website.
+  if (s.mine && !s.can_act) stop.push(`The login ${s.me} may not act as ${s.owner} ("set role").`);
+  if (!s.can_create) stop.push(`${s.owner} may not create tables in this database.`);
   if (s.old_there || s.new_there) stop.push("jobs_before_split or jobs_new already exists. Look at it first.");
   const deps = await rows(`select conname::text as name from pg_constraint where confrelid = to_regclass('jobs')
     union all select tgname::text from pg_trigger where tgrelid = to_regclass('jobs') and not tgisinternal
@@ -69,7 +80,8 @@ async function main() {
   }
   const ms = Date.now() - t;
   console.log(`Reading 500 pages took ${ms} ms${failed ? " and gave up" : ""}`);
-  if (failed || ms > SLOW_MS) stop.push("The database is too slow right now: a tiny read took too long, so copying every job could take many hours.");
+  if ((failed || ms > SLOW_MS) && slowIsFine) console.log("The database is slow. Going ahead anyway, as asked.");
+  else if (failed || ms > SLOW_MS) stop.push("The database is too slow right now: a tiny read took too long, so copying every job could take many hours.");
   if (stop.length) throw new Error(stop.join("\n"));
   console.log("Check passed.");
   if (step === "split") {

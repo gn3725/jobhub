@@ -12,6 +12,13 @@ on:
         type: choice
         options: [check, split, undo]
         default: check
+      go_ahead_slow:
+        description: Go ahead even if the database is slow
+        type: boolean
+        default: false
+      max_minutes:
+        description: Give up and roll back after this many minutes
+        default: "300"
 permissions:
   contents: read
 concurrency: ingest
@@ -29,4 +36,6 @@ jobs:
       - run: npx tsx scripts/db-split.ts "$STEP"
         env:
           STEP: ${{ inputs.step }}
+          GO_AHEAD_SLOW: ${{ inputs.go_ahead_slow }}
+          MAX_MINUTES: ${{ inputs.max_minutes }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
