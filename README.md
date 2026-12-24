@@ -60,6 +60,7 @@ Both sides use one secret, `DATABASE_URL`:
 2. Copy that value into GitHub → Settings → Secrets and variables → Actions → `DATABASE_URL`, so the weekly run can write jobs.
 
 The weekly run creates the tables itself (`db/schema.sql`). To load the current `data/jobs.json` straight away: `DATABASE_URL=... npm run db:setup`.
+Moving to Vercel and Supabase: see `docs/move-to-vercel-supabase.md`.
 Without `DATABASE_URL` everything keeps working from `data/jobs.json`.
 
 ## Deploying

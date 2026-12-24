@@ -28,10 +28,9 @@ async function mainAddressIsLive() {
 const nextConfig = {
   // scripts/deploy.sh builds into a separate folder and swaps it in, so the live site keeps running during a build.
   distDir: process.env.NEXT_DIST_DIR || ".next",
-  // Rendered pages are kept in memory with a size limit (cache-handler.cjs), not on disk: the disk cache never
-  // deletes anything and filled 14 GB with job pages.
-  cacheHandler: fileURLToPath(new URL("./cache-handler.cjs", import.meta.url)),
-  cacheMaxMemorySize: 0,
+  // On our own server, rendered pages are kept in memory with a size limit (cache-handler.cjs), not on disk: the disk
+  // cache never deletes anything and filled 14 GB with job pages. Vercel has its own page cache, shared by all copies.
+  ...(process.env.VERCEL ? {} : { cacheHandler: fileURLToPath(new URL("./cache-handler.cjs", import.meta.url)), cacheMaxMemorySize: 0 }),
   // Inlined into browser code too, so share links built in client components use the same site address as the server.
   env: { VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL || "" },
   // Search engines should index one address only. Visits to the other spelling of the domain (urjobhub.com vs
@@ -43,6 +42,14 @@ const nextConfig = {
       { source: "/:path*", has: [{ type: "host", value: esc(other) }], destination: `${siteUrl}/:path*`, permanent: true },
       { source: "/:path*", has: [{ type: "host", value: ".+\\.vercel\\.app" }], destination: `${siteUrl}/:path*`, permanent: true },
     ];
+  },
+  // Vercel only: job pages are made on demand and kept by the CDN for a day (app/job-live/[id]/page.tsx says why).
+  async rewrites() {
+    return { beforeFiles: process.env.VERCEL ? [{ source: "/jobs/:id", destination: "/job-live/:id" }] : [] };
+  },
+  async headers() {
+    if (!process.env.VERCEL) return [];
+    return [{ source: "/jobs/:id", headers: [{ key: "Vercel-CDN-Cache-Control", value: "public, s-maxage=86400, stale-while-revalidate=604800" }] }];
   },
   // Without a database, the search API reads data/jobs.json at request time.
   outputFileTracingIncludes: {

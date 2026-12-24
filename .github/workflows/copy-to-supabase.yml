@@ -1,0 +1,36 @@
+name: Copy jobs to Supabase
+# For the move to Supabase (docs/move-to-vercel-supabase.md). Run by hand. "check" only connects to both databases and
+# reports. "copy" rebuilds jobhub's tables in Supabase from the current database, which is only read.
+# Runs on the EC2 server because the current database can't be reached from outside. Shares the crawl's queue, so a copy
+# never overlaps an update.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check (changes nothing) or copy
+        type: choice
+        options: [check, copy]
+        default: check
+permissions:
+  contents: read
+concurrency: ingest
+jobs:
+  copy:
+    # Once the site uses Supabase, a copy would replace newer jobs with older ones.
+    if: vars.JOBS_DB != 'supabase'
+    runs-on: [self-hosted, jobhub]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: nice -n 15 ionice -c 2 -n 7 npm run copy-db
+        env:
+          MODE: ${{ inputs.mode }}
+          SOURCE_DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SITE_DB_PASSWORD: ${{ secrets.SUPABASE_SITE_PASSWORD }}
+          COMPACT_STATS: "1"
