@@ -2,7 +2,7 @@
 // jobs are saved as each source finishes, and the rest (closing removed jobs, dropping repeats,
 // the size cap, skill counts) runs as SQL inside Postgres instead of on a list held in memory.
 import type { Job } from "./types";
-import { fromRow, q, toRow, upsertJobs } from "./db";
+import { fromRow, jobsKey, moveCountries, q, toRow, upsertJobs } from "./db";
 import { usdYearly, type SkillDetail } from "./skills";
 
 const DAY = 86400000;
@@ -45,9 +45,11 @@ export async function saveSeen(jobs: Job[], now: string) {
   ].join(", ");
   const cmp = cols.filter((c) => !keep.has(c) && c !== "last_seen");
   const changed = `(${cmp.map((c) => `jobs.${c}`).join(",")}) is distinct from (${cmp.map((c) => `excluded.${c}`).join(",")}) or jobs.first_seen is null or excluded.posted_at < jobs.posted_at or jobs.last_seen is null or jobs.last_seen < excluded.last_seen - interval '3 days'`;
+  const key = await jobsKey();
   for (let i = 0; i < list.length; i += 400) {
     const part = list.slice(i, i + 400);
-    await retry(() => q(`insert into jobs (${cols.join(",")}) select ${cols.join(",")} from json_populate_recordset(null::jobs, $1::json) on conflict (id) do update set ${set} where ${changed}`, [JSON.stringify(part.map(toRow))]));
+    await retry(() => moveCountries(part));
+    await retry(() => q(`insert into jobs (${cols.join(",")}) select ${cols.join(",")} from json_populate_recordset(null::jobs, $1::json) on conflict ${key} do update set ${set} where ${changed}`, [JSON.stringify(part.map(toRow))]));
     await retry(() => q("insert into ingest_seen (id) select unnest($1::text[]) on conflict do nothing", [part.map((j) => j.id)]));
   }
 }
@@ -121,11 +123,11 @@ export async function prune(now: string, o: { maxAgeDays: number; keepExpiredDay
   const closed = await count("delete from jobs where expired_at < $1", [new Date(t - o.keepExpiredDays * DAY).toISOString()]);
   const repeats = await count(
     `delete from jobs j using (
-       select id from (
-         select id, row_number() over (partition by dkey order by (expired_at is null) desc, posted_at desc, id) as rn
+       select id, country from (
+         select id, country, row_number() over (partition by dkey order by (expired_at is null) desc, posted_at desc, id) as rn
          from jobs where dkey in (select dkey from jobs where dkey is not null group by dkey having count(*) > 1)
        ) x where rn > 1
-     ) d where j.id = d.id`,
+     ) d where j.id = d.id and j.country = d.country`,
   );
   const overCap = await count(
     `delete from jobs where id in (

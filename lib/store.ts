@@ -7,6 +7,7 @@ import { AREAS, COUNTRIES } from "./places";
 import { SKILL_TERMS } from "./normalize";
 import { memo, memoKeyed } from "./memo";
 import { isLevel, LEVEL_SQL, LEVELS, type Level } from "./level";
+import { buildCounts, savedCount, savedPlaces } from "./counts";
 import { cache } from "react";
 
 /** The database when it's configured; otherwise data/jobs.json (a local copy without a database). */
@@ -79,6 +80,13 @@ export async function saveSiteStats(version: string): Promise<{ saved: string[];
       console.warn(`! Could not save ${name}: ${e instanceof Error ? e.message : e}`);
       out.failed.push(name);
     }
+  }
+  try {
+    await buildCounts(version);
+    out.saved.push("jobCounts");
+  } catch (e) {
+    console.warn(`! Could not save jobCounts: ${e instanceof Error ? e.message : e}`);
+    out.failed.push("jobCounts");
   }
   return out;
 }
@@ -364,23 +372,46 @@ function whereSql(f: Filters, deep = false): { w: string; params: unknown[]; ran
 
 /**
  * Whether the database has the word-search column yet. The nightly crawl adds it (db/schema.sql); until then, a site
- * deployed first keeps searching the old way instead of failing. Checked again every 10 minutes until it's there.
+ * deployed first keeps searching the old way instead of failing. Checked again every 10 minutes.
  */
 let ftsOn = false;
 /** Whether the database has the fast search index (jobs_find, db/schema.sql) yet. */
 let findOn = false;
+/** The country tables of a split jobs table (db/split-by-country.sql) with their share of all jobs; empty when it is one piece. */
+let parts: { name: string; share: number }[] = [];
 let ftsCheckedAt = 0;
+/** For tests: look at the table again on the next search. */
+export const recheckSearch = () => (ftsCheckedAt = 0);
 const FIND_TITLE = "jobs_find_title(title)";
 const FIND = "jobs_find(title, skills, company)";
 async function checkFts() {
-  if ((ftsOn && findOn) || Date.now() - ftsCheckedAt < 600_000) return;
+  if (Date.now() - ftsCheckedAt < 600_000) return;
   ftsCheckedAt = Date.now();
-  const [r] = await q<{ fts: boolean; find: boolean }>(
-    "select exists (select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'fts') as fts, (select count(*) from pg_indexes where tablename = 'jobs' and indexname in ('jobs_find', 'jobs_find_title')) = 2 as find",
+  const [r] = await q<{ fts: boolean; find: boolean; parts: { name: string; n: number }[] | null }>(
+    "select exists (select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'fts') as fts, (select count(*) from pg_indexes where tablename = 'jobs' and indexname in ('jobs_find', 'jobs_find_title')) = 2 as find, (select json_agg(json_build_object('name', quote_ident(c.relname), 'n', greatest(c.reltuples, 1)) order by c.relname) from pg_inherits i join pg_class c on c.oid = i.inhrelid where i.inhparent = to_regclass('jobs') and c.reltuples <> 0) as parts",
   );
   ftsOn = !!r?.fts;
   findOn = !!r?.find;
+  const all = (r?.parts ?? []).reduce((a, p) => a + p.n, 0);
+  parts = (r?.parts ?? []).map((p) => ({ name: p.name, share: p.n / all }));
 }
+
+/**
+ * "The first `cap` + 1 matching jobs". On a table split by country Postgres reads the countries one after another, so a
+ * worldwide search would stop inside the first ones and never show the rest. There it takes some from every country
+ * instead, more from the ones with more jobs. `limit` can tighten the limit (SQL). A search in one country needs none of this.
+ */
+function firstMatches(f: Filters, select: string, where: string, cap: number, limit = `${cap + 1}`): string {
+  if (!parts.length || (f.country && f.country !== "All")) return `${select}, 0 as part__, ${cap} as cap__ from jobs ${where} limit ${limit}`;
+  return parts
+    .map((p, i) => {
+      const each = Math.ceil(10 + (cap - 10) * Math.sqrt(p.share));
+      return `(${select}, ${i} as part__, ${each} as cap__ from ${p.name} as jobs ${where} limit least(${each + 1}, ${limit}))`;
+    })
+    .join(" union all ");
+}
+/** True when some country (or the whole search) had more matches than it may show. */
+const CUT_SHORT = "exists (select 1 from m group by part__, r, cap__ having count(*) > cap__)";
 
 /**
  * The search words as a Postgres full-text query (mirrors hasWord): every word, or one of its other spellings, must be
@@ -436,18 +467,19 @@ async function searchJobsNow(f: Filters): Promise<SearchResult> {
         // the jobs shown are read from disk. Count shows "300+" when there are more.
         const { base, title, any } = s.find;
         const and = base ? `${base} and ` : "";
-        const rows = await qTimed<Record<string, unknown> & { n__: number }>(
-          `with t as materialized (select ${LITE_COLS}, 1 as r from jobs where ${and}${title} limit ${FIND_CAP + 1}),
-           o as materialized (select ${LITE_COLS}, 0 as r from jobs where ${and}${any} and not (${title}) limit greatest(0, ${FIND_CAP + 1} - (select count(*) from t))),
+        const rows = await qTimed<Record<string, unknown> & { n__: number; cut__: boolean }>(
+          `with t as materialized (${firstMatches(f, `select ${LITE_COLS}, 1 as r`, `where ${and}${title}`, FIND_CAP)}),
+           o as materialized (${firstMatches(f, `select ${LITE_COLS}, 0 as r`, `where ${and}${any} and not (${title})`, FIND_CAP, `greatest(0, ${FIND_CAP + 1} - (select count(*) from t))`)}),
            m as (select * from t union all select * from o)
-           select *, (select count(*)::int from m) as n__ from m order by ${f.sort === "az" ? "" : "r desc, "}${order}, id limit ${limit} offset ${offset}`,
+           select *, (select count(*)::int from m) as n__, ${CUT_SHORT} as cut__ from m order by ${f.sort === "az" ? "" : "r desc, "}${order}, id limit ${limit} offset ${offset}`,
           s.params,
           SEARCH_MS,
         );
         const n = rows[0]?.n__ ?? offset;
         const ms = Date.now() - started;
         if (ms > 2000) console.warn(`Slow search ${ms} ms (fast index):`, JSON.stringify(f));
-        return { total: Math.min(n, FIND_CAP), jobs: rows.map((r) => toLiteRow(r as never)), ...(n > FIND_CAP ? { more: true } : {}) };
+        const more = n > FIND_CAP || !!rows[0]?.cut__;
+        return { total: Math.min(n, FIND_CAP), jobs: rows.map((r) => toLiteRow(r as never)), ...(more ? { more: true } : {}) };
       }
       if (f.q) {
         // A word search reads at most COUNT_CAP matching jobs, once, and both counts and sorts those ("1,000+"). Every
@@ -455,24 +487,32 @@ async function searchJobsNow(f: Filters): Promise<SearchResult> {
         // and rank them) took over 20 s there. Best matches first (words in the title count most), then newest or A–Z.
         // Gives up after 20 s (the page then says "try again").
         const by = s.rank && f.sort !== "az" ? "r desc, " : "";
-        const rows = await qTimed<Record<string, unknown> & { n__: number }>(
-          `with m as materialized (select ${LITE_COLS}${s.rank ? `, ts_rank(fts, ${s.rank}) as r` : ""} from jobs ${s.w} limit ${COUNT_CAP + 1})
-           select *, (select count(*)::int from m) as n__ from m order by ${by}${order}, id limit ${limit} offset ${offset}`,
+        const rows = await qTimed<Record<string, unknown> & { n__: number; cut__: boolean }>(
+          `with m as materialized (${firstMatches(f, `select ${LITE_COLS}${s.rank ? `, ts_rank(fts, ${s.rank}) as r` : ", 0 as r"}`, s.w, COUNT_CAP)})
+           select *, (select count(*)::int from m) as n__, ${CUT_SHORT} as cut__ from m order by ${by}${order}, id limit ${limit} offset ${offset}`,
           s.params,
           SEARCH_MS,
         );
         const n = rows[0]?.n__ ?? offset;
         const ms = Date.now() - started;
         if (ms > 2000) console.warn(`Slow search ${ms} ms (${s.rank ? "word index" : "plain"}):`, JSON.stringify(f));
-        return { total: Math.min(n, COUNT_CAP), jobs: rows.map((r) => toLiteRow(r as never)), ...(n > COUNT_CAP ? { more: true } : {}) };
+        const more = n > COUNT_CAP || !!rows[0]?.cut__;
+        return { total: Math.min(n, COUNT_CAP), jobs: rows.map((r) => toLiteRow(r as never)), ...(more ? { more: true } : {}) };
       }
       // All open jobs (no filter): the total is the site-wide count, not a count over 500k rows on every listing page.
       const all = s.w === "where expired_at is null" && !s.params.length;
-      const [counted] =
-        f.count === false ? [{ total: 0 }] : all ? [{ total: (await getOverview()).open }] : await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
+      // Other listings (a country, a field, a city…) add up the totals the crawl saved, when those can answer.
+      const known = f.count === false ? 0 : all ? (await getOverview()).open : isWebsite() ? await savedCount(f, await dataVersion()) : null;
+      const [counted] = known != null ? [{ total: known }] : await q<{ total: number }>(`select count(*)::int as total from jobs ${s.w}`, s.params);
       const rows = await q<Record<string, unknown>>(`select ${LITE_COLS} from jobs ${s.w} order by ${order}, id limit ${limit} offset ${offset}`, s.params);
       return { total: counted.total, jobs: rows.map((r) => toLiteRow(r as never)) };
     } catch (e) {
+      // The country tables were just removed (db/split-by-country-undo.sql): look again and search the single table.
+      if (parts.length && (e as { code?: string }).code === "42P01") {
+        parts = [];
+        ftsCheckedAt = 0;
+        return searchJobsNow(f);
+      }
       // A search that ran out of time: report it (the page says "try again") rather than switching the whole site
       // to the small backup file.
       if (f.q && isTimeout(e)) {
@@ -547,7 +587,10 @@ export async function getPlaces(country: string): Promise<Places> {
   const regions = new Map<string, number>(), cities = new Map<string, number>();
   if (dbOn()) {
     try {
-      for (const r of await q<{ region: string | null; city: string; n: number }>("select region, city, count(*)::int as n from jobs where expired_at is null and country = $1 group by region, city", [country])) {
+      const rows =
+        (isWebsite() ? await savedPlaces(country, await dataVersion()) : null) ??
+        (await q<{ region: string | null; city: string; n: number }>("select region, city, count(*)::int as n from jobs where expired_at is null and country = $1 group by region, city", [country]));
+      for (const r of rows) {
         if (!skip(r.region)) regions.set(r.region!, (regions.get(r.region!) ?? 0) + r.n);
         if (!skip(r.city) && r.city !== r.region) cities.set(r.city, (cities.get(r.city) ?? 0) + r.n);
       }

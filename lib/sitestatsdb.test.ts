@@ -37,7 +37,9 @@ test("the website reads the counts the crawl saved, and never counts from the 3,
     // A database failure fails the request instead of answering from data/jobs.json (which used to show "3,000 jobs").
     await q("drop table jobs");
     await assert.rejects(store.searchJobs({ country: "Nowhere", limit: 1 }));
-    await assert.rejects(store.remoteRows().then(() => store.placeRows()).then(() => store.getPlaces("India")));
+    await assert.rejects(store.remoteRows().then(() => store.placeRows()).then(() => store.getPlaces("Nowhere")));
+    // India's places come from the totals the crawl saved, without reading the jobs table.
+    assert.deepEqual((await store.getPlaces("India")).cities, [{ name: "Pune", count: 40 }]);
   } finally {
     delete process.env.NEXT_RUNTIME;
   }

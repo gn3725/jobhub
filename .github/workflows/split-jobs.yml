@@ -1,0 +1,32 @@
+name: Split jobs by country
+# Gives every country its own jobs table (db/split-by-country.sql). Only runs when someone starts it.
+#   check: only looks (version, login, size, speed, anything in the way). Changes nothing.
+#   split: runs the same check, then the split. All or nothing. Take an RDS snapshot first.
+#   undo:  goes back to the single table. Only before the next crawl.
+# Shares a queue with the crawl, so the two never run together.
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: What to do
+        type: choice
+        options: [check, split, undo]
+        default: check
+permissions:
+  contents: read
+concurrency: ingest
+jobs:
+  split:
+    runs-on: [self-hosted, jobhub]
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/db-split.ts "$STEP"
+        env:
+          STEP: ${{ inputs.step }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

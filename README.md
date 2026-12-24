@@ -61,6 +61,7 @@ Both sides use one secret, `DATABASE_URL`:
 
 The weekly run creates the tables itself (`db/schema.sql`). To load the current `data/jobs.json` straight away: `DATABASE_URL=... npm run db:setup`.
 Without `DATABASE_URL` everything keeps working from `data/jobs.json`.
+To split the jobs table by country, run [db/split-by-country.sql](db/split-by-country.sql); its first lines say how.
 
 ## Deploying
 
