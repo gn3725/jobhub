@@ -1,5 +1,5 @@
 // Data for the browse pages (/jobs, /jobs/role/*, /jobs/in/*, /remote-jobs).
-import { dataVersion, dbHealthy, getOverview, openPerRole } from "./store";
+import { dataVersion, getOverview, openPerRole } from "./store";
 import { memo } from "./memo";
 import { COUNTRIES } from "./places";
 import { countryPath, rolePath, slugify } from "./seo";
@@ -15,7 +15,7 @@ export const roleCounts = memo(
     // "Other" goes last: it is a catch-all, not a field people look for.
     return rows.filter((r) => r.count > 0).sort((a, b) => Number(a.name === "Other") - Number(b.name === "Other") || b.count - a.count);
   },
-  dbHealthy,
+  undefined,
   dataVersion,
 );
 

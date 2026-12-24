@@ -40,6 +40,7 @@ import { fetchOracle, fetchRippling } from "../lib/sources/bigats";
 import { discoveredBoards } from "../lib/sources/discover";
 import { addSkillMonth, recordSkillStats } from "../lib/skills";
 import { refreshSkills } from "../lib/normalize";
+import { saveSiteStats } from "../lib/store";
 import { addDiscovered, boardKey, cleanRegistry, pickBatch, recordResults, serializeBoards, type BoardEntry } from "../lib/boards";
 import { fetchJobTech } from "../lib/sources/jobtech";
 import { fetchArbeitsagentur } from "../lib/sources/arbeitsagentur";
@@ -314,6 +315,10 @@ async function main() {
     // Clean up after the big write, so the website's counts can read from the indexes alone instead of the whole
     // table, then tell the website that the jobs changed: it re-counts its totals once, not every hour.
     await q("vacuum (analyze) jobs").catch((e) => console.warn(`! vacuum skipped: ${e instanceof Error ? e.message : e}`));
+    // The website's site-wide counts, worked out here once (no time limit) and saved for this version, so the website
+    // reads one saved row instead of counting 500k jobs itself.
+    const st = await saveSiteStats(now);
+    console.log(`• Saved site counts: ${st.saved.join(", ")}${st.failed.length ? ` (failed: ${st.failed.join(", ")})` : ""}`);
     await q("insert into ingest_meta (key, value) values ('data_version', $1) on conflict (key) do update set value = excluded.value", [now]);
   } else {
     // No database: the whole list lives in data/jobs.json.
