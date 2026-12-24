@@ -1,0 +1,71 @@
+name: Deploy to AWS
+# Puts the latest code on the live site (the EC2 server) after every merge to main, once the CI checks pass on it.
+# It can also be started by hand: Actions > Deploy to AWS > Run workflow (for example after changing a setting in .env).
+# To pause automatic deploys: Actions > Deploy to AWS > ... > Disable workflow.
+# The crawl and this job use the same runner, which does one job at a time, so a deploy waits for a running crawl
+# to finish and never shares the server with it. The jobs data committed by the crawl doesn't start a deploy.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+# One deploy at a time. If several merges come in, only the newest waiting one runs. A deploy is never cut off half way.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: [self-hosted, jobhub]
+    timeout-minutes: 60
+    env:
+      SITE_DIR: /data/jobhub
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+    defaults:
+      run:
+        # Not a login shell; the server's own node and pm2 are found in the steps below.
+        shell: bash
+    steps:
+      - name: Check this server is ready (changes nothing)
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1 The live site was not changed."; exit 1; }
+          # node and pm2 may be installed through nvm, which only interactive shells load.
+          if ! command -v pm2 >/dev/null && [ -s "$HOME/.nvm/nvm.sh" ]; then set +eu; . "$HOME/.nvm/nvm.sh"; set -eu; fi
+          me=$(id -un)
+          [ -d "$SITE_DIR/.git" ] || fail "$SITE_DIR is not a git copy of the site, or $me can't open it."
+          owner=$(stat -c %U "$SITE_DIR")
+          [ -w "$SITE_DIR" ] && [ -w "$SITE_DIR/.git" ] && [ -w "$SITE_DIR/package.json" ] || fail "The GitHub runner works as '$me' but $SITE_DIR belongs to '$owner'."
+          command -v node >/dev/null && command -v npm >/dev/null && command -v pm2 >/dev/null || fail "node, npm or pm2 was not found for '$me'."
+          # Asking pm2 anything starts an empty pm2 if this user has none, so look for a running one first.
+          pgrep -u "$(id -u)" -f 'PM2 .*God Daemon' >/dev/null || fail "pm2 is not running as '$me' (the site's pm2 belongs to another user)."
+          pid=$(pm2 pid jobhub | tail -1)
+          [ -n "$pid" ] && [ "$pid" != 0 ] || fail "pm2 has no running app called jobhub for '$me'."
+          echo "SERVER_PATH=$PATH" >> "$GITHUB_ENV"
+          echo "Ready: user $me, node $(node -v)"
+      - name: Get the new code
+        env:
+          # The workflow's own short-lived read-only key, so the server needs no saved GitHub login.
+          # Passed as an environment setting: it never shows in the process list and is not saved on the server.
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          git -C "$SITE_DIR" fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" main
+          git -C "$SITE_DIR" merge-base --is-ancestor "$COMMIT" FETCH_HEAD
+          # Run the deploy script that comes with the new code, not the older one still on the server.
+          git -C "$SITE_DIR" show "$COMMIT:scripts/deploy.sh" > "$SITE_DIR/.git/deploy.sh"
+      - name: Build and switch over
+        # env -i gives the build and pm2 a clean environment. Without it, pm2 would copy the runner's settings into the
+        # site, and the runner would then stop the site as a leftover process when this job ends.
+        # nice/ionice: the site and the other apps on this server come first while it builds.
+        run: >-
+          env -i HOME="$HOME" USER="$(id -un)" LOGNAME="$(id -un)" LANG=C.UTF-8 PATH="$SERVER_PATH" DEPLOY_COMMIT="$COMMIT"
+          nice -n 10 ionice -c 2 -n 7 bash "$SITE_DIR/.git/deploy.sh"
