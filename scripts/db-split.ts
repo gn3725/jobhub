@@ -25,7 +25,7 @@ async function main() {
     // The time limit sits in Postgres (17+), and Postgres also checks that this script is still there: if the runner
     // dies, the work is rolled back instead of carrying on unseen with the table locked.
     await c.query("set client_connection_check_interval = '10s'").catch(() => {});
-    await c.query(`set transaction_timeout = '${MAX_MINUTES}min'`).catch(() => console.log("  (this Postgres has no transaction time limit)"));
+    await c.query(`set transaction_timeout = '${Math.round(MAX_MINUTES * 60_000)}ms'`).catch(() => console.log("  (this Postgres has no transaction time limit)"));
     console.log(`Running db/${file}, for at most ${MAX_MINUTES} minutes. If it stops for any reason, nothing has changed.`);
     const res = (await c.query(readFileSync(path.resolve(__dirname, "../db", file), "utf8"))) as unknown as { command: string; rows: Record<string, unknown>[] }[];
     console.log(`Done in ${Math.round((Date.now() - started) / 1000)} s`);
