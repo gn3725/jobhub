@@ -377,8 +377,8 @@ function whereSql(f: Filters, deep = false): { w: string; params: unknown[]; ran
 let ftsOn = false;
 /** Whether the database has the fast search index (jobs_find, db/schema.sql) yet. */
 let findOn = false;
-/** The parts of a jobs table split by country (lib/partition.ts); empty when it is one piece. */
-let parts: string[] = [];
+/** The country tables of a split jobs table (db/split-by-country.sql) with their share of all jobs; empty when it is one piece. */
+let parts: { name: string; share: number }[] = [];
 let ftsCheckedAt = 0;
 /** For tests: look at the table again on the next search. */
 export const recheckSearch = () => (ftsCheckedAt = 0);
@@ -387,23 +387,31 @@ const FIND = "jobs_find(title, skills, company)";
 async function checkFts() {
   if (Date.now() - ftsCheckedAt < 600_000) return;
   ftsCheckedAt = Date.now();
-  const [r] = await q<{ fts: boolean; find: boolean; parts: string[] | null }>(
-    "select exists (select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'fts') as fts, (select count(*) from pg_indexes where tablename = 'jobs' and indexname in ('jobs_find', 'jobs_find_title')) = 2 as find, (select array_agg(quote_ident(c.relname) order by c.relname) from pg_inherits i join pg_class c on c.oid = i.inhrelid where i.inhparent = to_regclass('jobs')) as parts",
+  const [r] = await q<{ fts: boolean; find: boolean; parts: { name: string; n: number }[] | null }>(
+    "select exists (select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'fts') as fts, (select count(*) from pg_indexes where tablename = 'jobs' and indexname in ('jobs_find', 'jobs_find_title')) = 2 as find, (select json_agg(json_build_object('name', quote_ident(c.relname), 'n', greatest(c.reltuples, 1)) order by c.relname) from pg_inherits i join pg_class c on c.oid = i.inhrelid where i.inhparent = to_regclass('jobs') and c.reltuples <> 0) as parts",
   );
   ftsOn = !!r?.fts;
   findOn = !!r?.find;
-  parts = r?.parts ?? [];
+  const all = (r?.parts ?? []).reduce((a, p) => a + p.n, 0);
+  parts = (r?.parts ?? []).map((p) => ({ name: p.name, share: p.n / all }));
 }
 
 /**
- * "The first `cap` + 1 matching jobs". On a table split by country Postgres reads the parts one after another, so a
- * worldwide search would stop inside the first countries and never show the rest: there it takes up to `each` + 1 jobs
- * from every part instead. `limit` can tighten the limit further (SQL). A search inside one country needs none of this.
+ * "The first `cap` + 1 matching jobs". On a table split by country Postgres reads the countries one after another, so a
+ * worldwide search would stop inside the first ones and never show the rest. There it takes some from every country
+ * instead, more from the ones with more jobs. `limit` can tighten the limit (SQL). A search in one country needs none of this.
  */
-function firstMatches(f: Filters, select: string, where: string, cap: number, each: number, limit?: string): string {
-  if (!parts.length || (f.country && f.country !== "All")) return `${select} from jobs ${where} limit ${limit ?? cap + 1}`;
-  return parts.map((p) => `(${select} from ${p} as jobs ${where} limit ${limit ? `least(${each + 1}, ${limit})` : each + 1})`).join(" union all ");
+function firstMatches(f: Filters, select: string, where: string, cap: number, limit = `${cap + 1}`): string {
+  if (!parts.length || (f.country && f.country !== "All")) return `${select}, 0 as part__, ${cap} as cap__ from jobs ${where} limit ${limit}`;
+  return parts
+    .map((p, i) => {
+      const each = Math.ceil(10 + (cap - 10) * Math.sqrt(p.share));
+      return `(${select}, ${i} as part__, ${each} as cap__ from ${p.name} as jobs ${where} limit least(${each + 1}, ${limit}))`;
+    })
+    .join(" union all ");
 }
+/** True when some country (or the whole search) had more matches than it may show. */
+const CUT_SHORT = "exists (select 1 from m group by part__, r, cap__ having count(*) > cap__)";
 
 /**
  * The search words as a Postgres full-text query (mirrors hasWord): every word, or one of its other spellings, must be
@@ -431,9 +439,6 @@ function searchSql(f: Filters, deep: boolean, params: unknown[]): string | null 
 const COUNT_CAP = 1000;
 /** With the fast index, a word search reads at most this many matching jobs ("300+"), so it stays quick on a slow disk. */
 const FIND_CAP = 300;
-/** The same two limits per country part, for worldwide searches on a split table. */
-const COUNT_CAP_PART = 250;
-const FIND_CAP_PART = 100;
 const SEARCH_MS = 20_000;
 
 /**
@@ -456,27 +461,24 @@ async function searchJobsNow(f: Filters): Promise<SearchResult> {
       // that only mentions "performance" and "marketing" somewhere in its text looks random to the person searching.
       const started = Date.now();
       const s = whereSql(f);
-      // A worldwide search on a table split by country: did any one country's part have more matches than it may show?
-      const spread = parts.length > 0 && (!f.country || f.country === "All");
-      const mostInPart = spread ? "(select max(c)::int from (select count(*) as c from m group by part__) x)" : "0";
       if (s.find) {
         // The simple, fast search: at most FIND_CAP jobs with the words in the title, newest first among them, then
         // (if there are fewer) jobs with them in the skills or company. Both come straight from the indexes, so only
         // the jobs shown are read from disk. Count shows "300+" when there are more.
         const { base, title, any } = s.find;
         const and = base ? `${base} and ` : "";
-        const rows = await qTimed<Record<string, unknown> & { n__: number; p__: number }>(
-          `with t as materialized (${firstMatches(f, `select ${LITE_COLS}, 1 as r, tableoid as part__`, `where ${and}${title}`, FIND_CAP, FIND_CAP_PART)}),
-           o as materialized (${firstMatches(f, `select ${LITE_COLS}, 0 as r, tableoid as part__`, `where ${and}${any} and not (${title})`, FIND_CAP, FIND_CAP_PART, `greatest(0, ${FIND_CAP + 1} - (select count(*) from t))`)}),
+        const rows = await qTimed<Record<string, unknown> & { n__: number; cut__: boolean }>(
+          `with t as materialized (${firstMatches(f, `select ${LITE_COLS}, 1 as r`, `where ${and}${title}`, FIND_CAP)}),
+           o as materialized (${firstMatches(f, `select ${LITE_COLS}, 0 as r`, `where ${and}${any} and not (${title})`, FIND_CAP, `greatest(0, ${FIND_CAP + 1} - (select count(*) from t))`)}),
            m as (select * from t union all select * from o)
-           select *, (select count(*)::int from m) as n__, ${mostInPart} as p__ from m order by ${f.sort === "az" ? "" : "r desc, "}${order}, id limit ${limit} offset ${offset}`,
+           select *, (select count(*)::int from m) as n__, ${CUT_SHORT} as cut__ from m order by ${f.sort === "az" ? "" : "r desc, "}${order}, id limit ${limit} offset ${offset}`,
           s.params,
           SEARCH_MS,
         );
         const n = rows[0]?.n__ ?? offset;
         const ms = Date.now() - started;
         if (ms > 2000) console.warn(`Slow search ${ms} ms (fast index):`, JSON.stringify(f));
-        const more = n > FIND_CAP || (spread && (rows[0]?.p__ ?? 0) > FIND_CAP_PART);
+        const more = n > FIND_CAP || !!rows[0]?.cut__;
         return { total: Math.min(n, FIND_CAP), jobs: rows.map((r) => toLiteRow(r as never)), ...(more ? { more: true } : {}) };
       }
       if (f.q) {
@@ -485,16 +487,16 @@ async function searchJobsNow(f: Filters): Promise<SearchResult> {
         // and rank them) took over 20 s there. Best matches first (words in the title count most), then newest or A–Z.
         // Gives up after 20 s (the page then says "try again").
         const by = s.rank && f.sort !== "az" ? "r desc, " : "";
-        const rows = await qTimed<Record<string, unknown> & { n__: number; p__: number }>(
-          `with m as materialized (${firstMatches(f, `select ${LITE_COLS}${s.rank ? `, ts_rank(fts, ${s.rank}) as r` : ""}, tableoid as part__`, s.w, COUNT_CAP, COUNT_CAP_PART)})
-           select *, (select count(*)::int from m) as n__, ${mostInPart} as p__ from m order by ${by}${order}, id limit ${limit} offset ${offset}`,
+        const rows = await qTimed<Record<string, unknown> & { n__: number; cut__: boolean }>(
+          `with m as materialized (${firstMatches(f, `select ${LITE_COLS}${s.rank ? `, ts_rank(fts, ${s.rank}) as r` : ", 0 as r"}`, s.w, COUNT_CAP)})
+           select *, (select count(*)::int from m) as n__, ${CUT_SHORT} as cut__ from m order by ${by}${order}, id limit ${limit} offset ${offset}`,
           s.params,
           SEARCH_MS,
         );
         const n = rows[0]?.n__ ?? offset;
         const ms = Date.now() - started;
         if (ms > 2000) console.warn(`Slow search ${ms} ms (${s.rank ? "word index" : "plain"}):`, JSON.stringify(f));
-        const more = n > COUNT_CAP || (spread && (rows[0]?.p__ ?? 0) > COUNT_CAP_PART);
+        const more = n > COUNT_CAP || !!rows[0]?.cut__;
         return { total: Math.min(n, COUNT_CAP), jobs: rows.map((r) => toLiteRow(r as never)), ...(more ? { more: true } : {}) };
       }
       // All open jobs (no filter): the total is the site-wide count, not a count over 500k rows on every listing page.
@@ -505,6 +507,12 @@ async function searchJobsNow(f: Filters): Promise<SearchResult> {
       const rows = await q<Record<string, unknown>>(`select ${LITE_COLS} from jobs ${s.w} order by ${order}, id limit ${limit} offset ${offset}`, s.params);
       return { total: counted.total, jobs: rows.map((r) => toLiteRow(r as never)) };
     } catch (e) {
+      // The country tables were just removed (db/split-by-country-undo.sql): look again and search the single table.
+      if (parts.length && (e as { code?: string }).code === "42P01") {
+        parts = [];
+        ftsCheckedAt = 0;
+        return searchJobsNow(f);
+      }
       // A search that ran out of time: report it (the page says "try again") rather than switching the whole site
       // to the small backup file.
       if (f.q && isTimeout(e)) {

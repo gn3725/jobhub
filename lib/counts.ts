@@ -3,8 +3,17 @@
  * The crawl works them out once at its end; the website adds up a few small rows instead of counting jobs per visit.
  */
 import { q } from "./db";
-import { copyGrants } from "./partition";
 import type { Filters } from "./store";
+
+/** Let every login that can read jobs (the website's) read a table of totals too. */
+async function shareWithReaders(table: string) {
+  const rows = await q<{ who: string }>(
+    `select distinct case when a.grantee = 0 then 'public' else quote_ident(r.rolname) end as who
+     from pg_class c cross join lateral aclexplode(c.relacl) a left join pg_roles r on r.oid = a.grantee
+     where c.oid = to_regclass('jobs') and a.privilege_type = 'SELECT' and a.grantee <> c.relowner`,
+  );
+  for (const r of rows) await q(`grant select on ${table} to ${r.who}`);
+}
 
 /** Made here, not in db/schema.sql, so the "Save site counts" workflow can fill them without waiting for a crawl. */
 const TABLES = [
@@ -19,7 +28,7 @@ export async function buildCounts(version: string) {
   for (const t of TABLES) await q(t);
   const keep = "ver <> $1 and ver <> coalesce((select value from ingest_meta where key = 'data_version'), '')";
   for (const t of ["job_counts", "job_skill_counts"]) {
-    await copyGrants(q, "jobs", t).catch((e) => console.warn(`! Could not share ${t}: ${e instanceof Error ? e.message : e}`));
+    await shareWithReaders(t).catch((e) => console.warn(`! Could not share ${t}: ${e instanceof Error ? e.message : e}`));
     await q(`delete from ${t} where ver = $1 or (${keep})`, [version]);
   }
   await q(

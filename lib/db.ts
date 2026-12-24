@@ -131,7 +131,7 @@ export async function setupSchema(sqlText: string) {
 
 let conflictKey: string | null = null;
 /**
- * What makes a job row unique. A jobs table split by country (lib/partition.ts) needs the country in its key.
+ * What makes a job row unique. A jobs table split by country (db/split-by-country.sql) needs the country in its key.
  * Read once per process: the split never happens during a crawl.
  */
 export async function jobsKey(): Promise<string> {
