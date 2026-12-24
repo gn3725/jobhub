@@ -2,7 +2,8 @@
 // Used when DATABASE_URL is set; otherwise the site falls back to data/jobs.json.
 // Remote databases are reached over SSL. Set DB_SSL_CA to the RDS certificate bundle (global-bundle.pem) to also verify the server.
 import { readFileSync } from "node:fs";
-import { Pool } from "pg";
+import { Pool, type ClientBase } from "pg";
+import { attachDatabasePool } from "@vercel/functions";
 import type { Job, JobSection, Role, WorkMode } from "./types";
 import type { LiteJob } from "./lite";
 import { dedupeKey } from "./dedupe";
@@ -17,8 +18,8 @@ export function cleanDbUrl(raw: string | undefined): string {
 }
 
 /**
- * Vercel builds of this repo are leftovers (the site runs on EC2, and vercel.app redirects there): they can't reach
- * the private RDS database, so they use data/jobs.json, as before. USE_DB_ON_VERCEL=1 turns the database back on there.
+ * On Vercel the database is used only when USE_DB_ON_VERCEL=1. The private RDS can't be reached from there, so until the
+ * site has moved to Supabase (docs/move-to-vercel-supabase.md) Vercel builds use data/jobs.json.
  */
 const vercelWithoutDb = () => !!process.env.VERCEL && !process.env.USE_DB_ON_VERCEL;
 export const hasDb = () => runner !== null || (!vercelWithoutDb() && !!cleanDbUrl(process.env.DATABASE_URL));
@@ -30,6 +31,8 @@ export const isWebsite = (env: Record<string, string | undefined> = process.env)
  *  over SSL without verifying the server, instead of failing every query and quietly showing the backup jobs file. */
 export function readCa(file: string | undefined, read: (f: string) => string = (f) => readFileSync(f, "utf8")): string | undefined {
   if (!file) return undefined;
+  // Vercel has no place for a certificate file: there the setting holds the certificate's text itself.
+  if (file.includes("-----BEGIN CERTIFICATE-----")) return file.replace(/\\n/g, "\n");
   try {
     return read(file);
   } catch (e) {
@@ -37,6 +40,18 @@ export function readCa(file: string | undefined, read: (f: string) => string = (
     return undefined;
   }
 }
+/**
+ * Supabase's shared pooler. Port 6543 (transaction mode, for the website) hands the connection to someone else after every
+ * query, so nothing may be set "for the session" there. Port 5432 (session mode) is for the crawler and scripts.
+ */
+export const isSupabasePooler = (url: string) => /@[^/@]*\.pooler\.supabase\.com(:|\/|$)/.test(url);
+
+/** Any Supabase address, pooled or direct. */
+export const isSupabase = (url: string) => /@[^/@]*\.supabase\.(com|co)(:|\/|$)/.test(url);
+
+/** Connection limits. On EC2 one long-lived server holds 12; on Vercel each running copy of the site has its own few. */
+export const poolMax = (site: boolean, env: Record<string, string | undefined> = process.env) => Number(env.DB_POOL_MAX) || (site ? (env.VERCEL ? 4 : 12) : 5);
+
 export function db() {
   const url = cleanDbUrl(process.env.DATABASE_URL);
   if (!url) throw new Error("DATABASE_URL is not set");
@@ -44,26 +59,33 @@ export function db() {
   const ca = readCa(process.env.DB_SSL_CA);
   const local = /@(localhost|127\.0\.0\.1)(:|\/)/.test(url);
   const site = isWebsite();
+  const pooler = isSupabasePooler(url);
   const statementMs = site ? Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 25_000 : 0;
   pool = new Pool({
     // SSL comes from the settings below, not from ?sslmode= in the URL.
     connectionString: url.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, ""),
     ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
     // The website gets more connections: Googlebot asks for many pages at once, and with 5 they queued behind each other.
-    max: Number(process.env.DB_POOL_MAX) || (site ? 12 : 5),
-    idleTimeoutMillis: 30_000,
+    max: poolMax(site),
+    // On Vercel give connections back quickly, so copies of the site that are no longer busy don't hold the database's few.
+    idleTimeoutMillis: process.env.VERCEL ? 5_000 : 30_000,
     // Notice a connection that died silently (network blip, RDS failover) instead of waiting on it forever.
     keepAlive: true,
     // A page that can't get a connection in 15 s should fail (the last good copy keeps being served) rather than hang for a minute.
     connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS) || (site ? 15_000 : 60_000),
     // Website only: a page query that runs past 25 s is stopped in the database, so one runaway query can't hold
     // connections and slow every other page. The crawler and scripts (index builds) have no such limit.
-    ...(statementMs > 0 ? { options: `-c statement_timeout=${statementMs}` } : {}),
+    // Through Supabase's pooler the limit comes from the website's own login instead (scripts/copy-db.ts sets it).
+    ...(statementMs > 0 && !pooler ? { options: `-c statement_timeout=${statementMs}` } : {}),
     // The crawler sets this so one stuck query fails (and the run moves on) instead of freezing the whole run.
     // The website leaves it unset: its page queries can be slow on a big table and must not fail.
     ...(Number(process.env.DB_QUERY_TIMEOUT_MS) > 0 ? { query_timeout: Number(process.env.DB_QUERY_TIMEOUT_MS) } : {}),
     allowExitOnIdle: true, // let scripts (ingest, db:setup) exit as soon as they finish
+    // Supabase stops any query after 2 minutes unless told otherwise; the crawl's clean-up and index builds take longer.
+    ...(isSupabase(url) && !site ? { onConnect: async (c: ClientBase) => void (await c.query("set statement_timeout = 0")) } : {}),
   });
+  // Vercel pauses a copy of the site between visits: this closes its idle connections first, so none are left dangling.
+  if (process.env.VERCEL) attachDatabasePool(pool);
   return pool;
 }
 type Runner = (text: string, params: unknown[]) => Promise<unknown[]>;
@@ -77,12 +99,19 @@ export const q = <T = Record<string, unknown>>(text: string, params: unknown[] =
 export async function qTimed<T = Record<string, unknown>>(text: string, params: unknown[], ms: number): Promise<T[]> {
   if (runner) return (await runner(text, params)) as T[];
   const c = await db().connect();
+  let broken: Error | undefined;
   try {
-    await c.query(`set statement_timeout = ${Math.max(1, Math.round(ms))}`);
-    return (await c.query(text, params)).rows as T[];
+    // The limit lives inside a transaction, so it can't leak into the next query (or another visitor's, on a shared pooler).
+    await c.query("begin read only");
+    await c.query(`set local statement_timeout = ${Math.max(1, Math.round(ms))}`);
+    const { rows } = await c.query(text, params);
+    await c.query("commit");
+    return rows as T[];
+  } catch (e) {
+    await c.query("rollback").catch((r: Error) => (broken = r));
+    throw e;
   } finally {
-    await c.query("reset statement_timeout").catch(() => {});
-    c.release();
+    c.release(broken);
   }
 }
 export const isTimeout = (e: unknown) => (e as { code?: string }).code === "57014" || /query read timeout|timeout/i.test(e instanceof Error ? e.message : "");

@@ -19,5 +19,6 @@ jobs:
       - run: npm ci
       - run: nice -n 15 ionice -c 2 -n 7 npm run site-stats
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ vars.JOBS_DB == 'supabase' && secrets.SUPABASE_DB_URL || secrets.DATABASE_URL }}
           DB_QUERY_TIMEOUT_MS: "1200000"
+          COMPACT_STATS: ${{ vars.JOBS_DB == 'supabase' && '1' || '' }}

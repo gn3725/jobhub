@@ -1,4 +1,5 @@
 // One place the site reads jobs from: Postgres when DATABASE_URL is set, else data/jobs.json.
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { Job } from "./types";
 import { toLite, type LiteJob } from "./lite";
 import { getJobData } from "./jobs";
@@ -49,6 +50,13 @@ function dbFailed(e: unknown): never {
  * website reads that one row instead of running the query; the query itself only runs when there's no saved copy yet.
  */
 const STATS: Record<string, () => Promise<unknown>> = {};
+/**
+ * The per-place counts are many MB of text. On Vercel every new copy of the site loads them, so on Supabase
+ * (COMPACT_STATS=1, set by the workflows) they are saved compressed. Both forms can always be read.
+ */
+const GZ = "gz:";
+export const packStat = (json: string, on = process.env.COMPACT_STATS === "1") => (on && json.length > 100_000 ? GZ + gzipSync(json).toString("base64") : json);
+export const unpackStat = (value: string) => (value.startsWith(GZ) ? gunzipSync(Buffer.from(value.slice(GZ.length), "base64")).toString("utf8") : value);
 function saved<T>(name: string, live: () => Promise<T>): () => Promise<T> {
   STATS[name] = live;
   return async () => {
@@ -57,7 +65,7 @@ function saved<T>(name: string, live: () => Promise<T>): () => Promise<T> {
       const r = await q<{ value: string }>("select value from ingest_meta where key = $1", [`stats:${name}`]).catch(() => []);
       if (r[0]) {
         try {
-          const s = JSON.parse(r[0].value) as { ver: string; v: T };
+          const s = JSON.parse(unpackStat(r[0].value)) as { ver: string; v: T };
           if (v && s.ver === v) return s.v;
         } catch {
           // A broken row: count live instead.
@@ -73,7 +81,7 @@ export async function saveSiteStats(version: string): Promise<{ saved: string[];
   for (const [name, live] of Object.entries(STATS)) {
     try {
       const v = await live();
-      await q("insert into ingest_meta (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", [`stats:${name}`, JSON.stringify({ ver: version, v })]);
+      await q("insert into ingest_meta (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", [`stats:${name}`, packStat(JSON.stringify({ ver: version, v }))]);
       out.saved.push(name);
     } catch (e) {
       console.warn(`! Could not save ${name}: ${e instanceof Error ? e.message : e}`);
