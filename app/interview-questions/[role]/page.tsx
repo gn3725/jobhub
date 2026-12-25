@@ -28,7 +28,9 @@ import {
 type Props = { params: Promise<{ role: string }> };
 // The questions are fixed; the open jobs beside them refresh hourly.
 export const revalidate = 3600;
-export const dynamicParams = false;
+// Must stay true: pages are kept in memory only (cache-handler.cjs), so with false every guide answers 404 after a
+// restart. An unknown guide still gets a 404 from notFound() below.
+export const dynamicParams = true;
 
 export function generateStaticParams() {
   return INTERVIEW_ROLES.map((r) => ({ role: r.slug }));

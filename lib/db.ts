@@ -21,7 +21,13 @@ export function cleanDbUrl(raw: string | undefined): string {
  * the private RDS database, so they use data/jobs.json, as before. USE_DB_ON_VERCEL=1 turns the database back on there.
  */
 const vercelWithoutDb = () => !!process.env.VERCEL && !process.env.USE_DB_ON_VERCEL;
-export const hasDb = () => runner !== null || (!vercelWithoutDb() && !!cleanDbUrl(process.env.DATABASE_URL));
+/**
+ * `next build` never uses the database, so a deploy can't fail because the database is slow or down. It makes its pages
+ * from data/jobs.json only to check that they render: the running site never serves them, because cache-handler.cjs
+ * starts empty and doesn't read the build's pages. Every page is made from the database on its first visit.
+ */
+const building = () => process.env.NEXT_PHASE === "phase-production-build";
+export const hasDb = () => runner !== null || (!vercelWithoutDb() && !building() && !!cleanDbUrl(process.env.DATABASE_URL));
 
 let pool: Pool | null = null;
 /** True inside the running website (Next.js sets NEXT_RUNTIME), false for the crawler and scripts. */
