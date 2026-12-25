@@ -12,8 +12,8 @@ import GuideSearch from "@/components/GuideSearch";
 import { guideIndex } from "@/lib/guideIndex";
 
 export const metadata: Metadata = pageMeta({
-  title: "Trending skills",
-  description: "The skills employers ask for most this month, counted from real job postings, with who is hiring and free places to learn them.",
+  title: "Top in-demand skills employers want: trending job skills",
+  description: "The most in-demand job skills right now, counted from real job postings: AI, Python, SQL, cloud, sales and more. See who is hiring, typical pay and free places to learn each skill.",
   path: "/skills",
   keywords: ["in-demand skills", "top skills employers want", "skills to learn", "free courses", "job market trends"],
 });

@@ -13,12 +13,17 @@ import { ALL_SKILLS } from "@/lib/skills";
 import { levelIndex, levelLinks } from "@/lib/levelpages";
 export const revalidate = 3600;
 
-export const metadata: Metadata = pageMeta({
-  title: "Browse jobs by country, city, field and skill",
-  description: "Browse open jobs worldwide by country, city, field and skill: engineering, data and AI, design, product, marketing, sales and more. Remote and onsite, updated weekly.",
-  path: "/jobs",
-  keywords: ["jobs by country", "jobs by field", "engineering jobs", "data jobs", "design jobs", "marketing jobs", "sales jobs"],
-});
+// The count comes from the cached site overview, so the title costs no extra query.
+export async function generateMetadata(): Promise<Metadata> {
+  const o = await getOverview().catch(() => null);
+  const n = o?.open ? `${o.open.toLocaleString("en")} ` : "";
+  return pageMeta({
+    title: `Browse ${n}open jobs by country, city, field and skill`,
+    description: `Browse ${n}open jobs${o?.countryCount ? ` in ${o.countryCount} countries` : " worldwide"} by country, city, field and skill: IT, engineering, data and AI, healthcare, sales, marketing and more. Remote and onsite, updated weekly.`,
+    path: "/jobs",
+    keywords: ["jobs by country", "jobs by city", "jobs by field", "engineering jobs", "data jobs", "healthcare jobs", "marketing jobs", "sales jobs"],
+  });
+}
 
 export default async function BrowsePage() {
   const [overview, roles, countries, remote, ix, levels] = await Promise.all([getOverview(), roleCounts(), countryCounts(), searchJobs({ mode: "Remote", limit: 1 }), landingIndex(), levelIndex()]);

@@ -3,6 +3,7 @@
 // so search engines never see thin or empty pages. Smaller ones still open (marked noindex); empty ones 404.
 import { dataVersion, placeRows, type Filters, type PlaceRow } from "./store";
 import { memo } from "./memo";
+import { monthYear } from "./meta";
 import { AREAS, COUNTRIES } from "./places";
 import { ALL_SKILLS, skillSlug } from "./skills";
 import { slugify } from "./seo";
@@ -239,11 +240,11 @@ export function facetHeading(f: Facet): string {
 }
 
 /** Search title: "Python jobs in Bengaluru, India: 42 openings" */
-export function facetTitle(f: Facet, count: number): string {
+export function facetTitle(f: Facet, count: number, now = new Date()): string {
   const what = facetWhat(f);
   const where = facetWhereLong(f);
   const head = where ? (what ? `${what} jobs in ${where}` : `Jobs in ${where}`) : `${what} jobs worldwide`;
-  return `${head}: ${count.toLocaleString("en")} ${count === 1 ? "opening" : "openings"}`;
+  return `${head}: ${count.toLocaleString("en")} ${count === 1 ? "opening" : "openings"} (${monthYear(now)})`;
 }
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);

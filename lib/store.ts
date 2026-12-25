@@ -2,7 +2,8 @@
 import type { Job } from "./types";
 import { toLite, type LiteJob } from "./lite";
 import { getJobData } from "./jobs";
-import { hasDb, isTimeout, isWebsite, LITE_COLS, q, qTimed, fromRow, toLiteRow } from "./db";
+import { hasDb, isTimeout, isWebsite, LITE_COLS, q, qTimed, fromRow, shown, toLiteRow } from "./db";
+import { companyName } from "./format";
 import { AREAS, COUNTRIES } from "./places";
 import { SKILL_TERMS } from "./normalize";
 import { memo, memoKeyed } from "./memo";
@@ -579,7 +580,7 @@ async function oldJob(id: string): Promise<Job | undefined> {
     throw e;
   });
   if (!r) return undefined;
-  const job = fromRow(r as never);
+  const job = shown(fromRow(r as never));
   const closes = new Date(job.lastSeen ?? job.postedAt).getTime() + UNSEEN_DAYS * DAY_MS;
   return job.expiredAt || closes > Date.now() ? job : { ...job, expiredAt: new Date(closes).toISOString() };
 }
@@ -589,7 +590,7 @@ export const getJob = cache(async (id: string): Promise<Job | undefined> => {
   if (hasDb()) {
     try {
       const [r] = await q("select * from jobs where id = $1", [id]);
-      return r ? fromRow(r as never) : await oldJob(id);
+      return r ? shown(fromRow(r as never)) : await oldJob(id);
     } catch (e) {
       strictFail(e);
     }
@@ -752,7 +753,7 @@ function tallyFacets(rows: { company: string; mode: string; skills: string[] | n
   };
   const newest = rows.reduce<number | null>((a, r) => Math.max(a ?? 0, new Date(r.posted_at).getTime()), null);
   return {
-    companies: tally(rows.map((r) => r.company), 8),
+    companies: tally(rows.map((r) => companyName(r.company)), 8),
     modes: Object.fromEntries(tally(rows.map((r) => r.mode), 3).map((r) => [r.name, r.count])),
     skills: tally(rows.flatMap((r) => r.skills ?? []), 12),
     withPay: Math.round(rows.filter((r) => r.pay).length * scale),

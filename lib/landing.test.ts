@@ -100,8 +100,9 @@ test("titles, descriptions and questions use the page's own numbers", () => {
   const f = { skill: "Python", country: "India", city: blr };
   assert.equal(facetPath(f), "/jobs/skill/python/in/india/bengaluru");
   assert.equal(facetHeading(f), "Python jobs in Bengaluru");
-  assert.equal(facetTitle(f, 11), "Python jobs in Bengaluru, India: 11 openings");
-  assert.equal(facetTitle({ country: "India", city: blr }, 1), "Jobs in Bengaluru, India: 1 opening");
+  const dec = new Date("2026-12-25T00:00:00Z");
+  assert.equal(facetTitle(f, 11, dec), "Python jobs in Bengaluru, India: 11 openings (December 2026)");
+  assert.equal(facetTitle({ country: "India", city: blr }, 1, dec), "Jobs in Bengaluru, India: 1 opening (December 2026)");
   const stats = { companies: [{ name: "Acme", count: 5 }, { name: "Globex", count: 4 }, { name: "Initech", count: 2 }], modes: { Onsite: 6, Hybrid: 3, Remote: 2 }, skills: [{ name: "Python", count: 11 }, { name: "SQL", count: 4 }], withPay: 3 };
   assert.equal(facetDescription(f, 11, stats), "11 open Python jobs in Bengaluru, India at Acme, Globex and Initech. 45% remote or hybrid. Updated weekly. Apply directly with the employer.");
   const faq = facetFaq(f, 11, stats);
@@ -122,7 +123,7 @@ test("states get pages next to cities, without clashing with city names", () => 
   assert.equal(ka.name, "Karnataka");
   assert.equal(ka.count, 30 + 12 + 6 + 9 + 3, "every job in the state, including ones with no city");
   assert.equal(facetPath({ country: "India", region: ka }), "/jobs/in/india/karnataka");
-  assert.equal(facetTitle({ country: "India", region: ka }, 60), "Jobs in Karnataka, India: 60 openings");
+  assert.equal(facetTitle({ country: "India", region: ka }, 60, new Date("2026-12-25T00:00:00Z")), "Jobs in Karnataka, India: 60 openings (December 2026)");
   assert.equal(countOf(ix, { role: "Engineering", country: "India", region: ka }), 45);
   assert.equal(countOf(ix, { skill: "Python", country: "India", region: ka }), 11);
   assert.deepEqual(placeAt(ix, "India", "karnataka"), { region: ka });

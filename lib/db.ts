@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import type { Job, JobSection, Role, WorkMode } from "./types";
 import type { LiteJob } from "./lite";
 import { dedupeKey } from "./dedupe";
+import { companyName, tidyPay } from "./format";
 
 /**
  * Accept the connection string the way people tend to copy it: with `DATABASE_URL=` in front,
@@ -126,6 +127,12 @@ type Row = {
 };
 const iso = (v: string | Date | null | undefined) => (v == null ? undefined : new Date(v).toISOString());
 
+/**
+ * A job as the website shows it: tidy company name and pay. Only for pages, never for the crawl,
+ * which must write back the names exactly as stored so its duplicate checks keep matching.
+ */
+export const shown = <T extends Pick<Job, "company" | "pay">>(j: T): T => ({ ...j, company: companyName(j.company), pay: tidyPay(j.pay) });
+
 export function fromRow(r: Row): Job {
   return {
     id: r.id, title: r.title, company: r.company, city: r.city, ...(r.region ? { region: r.region } : {}), country: r.country, mode: r.mode as WorkMode, role: r.role as Role, type: r.type, pay: r.pay,
@@ -144,7 +151,7 @@ export function toRow(j: Job) {
 
 export const LITE_COLS = "id,title,company,city,region,country,mode,role,type,pay,posted_at,source,url,skills,expired_at,null as feed,null as first_seen,null as last_seen";
 export const toLiteRow = (r: Row): LiteJob => {
-  const { summary: _s, details: _d, feed: _f, firstSeen: _a, lastSeen: _b, ...j } = fromRow(r);
+  const { summary: _s, details: _d, feed: _f, firstSeen: _a, lastSeen: _b, ...j } = shown(fromRow(r));
   return j;
 };
 

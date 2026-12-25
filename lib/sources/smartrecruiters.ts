@@ -15,7 +15,9 @@ interface SRPosting {
   function?: { label?: string };
 }
 
-export function mapSmartRecruiters(p: SRPosting, company: string): Job {
+export function mapSmartRecruiters(p: SRPosting, board: string): Job {
+  // The posting carries the employer's real name ("Bosch Group"); the board id ("boschgroup") is only a fallback.
+  const company = p.company?.name?.trim() || board;
   const mode = p.location?.remote ? "Remote" : p.location?.hybrid ? "Hybrid" : "Onsite";
   const country = tidyCountry((p.location?.country || "").toUpperCase()) || splitLocation(p.location?.fullLocation, mode).country;
   return {
@@ -29,7 +31,7 @@ export function mapSmartRecruiters(p: SRPosting, company: string): Job {
     type: p.typeOfEmployment?.label || "Full Time",
     pay: null,
     postedAt: new Date(p.releasedDate).toISOString(),
-    source: `${company} careers (SmartRecruiters)`,
+    source: `${board} careers (SmartRecruiters)`,
     url: `https://jobs.smartrecruiters.com/${p.company.identifier}/${p.id}`,
     skills: [],
     summary: `${company} is hiring a ${p.name.trim()}${p.location?.fullLocation ? ` in ${p.location.fullLocation}` : ""}.`,
