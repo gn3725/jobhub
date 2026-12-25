@@ -26,3 +26,16 @@ test("short descriptions add the job's skills; an employer can name itself", () 
   assert.equal(cleanSummary("Workday is growing fast. Found on Indeed.", "Workday"), "Workday is growing fast.");
   assert.equal(cleanSummary("This job is via Arbeitnow. Indeed, we pay well."), "");
 });
+
+test("company names from board ids read like names; equal pay ranges collapse", async () => {
+  const { companyName, tidyPay } = await import("./format");
+  assert.equal(companyName("boschgroup"), "Boschgroup");
+  assert.equal(companyName("aecom2"), "Aecom");
+  assert.equal(companyName("Ramboll3"), "Ramboll");
+  assert.equal(companyName("Action1"), "Action1");
+  assert.equal(companyName("360insights"), "360insights");
+  assert.equal(companyName("Bosch Group"), "Bosch Group");
+  assert.equal(companyName("argenx"), "Argenx");
+  assert.equal(tidyPay("USD 28.85–28.85"), "USD 28.85");
+  assert.equal(tidyPay("USD 90,000–120,000"), "USD 90,000–120,000");
+});

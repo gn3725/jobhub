@@ -1,7 +1,7 @@
 // Sitemap pieces: one index at /sitemap.xml pointing at /sitemaps/pages.xml, /sitemaps/landing.xml and /sitemaps/jobs-N.xml.
 import stats from "@/data/skill-stats.json";
 import { skillSlug, trends, type SkillStats } from "./skills";
-import { SITEMAP_PER_FILE, sitemapJobCount, sitemapJobs } from "./store";
+import { getOverview, SITEMAP_PER_FILE, sitemapJobCount, sitemapJobs } from "./store";
 import { countryCounts, roleCounts } from "./browse";
 import { abs } from "./site";
 import { countryPath, rolePath } from "./seo";
@@ -25,15 +25,24 @@ export function urlset(entries: Entry[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join("\n")}\n</urlset>\n`;
 }
 
+/**
+ * When the jobs last changed (the last crawl). Sitemaps say this instead of "now": a date that changes on every
+ * request tells search engines nothing, and Google stops trusting a site's lastmod when it is always new.
+ */
+async function lastCrawl(): Promise<string> {
+  const o = await getOverview().catch(() => null);
+  return o?.updatedAt ?? new Date().toISOString();
+}
+
 export async function sitemapIndex(): Promise<string> {
-  const files = Math.max(1, Math.ceil((await sitemapJobCount(true)) / JOBS_PER_FILE));
-  const now = new Date().toISOString();
+  const [count, now] = await Promise.all([sitemapJobCount(true), lastCrawl()]);
+  const files = Math.max(1, Math.ceil(count / JOBS_PER_FILE));
   const locs = [abs("/sitemaps/pages.xml"), abs("/sitemaps/landing.xml"), ...Array.from({ length: files }, (_, i) => abs(`/sitemaps/jobs-${i}.xml`))];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${locs.map((l) => `<sitemap><loc>${esc(l)}</loc><lastmod>${now}</lastmod></sitemap>`).join("\n")}\n</sitemapindex>\n`;
 }
 
 export async function pagesSitemap(): Promise<string> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = (await lastCrawl()).slice(0, 10);
   const [roles, countries] = await Promise.all([roleCounts(), countryCounts()]);
   const skills = trends(stats as unknown as SkillStats).rows;
   return urlset([
@@ -56,7 +65,7 @@ export async function pagesSitemap(): Promise<string> {
 
 /** City pages and field or skill pages per country and city, only those with enough jobs to be worth a visit. */
 export async function landingSitemap(): Promise<string> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = (await lastCrawl()).slice(0, 10);
   const [ix, remote, levels] = await Promise.all([landingIndex(), remoteIndex(), levelIndex()]);
   const pages = [
     ...levelIndexable(levels).map((p) => ({ path: levelPath(p), count: p.count })),
