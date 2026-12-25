@@ -1,7 +1,7 @@
 /**
  * Gives every country its own jobs table, from GitHub Actions ("Split jobs by country"). split works in small steps
  * (lib/splitjobs.ts) after a read-only check, and carries on where it stopped when it is run again.
- *   DATABASE_URL=postgres://<the crawler's login>... npx tsx scripts/db-split.ts check | split | empty | reset | undo
+ *   DATABASE_URL=postgres://<the crawler's login>... npx tsx scripts/db-split.ts check | split | empty | reset | undo | single
  * empty makes the country tables without copying any jobs and switches at once; the old table stays as jobs_before_split.
  */
 import { readFileSync } from "node:fs";
@@ -18,7 +18,7 @@ const slowIsFine = process.env.GO_AHEAD_SLOW === "true";
 
 async function main() {
   const step = process.argv[2];
-  if (!["check", "split", "empty", "reset", "undo"].includes(step)) throw new Error("Say which step: check, split, empty, reset or undo.");
+  if (!["check", "split", "empty", "reset", "undo", "single"].includes(step)) throw new Error("Say which step: check, split, empty, reset, undo or single.");
   if (!hasDb()) throw new Error("Set DATABASE_URL first.");
   const splitter = new Splitter(dbAddress(), { empty: step === "empty", maxMinutes: MAX_MINUTES, log: (m) => console.log(`${new Date().toISOString().slice(11, 19)} ${m}`) });
   if (step === "reset") return void (await splitter.reset());
@@ -35,6 +35,7 @@ async function main() {
     await c.query(readFileSync(path.resolve(__dirname, "../db", file), "utf8"));
     console.log(`Done in ${Math.round((Date.now() - started) / 1000)} s`);
   };
+  if (step === "single") return void (await runFile("back-to-single-table.sql"));
   if (step === "undo") return void (await runFile("split-by-country-undo.sql"));
 
   // Everything below only reads.

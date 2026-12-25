@@ -16,7 +16,7 @@ test("small-step split: pauses, carries on, survives a lost connection, notices 
   const { q, setupSchema, recheckJobsKey, dbAddress } = await import("./db");
   const { startCrawl, saveSeen } = await import("./ingestdb");
   const { Splitter } = await import("./splitjobs");
-  await q("drop table if exists jobs, jobs_new, jobs_before_split, ingest_seen, ingest_meta, job_counts, job_skill_counts cascade");
+  await q("drop table if exists jobs, jobs_new, jobs_by_country, jobs_before_split, ingest_seen, ingest_meta, job_counts, job_skill_counts cascade");
   await setupSchema(readFileSync("db/schema.sql", "utf8"));
   recheckJobsKey();
   await startCrawl();
@@ -102,8 +102,21 @@ test("small-step split: pauses, carries on, survives a lost connection, notices 
     await saveSeen(Array.from({ length: 50 }, (_, i) => job(i)), "2026-12-25T00:00:00.000Z");
     assert.equal(await count("jobs_india"), 10);
     await assert.rejects(q(readFileSync("db/split-by-country-undo.sql", "utf8")), /crawl has saved/);
+
+    // Back to the old jobs even after that crawl: nothing is lost, and the next crawl saves into the single table.
+    await q(readFileSync("db/back-to-single-table.sql", "utf8"));
+    recheckJobsKey();
+    assert.equal(await all(), before);
+    assert.equal(await count("jobs_by_country"), 50);
+    const names = async () => (await q<{ n: string }>("select indexname as n from pg_indexes where tablename = 'jobs' order by 1")).map((r) => r.n);
+    const ix = await names();
+    assert.ok(ix.includes("jobs_pkey") && ix.includes("jobs_find") && !ix.some((n) => /_old$|_by_country$/.test(n)), ix.join(" "));
+    await setupSchema(readFileSync("db/schema.sql", "utf8"));
+    assert.deepEqual(await names(), ix, "nothing is built twice");
+    await saveSeen([job(2000)], "2026-12-26T00:00:00.000Z");
+    assert.equal(await count("jobs"), 1001);
   } finally {
-    await q("drop table if exists jobs, jobs_new, jobs_before_split, ingest_seen, ingest_meta, job_counts, job_skill_counts cascade");
+    await q("drop table if exists jobs, jobs_new, jobs_by_country, jobs_before_split, ingest_seen, ingest_meta, job_counts, job_skill_counts cascade");
     await q("drop role if exists jobhub_site_test").catch(() => {});
     recheckJobsKey();
   }
