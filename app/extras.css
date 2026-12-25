@@ -50,10 +50,6 @@
 .contact-side h3{margin:0 0 4px}
 @media(max-width:800px){.contact-grid,.cform .row2{grid-template-columns:minmax(0,1fr)}}
 
-/* Footer: copyright and legal links */
-.foot-legal{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 24px;margin-top:26px;padding-top:18px;border-top:1px solid rgba(255,255,255,.12);font-size:14px;color:#9FB0D6}
-.foot-legal nav{display:flex;flex-wrap:wrap;gap:8px 20px}
-.foot-legal a{color:#DCE6FF;text-decoration:none}.foot-legal a:hover{color:#fff;text-decoration:underline}
 /* City and role landing pages */
 .skill-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 28px;padding:0;list-style:none}
 .skill-chips a,.skill-chips span{display:inline-block;padding:7px 14px;border-radius:999px;border:1px solid var(--line,#dfe7f5);background:var(--card,#fff);color:var(--ink,#0b1a3a);text-decoration:none;font-weight:600;font-size:14px}
@@ -70,9 +66,6 @@
 .donate{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0;font-size:14px}
 .donate-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;font-weight:600;text-decoration:none;white-space:nowrap;transition:filter .15s}
 .donate-btn span{color:var(--g1)}
-.donate-footer .donate-btn{color:#fff;background:linear-gradient(light-dark(#0B1B3F,#040B1E),light-dark(#0B1B3F,#040B1E)) padding-box,var(--grad) border-box;border:1.5px solid transparent}
-.donate-footer .donate-btn:hover{background:var(--grad) border-box}.donate-footer .donate-btn:hover span{color:#fff}
-.donate-footer .donate-note,.donate-footer .donate-note a{color:#9FB0D6}
 .donate-inline{margin-top:10px;color:var(--muted)}
 .donate-inline .donate-btn{color:var(--ink);background:linear-gradient(var(--bg),var(--bg)) padding-box,var(--grad) border-box;border:1.5px solid transparent}
 .donate-inline .donate-btn:hover{background:var(--grad) border-box;color:#fff}

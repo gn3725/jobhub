@@ -1,8 +1,6 @@
-import DonateLink from "@/components/DonateLink";
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
+import Footer from "@/components/Footer";
 import Header from "@/components/Header";
-import Logo from "@/components/Logo";
 import { getOverview } from "@/lib/store";
 import { hasDb } from "@/lib/db";
 import { BRAND } from "@/lib/brand";
@@ -85,33 +83,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         )}
         <main>{children}</main>
-        <footer className="foot wrap">
-          <div className="in foot-in">
-            <div className="foot-brand">
-              <Logo />
-              <p>{BRAND.name} lists open jobs worldwide and sends you to the employer&apos;s posting to apply. We never take applications ourselves.</p>
-              <DonateLink variant="footer" />
-            </div>
-            <nav className="foot-links" aria-label="Footer">
-              <Link href="/">Find jobs</Link>
-              <Link href="/jobs">Browse by country</Link>
-              <Link href="/remote-jobs">Remote jobs</Link>
-              <Link href="/internships">Internships</Link>
-              <Link href="/entry-level-jobs">Fresher jobs</Link>
-              <Link href="/skills">Trending skills</Link>
-              <Link href="/resume">Resume builder</Link>
-              <Link href="/interview-questions">Interview questions</Link>
-            </nav>
-          </div>
-          <div className="in foot-legal">
-            <span>© {new Date().getFullYear()} {BRAND.name}</span>
-            <nav aria-label="Legal">
-              <Link href="/privacy">Privacy Policy</Link>
-              <Link href="/terms">Terms and Conditions</Link>
-              <Link href="/contact">Contact us</Link>
-            </nav>
-          </div>
-        </footer>
+        <Footer />
       </body>
     </html>
   );
