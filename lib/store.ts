@@ -563,12 +563,31 @@ function strictFail(e: unknown): never {
   throw new Error("Database unavailable", { cause: e });
 }
 
+/** The crawl closes a job nobody has seen for this long. */
+const UNSEEN_DAYS = 21;
+/**
+ * A job from before the tables were split by country. Those tables started empty, and the old table was kept as
+ * jobs_before_split: without this, every job page Google already knows would be "not found". Only job pages use it;
+ * lists, searches, counts and sitemaps show the new tables alone. Nothing updates the old table, so its jobs close
+ * once they have gone unseen for 21 days. Once that table is deleted, these pages are simply not found.
+ */
+async function oldJob(id: string): Promise<Job | undefined> {
+  const [r] = await q("select * from jobs_before_split where id = $1", [id]).catch((e) => {
+    if ((e as { code?: string }).code === "42P01") return []; // no such table
+    throw e;
+  });
+  if (!r) return undefined;
+  const job = fromRow(r as never);
+  const closes = new Date(job.lastSeen ?? job.postedAt).getTime() + UNSEEN_DAYS * DAY_MS;
+  return job.expiredAt || closes > Date.now() ? job : { ...job, expiredAt: new Date(closes).toISOString() };
+}
+
 /** A job page asks twice (its title and its body); React's cache makes that one database read per render. */
 export const getJob = cache(async (id: string): Promise<Job | undefined> => {
   if (hasDb()) {
     try {
       const [r] = await q("select * from jobs where id = $1", [id]);
-      return r ? fromRow(r as never) : undefined;
+      return r ? fromRow(r as never) : await oldJob(id);
     } catch (e) {
       strictFail(e);
     }
