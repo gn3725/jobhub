@@ -9,7 +9,7 @@ declare ix record;
 begin
   if to_regclass('jobs_before_split') is null then raise exception 'jobs_before_split is not there, so there is nothing to go back to.'; end if;
   lock table jobs, jobs_before_split in access exclusive mode;
-  if (select max(last_seen) from jobs) is distinct from (select max(last_seen) from jobs_before_split) then
+  if exists (select 1 from jobs) and (select max(last_seen) from jobs) is distinct from (select max(last_seen) from jobs_before_split) then
     raise exception 'A crawl has saved jobs since the split, so the old table is out of date. Nothing was changed.';
   end if;
   drop table jobs;

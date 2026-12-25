@@ -1,22 +1,27 @@
 /**
- * Runs db/split-by-country.sql from GitHub Actions ("Split jobs by country"), with a read-only check in front of it.
- *   DATABASE_URL=postgres://<the crawler's login>... npx tsx scripts/db-split.ts check | split | undo
+ * Gives every country its own jobs table, from GitHub Actions ("Split jobs by country"). split works in small steps
+ * (lib/splitjobs.ts) after a read-only check, and carries on where it stopped when it is run again.
+ *   DATABASE_URL=postgres://<the crawler's login>... npx tsx scripts/db-split.ts check | split | empty | reset | undo
+ * empty makes the country tables without copying any jobs and switches at once; the old table stays as jobs_before_split.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { db, hasDb } from "../lib/db";
+import { db, dbAddress, hasDb } from "../lib/db";
+import { Splitter } from "../lib/splitjobs";
 
 /** 5 places x 100 pages (4 MB): well under a second on a healthy database. */
 const SLOW_MS = 10_000;
-/** The split gives up and rolls back after this long (MAX_MINUTES), so a slow run can't reach into the crawl. */
+/** The split pauses after this long (MAX_MINUTES), so a slow run can't reach into the crawl. */
 const MAX_MINUTES = Number(process.env.MAX_MINUTES) || 300;
 /** gopi chose on Dec 24 2026 to go ahead on the slow database: with GO_AHEAD_SLOW=true slowness is only reported. */
 const slowIsFine = process.env.GO_AHEAD_SLOW === "true";
 
 async function main() {
   const step = process.argv[2];
-  if (!["check", "split", "undo"].includes(step)) throw new Error("Say which step: check, split or undo.");
+  if (!["check", "split", "empty", "reset", "undo"].includes(step)) throw new Error("Say which step: check, split, empty, reset or undo.");
   if (!hasDb()) throw new Error("Set DATABASE_URL first.");
+  const splitter = new Splitter(dbAddress(), { empty: step === "empty", maxMinutes: MAX_MINUTES, log: (m) => console.log(`${new Date().toISOString().slice(11, 19)} ${m}`) });
+  if (step === "reset") return void (await splitter.reset());
   const c = await db().connect();
   c.on("notice", (n) => console.log(`  ${n.message}`));
   const rows = async (sql: string) => (await c.query(sql)).rows;
@@ -27,9 +32,8 @@ async function main() {
     await c.query("set client_connection_check_interval = '10s'").catch(() => {});
     await c.query(`set transaction_timeout = '${Math.round(MAX_MINUTES * 60_000)}ms'`).catch(() => console.log("  (this Postgres has no transaction time limit)"));
     console.log(`Running db/${file}, for at most ${MAX_MINUTES} minutes. If it stops for any reason, nothing has changed.`);
-    const res = (await c.query(readFileSync(path.resolve(__dirname, "../db", file), "utf8"))) as unknown as { command: string; rows: Record<string, unknown>[] }[];
+    await c.query(readFileSync(path.resolve(__dirname, "../db", file), "utf8"));
     console.log(`Done in ${Math.round((Date.now() - started) / 1000)} s`);
-    return res;
   };
   if (step === "undo") return void (await runFile("split-by-country-undo.sql"));
 
@@ -46,7 +50,7 @@ async function main() {
   console.log(`Postgres ${s.version}, cache ${s.cache}, login ${s.me}, jobs table owned by ${s.owner}`);
   if (s.split) {
     console.log("The jobs table is already split by country.");
-    if (step === "split") throw new Error("Nothing to do.");
+    if (step !== "check") throw new Error("Nothing to do.");
     return;
   }
   console.log(`jobs: about ${s.about} jobs, ${s.size}`);
@@ -55,7 +59,9 @@ async function main() {
   // The SQL makes the new tables as the owner of the old one, so that nothing changes for the crawl and the website.
   if (s.mine && !s.can_act) stop.push(`The login ${s.me} may not act as ${s.owner} ("set role").`);
   if (!s.can_create) stop.push(`${s.owner} may not create tables in this database.`);
-  if (s.old_there || s.new_there) stop.push("jobs_before_split or jobs_new already exists. Look at it first.");
+  const [note] = await rows("select value from ingest_meta where key = 'split_progress'");
+  if (note) console.log(`An unfinished split is there and can carry on: ${note.value}`);
+  if (s.old_there || (s.new_there && !note)) stop.push("jobs_before_split or jobs_new already exists. Look at it first.");
   const deps = await rows(`select conname::text as name from pg_constraint where confrelid = to_regclass('jobs')
     union all select tgname::text from pg_trigger where tgrelid = to_regclass('jobs') and not tgisinternal
     union all select distinct r.ev_class::regclass::text from pg_depend d join pg_rewrite r on r.oid = d.objid where d.refobjid = to_regclass('jobs') and d.classid = 'pg_rewrite'::regclass
@@ -73,20 +79,25 @@ async function main() {
   console.log(`Free storage needed: at least ${gb(Number(s.bytes) * 1.5 + 2 ** 30)} (RDS console > database-1 > Monitoring > FreeStorageSpace)`);
   const t = Date.now();
   let failed = false;
-  for (let i = 0; i < 5 && !failed; i++) {
+  for (let i = 0; i < 5 && !failed && step !== "empty"; i++) {
     const from = Math.floor(Math.random() * Math.max(1, s.pages - 100));
     // Listing the pages one by one works on every Postgres version and never reads the whole table.
     await c.query(`select count(*) from jobs where ctid = any(array(select format('(%s,1)', p)::tid from generate_series(${from}, ${from + 99}) p))`).catch(() => (failed = true));
   }
   const ms = Date.now() - t;
-  console.log(`Reading 500 pages took ${ms} ms${failed ? " and gave up" : ""}`);
+  if (step !== "empty") console.log(`Reading 500 pages took ${ms} ms${failed ? " and gave up" : ""}`);
   if ((failed || ms > SLOW_MS) && slowIsFine) console.log("The database is slow. Going ahead anyway, as asked.");
   else if (failed || ms > SLOW_MS) stop.push("The database is too slow right now: a tiny read took too long, so copying every job could take many hours.");
   if (stop.length) throw new Error(stop.join("\n"));
   console.log("Check passed.");
-  if (step === "split") {
-    const res = await runFile("split-by-country.sql");
-    console.table(res[res.length - 1].rows.slice(0, 20));
+  if (step === "split" || step === "empty") {
+    c.release();
+    // An unfinished copy isn't wanted any more when the tables start empty.
+    if (step === "empty") await splitter.reset();
+    const end = await splitter.run();
+    await splitter.close();
+    if (end === "paused") throw new Error("Paused, not finished yet. The live table is as it was. Run the split again to carry on.");
+    console.table((await db().query("select c.relname as country_table, greatest(c.reltuples, 0)::int as about_jobs from pg_inherits i join pg_class c on c.oid = i.inhrelid where i.inhparent = 'jobs'::regclass order by c.reltuples desc limit 20")).rows);
   }
 }
 main().then(

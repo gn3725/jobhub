@@ -1,7 +1,11 @@
 name: Split jobs by country
-# Gives every country its own jobs table (db/split-by-country.sql). Only runs when someone starts it.
+# Gives every country its own jobs table (lib/splitjobs.ts). Only runs when someone starts it.
 #   check: only looks (version, login, size, speed, anything in the way). Changes nothing.
-#   split: runs the same check, then the split. All or nothing. Take an RDS snapshot first.
+#   split: runs the same check, then copies the jobs in small steps and switches at the end. If it stops, the live
+#          table is as it was, and running it again carries on. A crawl in between means reset first.
+#   empty: makes the country tables without copying jobs and switches at once. The site has no jobs until the next
+#          crawl. The old table stays as jobs_before_split.
+#   reset: throws away an unfinished copy.
 #   undo:  goes back to the single table. Only before the next crawl.
 # Shares a queue with the crawl, so the two never run together.
 on:
@@ -10,14 +14,14 @@ on:
       step:
         description: What to do
         type: choice
-        options: [check, split, undo]
+        options: [check, split, empty, reset, undo]
         default: check
       go_ahead_slow:
         description: Go ahead even if the database is slow
         type: boolean
         default: false
       max_minutes:
-        description: Give up and roll back after this many minutes
+        description: Pause after this many minutes (run it again to carry on)
         default: "300"
 permissions:
   contents: read
@@ -25,7 +29,7 @@ concurrency: ingest
 jobs:
   split:
     runs-on: [self-hosted, jobhub]
-    timeout-minutes: 350
+    timeout-minutes: 720
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

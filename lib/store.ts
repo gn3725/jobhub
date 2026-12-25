@@ -7,7 +7,7 @@ import { AREAS, COUNTRIES } from "./places";
 import { SKILL_TERMS } from "./normalize";
 import { memo, memoKeyed } from "./memo";
 import { isLevel, LEVEL_SQL, LEVELS, type Level } from "./level";
-import { buildCounts, savedCount, savedPlaces } from "./counts";
+import { buildCounts, savedCount, savedPlaces, sumBy, tallyJobs, type Tally } from "./counts";
 import { cache } from "react";
 
 /** The database when it's configured; otherwise data/jobs.json (a local copy without a database). */
@@ -47,19 +47,20 @@ function dbFailed(e: unknown): never {
 /**
  * Site-wide counts that read the whole jobs table (totals, per field, per place, sitemap starts). The weekly crawl works
  * them out once, with no time limit, and saves them in ingest_meta ("stats:<name>") with that run's data version. The
- * website reads that one row instead of running the query; the query itself only runs when there's no saved copy yet.
+ * website reads that one row, also when it is from the crawl before. It counts for itself only when nothing was ever
+ * saved (a new database). If the row can't be read, the page fails at once: counting the whole table on a database that
+ * is already struggling only made it worse.
+ * `from` works the same result out of one gentle pass over the table (tallyJobs), so the crawl doesn't read it ten times.
  */
-const STATS: Record<string, () => Promise<unknown>> = {};
-function saved<T>(name: string, live: () => Promise<T>): () => Promise<T> {
-  STATS[name] = live;
+const STATS: Record<string, { live: () => Promise<unknown>; from?: (t: Tally) => unknown }> = {};
+function saved<T>(name: string, live: () => Promise<T>, from?: (t: Tally) => T | Promise<T>): () => Promise<T> {
+  STATS[name] = { live, from };
   return async () => {
     if (isWebsite()) {
-      const v = await dataVersion();
-      const r = await q<{ value: string }>("select value from ingest_meta where key = $1", [`stats:${name}`]).catch(() => []);
+      const r = await q<{ value: string }>("select value from ingest_meta where key = $1", [`stats:${name}`]);
       if (r[0]) {
         try {
-          const s = JSON.parse(r[0].value) as { ver: string; v: T };
-          if (v && s.ver === v) return s.v;
+          return (JSON.parse(r[0].value) as { ver: string; v: T }).v;
         } catch {
           // A broken row: count live instead.
         }
@@ -68,12 +69,22 @@ function saved<T>(name: string, live: () => Promise<T>): () => Promise<T> {
     return live();
   };
 }
-/** Run by the weekly crawl just before it writes the new data version: save every site-wide count for that version. */
-export async function saveSiteStats(version: string): Promise<{ saved: string[]; failed: string[] }> {
+/**
+ * Run by the weekly crawl just before it writes the new data version: save every site-wide count for that version.
+ * With `missingOnly`, counts already saved for this version are kept (a second try after some failed).
+ */
+export async function saveSiteStats(version: string, missingOnly = false): Promise<{ saved: string[]; failed: string[] }> {
   const out = { saved: [] as string[], failed: [] as string[] };
-  for (const [name, live] of Object.entries(STATS)) {
+  let tally: Promise<Tally> | null = null;
+  const pass = () => (tally ??= tallyJobs((m) => console.log(`  ${m}`)));
+  const have = new Set(missingOnly ? (await q<{ key: string }>("select key from ingest_meta where key like 'stats:%' and value::json->>'ver' = $1", [version])).map((r) => r.key.slice(6)) : []);
+  for (const [name, { live, from }] of Object.entries(STATS)) {
+    if (have.has(name)) {
+      out.saved.push(name);
+      continue;
+    }
     try {
-      const v = await live();
+      const v = from ? await from(await pass()) : await live();
       await q("insert into ingest_meta (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", [`stats:${name}`, JSON.stringify({ ver: version, v })]);
       out.saved.push(name);
     } catch (e) {
@@ -82,7 +93,7 @@ export async function saveSiteStats(version: string): Promise<{ saved: string[];
     }
   }
   try {
-    await buildCounts(version);
+    await buildCounts(version, await pass());
     out.saved.push("jobCounts");
   } catch (e) {
     console.warn(`! Could not save jobCounts: ${e instanceof Error ? e.message : e}`);
@@ -265,6 +276,18 @@ const dbOverview = memo(DAY_MS, saved("overview", async (): Promise<Overview> =>
     countryCount: countries.filter((c) => COUNTRIES.has(c.name)).length,
     roles,
   };
+}, (t) => {
+  const countries = countryList(sumBy(t.groups, (g) => g.country, (g) => g.n));
+  return {
+    updatedAt: t.lastSeen ? new Date(t.lastSeen).toISOString() : null,
+    isSample: false,
+    open: t.open,
+    expired: t.expired,
+    remotePct: t.open ? Math.round((100 * t.groups.reduce((a, g) => a + (g.mode === "Remote" ? g.n : 0), 0)) / t.open) : 0,
+    countries,
+    countryCount: countries.filter((c) => COUNTRIES.has(c.name)).length,
+    roles: [...new Set(t.groups.map((g) => g.role))].sort(),
+  };
 }), undefined, dataVersion);
 
 export async function getOverview(): Promise<Overview> {
@@ -294,6 +317,7 @@ export async function getOverview(): Promise<Overview> {
 
 const perRoleSaved = saved("perRole", async () =>
   (await q<{ role: string; n: number }>("select role, count(*)::int as n from jobs where expired_at is null group by role")).map((r) => ({ name: r.role, count: r.n })),
+  (t) => [...sumBy(t.groups, (g) => g.role, (g) => g.n)].map(([name, count]) => ({ name, count })),
 );
 /** Open jobs per field, in one pass (it used to be one full count per field). */
 export async function openPerRole(): Promise<{ name: string; count: number }[]> {
@@ -618,7 +642,7 @@ const lastmodOf = (j: Pick<Job, "postedAt" | "lastSeen" | "expiredAt">) => j.exp
 
 /** strict: fail rather than count the backup file when the database is down (the sitemap index). */
 /** Counted at most once an hour: Google asks for the sitemap index often, and the count reads the whole table. */
-const dbSitemapCount = memo(DAY_MS, saved("sitemapCount", async () => (await q<{ n: number }>(`select count(*)::int as n from jobs where ${SITEMAP_WHERE}`))[0].n), undefined, dataVersion);
+const dbSitemapCount = memo(DAY_MS, saved("sitemapCount", async () => (await q<{ n: number }>(`select count(*)::int as n from jobs where ${SITEMAP_WHERE}`))[0].n, (t) => t.inSitemap), undefined, dataVersion);
 
 export async function sitemapJobCount(strict = false): Promise<number> {
   if (strict ? hasDb() : dbOn()) {
@@ -752,6 +776,15 @@ const placeRowsSaved = saved("placeRows", async () => {
     q<PlaceRow>("select s as key, country, city, region, count(*)::int as n from jobs cross join lateral unnest(skills) s where expired_at is null group by 1, 2, 3, 4"),
   ]);
   return { roles, skills };
+}, (t) => {
+  const roles = new Map<string, PlaceRow>();
+  for (const g of t.groups) {
+    const k = [g.role, g.country, g.city, g.region ?? "\t"].join("\n");
+    const had = roles.get(k);
+    if (had) had.n += g.n;
+    else roles.set(k, { key: g.role, country: g.country, city: g.city, region: g.region, n: g.n });
+  }
+  return { roles: [...roles.values()], skills: t.skills.map((s) => ({ key: s.skill, country: s.country, city: s.city, region: s.region, n: s.n })) };
 });
 export async function placeRows(): Promise<{ roles: PlaceRow[]; skills: PlaceRow[] }> {
   if (dbOn()) {
@@ -785,6 +818,10 @@ const remoteRowsSaved = saved("remoteRows", async () => {
     q<KeyN>("select country as key, count(*)::int as n from jobs where expired_at is null and mode = 'Remote' group by 1"),
   ]);
   return { roles, skills, countries };
+}, (t) => {
+  const rows = (m: Map<string, number>) => [...m].filter(([, n]) => n > 0).map(([key, n]) => ({ key, n }));
+  const remote = t.groups.filter((g) => g.mode === "Remote");
+  return { roles: rows(sumBy(remote, (g) => g.role, (g) => g.n)), skills: rows(sumBy(t.skills, (s) => s.skill, (s) => s.remote)), countries: rows(sumBy(remote, (g) => g.country, (g) => g.n)) };
 });
 export async function remoteRows(): Promise<{ roles: { key: string; n: number }[]; skills: { key: string; n: number }[]; countries: { key: string; n: number }[] }> {
   if (dbOn()) {
@@ -850,7 +887,7 @@ const levelRowsSaved = saved("levelRows", async () => {
     ),
   );
   return parts.flat();
-});
+}, async (t) => ((await levelIndexesReady()) ? t.levels : []));
 /** Open internships and entry-level jobs per country, for /internships and /entry-level-jobs. None until the indexes exist. */
 export async function levelRows(): Promise<{ level: Level; country: string; n: number }[]> {
   if (dbOn()) {
