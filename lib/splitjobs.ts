@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Client, type ClientConfig } from "pg";
+import { KEEP_ALIVE, lostConnection } from "./db";
 
 const STATE = "split_progress";
 interface State {
@@ -34,12 +35,6 @@ const MARK = "coalesce((select value from ingest_meta where key = 'data_version'
 const STALE = "A crawl has run since the copy began, so the copy is out of date. Run the reset step, then split again.";
 const wait = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
 
-/** Errors that mean "the connection is gone or the server is too busy", not "this SQL is wrong". */
-const passing = (e: unknown) => {
-  const { code, message } = e as { code?: string; message?: string };
-  return !code ? /connect|terminat|timeout|closed|not queryable/i.test(message ?? "") : /^(08|53|57P|55P03|40|ECONN|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN)/.test(code);
-};
-
 export class Splitter {
   private c: Client | null = null;
   private log: (m: string) => void;
@@ -48,7 +43,7 @@ export class Splitter {
   }
   private async client() {
     if (this.c) return this.c;
-    const c = new Client({ connectionTimeoutMillis: 60_000, keepAlive: true, ...this.config });
+    const c = new Client({ connectionTimeoutMillis: 60_000, ...KEEP_ALIVE, ...this.config });
     c.on("error", () => (this.c = null));
     await c.connect();
     await c.query("set statement_timeout = 0");
@@ -70,7 +65,7 @@ export class Splitter {
       try {
         return await fn(await this.client());
       } catch (e) {
-        const again = passing(e) && i < 30;
+        const again = lostConnection(e) && i < 30;
         await this.close();
         if (!again) throw e;
         this.log(`${what}: ${(e as Error).message}. Trying again (${i})`);

@@ -2,7 +2,7 @@
 // jobs are saved as each source finishes, and the rest (closing removed jobs, dropping repeats,
 // the size cap, skill counts) runs as SQL inside Postgres instead of on a list held in memory.
 import type { Job } from "./types";
-import { fromRow, jobsKey, moveCountries, q, toRow, upsertJobs } from "./db";
+import { fromRow, jobsKey, lostConnection, moveCountries, q, toRow, upsertJobs } from "./db";
 import { usdYearly, type SkillDetail } from "./skills";
 
 const DAY = 86400000;
@@ -12,14 +12,19 @@ export async function startCrawl() {
   await q("truncate ingest_seen");
 }
 
-/** Run a statement again if Postgres picked it to break a deadlock with another batch being saved at the same time. */
-async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+/**
+ * Run a statement again if Postgres picked it to break a deadlock with another batch being saved at the same time, or
+ * if the connection was lost: one lost save would otherwise end the whole source (all of Germany, for example).
+ */
+async function retry<T>(fn: () => Promise<T>, tries = 3, wait = Number(process.env.DB_RETRY_WAIT_MS) || 15_000): Promise<T> {
   for (let i = 0; ; i++) {
     try {
       return await fn();
     } catch (e) {
-      if (i + 1 >= tries || !/deadlock|could not serialize/i.test(e instanceof Error ? e.message : String(e))) throw e;
-      await new Promise((r) => setTimeout(r, 200 * (i + 1)));
+      const lost = lostConnection(e) && !/deadlock|could not serialize/i.test(e instanceof Error ? e.message : String(e));
+      if (i + 1 >= (lost ? 20 : tries) || !(lost || /deadlock|could not serialize/i.test(e instanceof Error ? e.message : String(e)))) throw e;
+      if (lost) console.warn(`  Database connection lost (${e instanceof Error ? e.message : e}); trying again`);
+      await new Promise((r) => setTimeout(r, lost ? wait : 200 * (i + 1)));
     }
   }
 }
