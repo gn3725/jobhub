@@ -73,7 +73,7 @@ export function db() {
     ...dbAddress(),
     // Few connections: with a table per country each one needs about 45 MB in the database (it was 13 MB), and the
     // database has about 1 GB in all.
-    max: Number(process.env.DB_POOL_MAX) || (site ? 5 : 3),
+    max: Number(process.env.DB_POOL_MAX) || (site ? 4 : 2),
     idleTimeoutMillis: 30_000,
     ...KEEP_ALIVE,
     // A page that can't get a connection in 15 s should fail (the last good copy keeps being served) rather than hang for a minute.
