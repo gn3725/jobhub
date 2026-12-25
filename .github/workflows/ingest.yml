@@ -34,7 +34,8 @@ jobs:
     if: needs.check.outputs.run == 'true'
     runs-on: [self-hosted, jobhub]
     # Company boards are read in full now: up to 150 minutes of fetching (boardLimits.budgetMinutes), then the clean-up.
-    timeout-minutes: 200
+    # Filling empty tables on a slow database takes longer than a normal week.
+    timeout-minutes: 420
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

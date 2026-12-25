@@ -3,6 +3,8 @@ name: Split jobs by country
 #   check: only looks (version, login, size, speed, anything in the way). Changes nothing.
 #   split: runs the same check, then copies the jobs in small steps and switches at the end. If it stops, the live
 #          table is as it was, and running it again carries on. A crawl in between means reset first.
+#   empty: makes the country tables without copying jobs and switches at once. The site has no jobs until the next
+#          crawl. The old table stays as jobs_before_split.
 #   reset: throws away an unfinished copy.
 #   undo:  goes back to the single table. Only before the next crawl.
 # Shares a queue with the crawl, so the two never run together.
@@ -12,7 +14,7 @@ on:
       step:
         description: What to do
         type: choice
-        options: [check, split, reset, undo]
+        options: [check, split, empty, reset, undo]
         default: check
       go_ahead_slow:
         description: Go ahead even if the database is slow

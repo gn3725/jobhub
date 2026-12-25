@@ -81,6 +81,27 @@ test("small-step split: pauses, carries on, survives a lost connection, notices 
     assert.equal(await all(), before);
     await q(readFileSync("db/split-by-country.sql", "utf8"));
     assert.equal(mine, await shape());
+    await q(readFileSync("db/split-by-country-undo.sql", "utf8"));
+
+    // Empty tables in one go: same shape, no jobs, the old ones kept; then a crawl fills them, or undo brings them back.
+    const e = new Splitter(dbAddress(), { empty: true });
+    assert.equal(await e.run(), "done");
+    await e.close();
+    recheckJobsKey();
+    assert.equal(mine, await shape());
+    assert.equal(await count("jobs"), 0);
+    assert.equal(await count("jobs_before_split"), 1000);
+    await q(readFileSync("db/split-by-country-undo.sql", "utf8"));
+    assert.equal(await all(), before);
+    const e2 = new Splitter(dbAddress(), { empty: true });
+    await e2.run();
+    await e2.close();
+    recheckJobsKey();
+    await setupSchema(readFileSync("db/schema.sql", "utf8"));
+    await startCrawl();
+    await saveSeen(Array.from({ length: 50 }, (_, i) => job(i)), "2026-12-25T00:00:00.000Z");
+    assert.equal(await count("jobs_india"), 10);
+    await assert.rejects(q(readFileSync("db/split-by-country-undo.sql", "utf8")), /crawl has saved/);
   } finally {
     await q("drop table if exists jobs, jobs_new, jobs_before_split, ingest_seen, ingest_meta, job_counts, job_skill_counts cascade");
     await q("drop role if exists jobhub_site_test").catch(() => {});

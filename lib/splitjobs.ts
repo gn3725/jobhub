@@ -25,6 +25,8 @@ export interface SplitOptions {
   maxMinutes?: number;
   /** Seconds between tries after a lost connection. */
   retryWait?: number;
+  /** Copy no jobs: make the tables empty and switch right away. The next crawl fills them. */
+  empty?: boolean;
   /** For tests: stop after this many copy steps. */
   maxSteps?: number;
 }
@@ -130,7 +132,7 @@ export class Splitter {
         await c.query("create table jobs_new (like jobs including defaults including generated including storage) partition by list (country)");
         for (const p of parts) await c.query(p.replace(/;$/, " with (autovacuum_enabled = false)"));
         await c.query("reset role");
-        const s: State = { mark: r.mark, pages: r.pages, next: 0, rows: 0 };
+        const s: State = { mark: r.mark, pages: this.o.empty ? 0 : r.pages, next: 0, rows: 0 };
         await this.save(c, s);
         return s;
       });
