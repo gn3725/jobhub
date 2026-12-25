@@ -43,18 +43,24 @@ export function readCa(file: string | undefined, read: (f: string) => string = (
     return undefined;
   }
 }
-export function db() {
+/** Where the database is and how to talk to it safely. */
+export function dbAddress() {
   const url = cleanDbUrl(process.env.DATABASE_URL);
   if (!url) throw new Error("DATABASE_URL is not set");
-  if (pool) return pool;
   const ca = readCa(process.env.DB_SSL_CA);
   const local = /@(localhost|127\.0\.0\.1)(:|\/)/.test(url);
+  return {
+    // SSL comes from the setting below, not from ?sslmode= in the URL.
+    connectionString: url.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, ""),
+    ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
+  };
+}
+export function db() {
+  if (pool) return pool;
   const site = isWebsite();
   const statementMs = site ? Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 25_000 : 0;
   pool = new Pool({
-    // SSL comes from the settings below, not from ?sslmode= in the URL.
-    connectionString: url.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, ""),
-    ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
+    ...dbAddress(),
     // The website gets more connections: Googlebot asks for many pages at once, and with 5 they queued behind each other.
     max: Number(process.env.DB_POOL_MAX) || (site ? 12 : 5),
     idleTimeoutMillis: 30_000,
