@@ -43,6 +43,16 @@ export function readCa(file: string | undefined, read: (f: string) => string = (
     return undefined;
   }
 }
+/**
+ * Notice within about 20 seconds that a connection died silently (network blip, database restart). Without the delay
+ * Linux only starts checking after two hours, and everything waiting on that connection hangs until then.
+ */
+export const KEEP_ALIVE = { keepAlive: true, keepAliveInitialDelayMillis: 10_000 };
+/** Errors that mean "the connection is gone or the server is too busy", not "this SQL is wrong". */
+export function lostConnection(e: unknown): boolean {
+  const { code, message } = e as { code?: string; message?: string };
+  return !code ? /connect|terminat|timeout|closed|not queryable/i.test(message ?? "") : /^(08|53|57P|55P03|40|ECONN|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN)/.test(code);
+}
 /** Where the database is and how to talk to it safely. */
 export function dbAddress() {
   const url = cleanDbUrl(process.env.DATABASE_URL);
@@ -61,21 +71,25 @@ export function db() {
   const statementMs = site ? Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 25_000 : 0;
   pool = new Pool({
     ...dbAddress(),
-    // The website gets more connections: Googlebot asks for many pages at once, and with 5 they queued behind each other.
-    max: Number(process.env.DB_POOL_MAX) || (site ? 12 : 5),
+    // Few connections: with a table per country each one needs about 45 MB in the database (it was 13 MB), and the
+    // database has about 1 GB in all.
+    max: Number(process.env.DB_POOL_MAX) || (site ? 4 : 2),
     idleTimeoutMillis: 30_000,
-    // Notice a connection that died silently (network blip, RDS failover) instead of waiting on it forever.
-    keepAlive: true,
+    ...KEEP_ALIVE,
     // A page that can't get a connection in 15 s should fail (the last good copy keeps being served) rather than hang for a minute.
     connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS) || (site ? 15_000 : 60_000),
     // Website only: a page query that runs past 25 s is stopped in the database, so one runaway query can't hold
     // connections and slow every other page. The crawler and scripts (index builds) have no such limit.
     ...(statementMs > 0 ? { options: `-c statement_timeout=${statementMs}` } : {}),
     // The crawler sets this so one stuck query fails (and the run moves on) instead of freezing the whole run.
-    // The website leaves it unset: its page queries can be slow on a big table and must not fail.
-    ...(Number(process.env.DB_QUERY_TIMEOUT_MS) > 0 ? { query_timeout: Number(process.env.DB_QUERY_TIMEOUT_MS) } : {}),
+    // The website gives up a little after the database itself would have: no answer by then means the connection is
+    // dead, and it must not keep one of the few places in the pool.
+    ...(Number(process.env.DB_QUERY_TIMEOUT_MS) > 0 ? { query_timeout: Number(process.env.DB_QUERY_TIMEOUT_MS) } : site ? { query_timeout: statementMs + 10_000 } : {}),
     allowExitOnIdle: true, // let scripts (ingest, db:setup) exit as soon as they finish
   });
+  // Without these, a connection lost at the wrong moment stops the whole program. The query on it still fails as usual.
+  pool.on("error", (e) => console.error(`Database connection lost: ${e.message}`));
+  pool.on("connect", (c) => c.on("error", () => {}));
   return pool;
 }
 type Runner = (text: string, params: unknown[]) => Promise<unknown[]>;
@@ -89,12 +103,18 @@ export const q = <T = Record<string, unknown>>(text: string, params: unknown[] =
 export async function qTimed<T = Record<string, unknown>>(text: string, params: unknown[], ms: number): Promise<T[]> {
   if (runner) return (await runner(text, params)) as T[];
   const c = await db().connect();
+  let dead = false;
   try {
     await c.query(`set statement_timeout = ${Math.max(1, Math.round(ms))}`);
-    return (await c.query(text, params)).rows as T[];
+    const { rows } = await c.query(text, params);
+    await c.query("reset statement_timeout");
+    return rows as T[];
+  } catch (e) {
+    // The database said no in time: the connection is fine. Anything else: throw the connection away, not back.
+    dead = (e as { code?: string }).code !== "57014" || !(await c.query("reset statement_timeout").then(() => true, () => false));
+    throw e;
   } finally {
-    await c.query("reset statement_timeout").catch(() => {});
-    c.release();
+    c.release(dead);
   }
 }
 export const isTimeout = (e: unknown) => (e as { code?: string }).code === "57014" || /query read timeout|timeout/i.test(e instanceof Error ? e.message : "");

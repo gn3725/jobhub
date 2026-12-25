@@ -3,6 +3,11 @@ name: Save site counts
 # Run it by hand (Actions > Save site counts > Run workflow) after a deploy that needs them before Friday. Changes no jobs.
 on:
   workflow_dispatch:
+    inputs:
+      recount:
+        description: Count everything again, also totals already saved since the last crawl
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency: ingest
@@ -21,3 +26,4 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DB_QUERY_TIMEOUT_MS: "1200000"
+          RECOUNT: ${{ inputs.recount }}

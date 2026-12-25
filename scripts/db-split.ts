@@ -1,7 +1,7 @@
 /**
  * Gives every country its own jobs table, from GitHub Actions ("Split jobs by country"). split works in small steps
  * (lib/splitjobs.ts) after a read-only check, and carries on where it stopped when it is run again.
- *   DATABASE_URL=postgres://<the crawler's login>... npx tsx scripts/db-split.ts check | split | empty | reset | undo
+ *   DATABASE_URL=postgres://<the crawler's login>... npx tsx scripts/db-split.ts check | split | empty | reset | undo | single
  * empty makes the country tables without copying any jobs and switches at once; the old table stays as jobs_before_split.
  */
 import { readFileSync } from "node:fs";
@@ -18,7 +18,7 @@ const slowIsFine = process.env.GO_AHEAD_SLOW === "true";
 
 async function main() {
   const step = process.argv[2];
-  if (!["check", "split", "empty", "reset", "undo"].includes(step)) throw new Error("Say which step: check, split, empty, reset or undo.");
+  if (!["check", "split", "empty", "reset", "undo", "single"].includes(step)) throw new Error("Say which step: check, split, empty, reset, undo or single.");
   if (!hasDb()) throw new Error("Set DATABASE_URL first.");
   const splitter = new Splitter(dbAddress(), { empty: step === "empty", maxMinutes: MAX_MINUTES, log: (m) => console.log(`${new Date().toISOString().slice(11, 19)} ${m}`) });
   if (step === "reset") return void (await splitter.reset());
@@ -35,6 +35,7 @@ async function main() {
     await c.query(readFileSync(path.resolve(__dirname, "../db", file), "utf8"));
     console.log(`Done in ${Math.round((Date.now() - started) / 1000)} s`);
   };
+  if (step === "single") return void (await runFile("back-to-single-table.sql"));
   if (step === "undo") return void (await runFile("split-by-country-undo.sql"));
 
   // Everything below only reads.
@@ -48,6 +49,10 @@ async function main() {
     from pg_class c join pg_roles r on r.oid = c.relowner where c.oid = to_regclass('public.jobs')`);
   if (!s) throw new Error("There is no jobs table in this database.");
   console.log(`Postgres ${s.version}, cache ${s.cache}, login ${s.me}, jobs table owned by ${s.owner}`);
+  // A recent restart, or many busy connections, explains lost connections and slow pages.
+  const [up] = await rows("select date_trunc('second', pg_postmaster_start_time())::text as since, date_trunc('second', now())::text as now, current_setting('max_connections') as max");
+  console.log(`Database running since ${up.since} (now ${up.now}), at most ${up.max} connections. Open now:`);
+  console.table(await rows("select usename as login, state, coalesce(wait_event_type || ':' || wait_event, '') as waiting, count(*)::int as n, max(round(extract(epoch from now() - query_start)))::int as longest_secs from pg_stat_activity where backend_type = 'client backend' group by 1, 2, 3 order by n desc limit 20"));
   if (s.split) {
     console.log("The jobs table is already split by country.");
     if (step !== "check") throw new Error("Nothing to do.");

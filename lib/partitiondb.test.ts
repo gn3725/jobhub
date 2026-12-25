@@ -109,7 +109,7 @@ test("split by country: a table per country, same answers, crawl still works, un
     await q("rollback");
     assert.equal((await q<{ n: number }>("select count(*)::int as n from jobs"))[0].n, 900);
   } finally {
-    await q("drop table if exists jobs, jobs_new, jobs_before_split, job_counts, job_skill_counts cascade");
+    await q("drop table if exists jobs, jobs_new, jobs_before_split, ingest_seen, ingest_meta, job_counts, job_skill_counts cascade");
     await q("drop role if exists jobhub_site_test");
   }
 });

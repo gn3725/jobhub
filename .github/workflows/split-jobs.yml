@@ -7,6 +7,8 @@ name: Split jobs by country
 #          crawl. The old table stays as jobs_before_split.
 #   reset: throws away an unfinished copy.
 #   undo:  goes back to the single table. Only before the next crawl.
+#   single: puts the single table from before the split back in use at any time. Only renames; the country tables stay
+#          as jobs_by_country.
 # Shares a queue with the crawl, so the two never run together.
 on:
   workflow_dispatch:
@@ -14,7 +16,7 @@ on:
       step:
         description: What to do
         type: choice
-        options: [check, split, empty, reset, undo]
+        options: [check, split, empty, reset, undo, single]
         default: check
       go_ahead_slow:
         description: Go ahead even if the database is slow
