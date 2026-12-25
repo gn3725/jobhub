@@ -7,7 +7,7 @@ import { AREAS, COUNTRIES } from "./places";
 import { SKILL_TERMS } from "./normalize";
 import { memo, memoKeyed } from "./memo";
 import { isLevel, LEVEL_SQL, LEVELS, type Level } from "./level";
-import { buildCounts, savedCount, savedPlaces, sumBy, tallyJobs, type Tally } from "./counts";
+import { buildCounts, savedCount, savedPlaces, shareWithReaders, sumBy, tallyJobs, type Tally } from "./counts";
 import { cache } from "react";
 
 /** The database when it's configured; otherwise data/jobs.json (a local copy without a database). */
@@ -75,6 +75,8 @@ function saved<T>(name: string, live: () => Promise<T>, from?: (t: Tally) => T |
  */
 export async function saveSiteStats(version: string, missingOnly = false): Promise<{ saved: string[]; failed: string[] }> {
   const out = { saved: [] as string[], failed: [] as string[] };
+  // The crawl's login owns ingest_meta. Without this the website can't read the totals, and its home page fails.
+  await shareWithReaders("ingest_meta").catch((e) => console.warn(`! Could not share the saved totals: ${e instanceof Error ? e.message : e}`));
   let tally: Promise<Tally> | null = null;
   const pass = () => (tally ??= tallyJobs((m) => console.log(`  ${m}`)));
   const have = new Set(missingOnly ? (await q<{ key: string }>("select key from ingest_meta where key like 'stats:%' and value::json->>'ver' = $1", [version])).map((r) => r.key.slice(6)) : []);

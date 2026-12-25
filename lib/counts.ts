@@ -7,7 +7,7 @@ import { LEVEL_SQL, LEVELS, type Level } from "./level";
 import type { Filters } from "./store";
 
 /** Let every login that can read jobs (the website's) read a table of totals too. */
-async function shareWithReaders(table: string) {
+export async function shareWithReaders(table: string) {
   const rows = await q<{ who: string }>(
     `select distinct case when a.grantee = 0 then 'public' else quote_ident(r.rolname) end as who
      from pg_class c cross join lateral aclexplode(c.relacl) a left join pg_roles r on r.oid = a.grantee
