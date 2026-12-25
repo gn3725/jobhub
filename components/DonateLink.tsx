@@ -1,15 +1,14 @@
 import { DONATE, donateLinks } from "@/lib/donate";
 
 /**
- * A small, quiet "Support UrJobHub" link. `variant="footer"` is for the dark footer;
- * `withQr` adds the scan-to-pay code (shown on wider screens only).
+ * A small, quiet "Support UrJobHub" link. `withQr` adds the scan-to-pay code (shown on wider screens only).
  */
-export default function DonateLink({ variant = "inline", withQr = false }: { variant?: "footer" | "inline"; withQr?: boolean }) {
+export default function DonateLink({ withQr = false }: { withQr?: boolean }) {
   const links = donateLinks();
   if (!links.length) return null;
   const [main, ...rest] = links;
   const row = (
-    <p className={`donate donate-${variant}`}>
+    <p className="donate donate-inline">
       <a className="donate-btn" href={main.href} target="_blank" rel="noopener noreferrer">
         <span aria-hidden="true">♥</span> {DONATE.label}
       </a>
