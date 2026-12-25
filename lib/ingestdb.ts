@@ -208,7 +208,14 @@ export async function skillMonthFromDb(): Promise<SkillMonth> {
   return { jobs, skills, info };
 }
 
+/** The old single table kept from before the country split. It never grows, and old job links still read it. */
+const OLD_TABLE = "jobs_before_split";
+
+/** Size of this database in MB, without the old table, so that table never makes the crawl delete current jobs. */
 export async function dbSizeMb(): Promise<number> {
-  const [{ mb }] = await q<{ mb: number }>("select round(pg_database_size(current_database()) / 1048576.0)::int as mb").catch(() => [{ mb: -1 }]);
+  const [{ mb }] = await q<{ mb: number }>(
+    "select round((pg_database_size(current_database()) - coalesce(pg_total_relation_size(to_regclass($1)), 0)) / 1048576.0)::int as mb",
+    [OLD_TABLE],
+  ).catch(() => [{ mb: -1 }]);
   return mb;
 }

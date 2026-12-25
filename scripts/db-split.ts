@@ -1,12 +1,13 @@
 /**
  * Gives every country its own jobs table, from GitHub Actions ("Split jobs by country"). split works in small steps
  * (lib/splitjobs.ts) after a read-only check, and carries on where it stopped when it is run again.
- *   DATABASE_URL=postgres://<the crawler's login>... npx tsx scripts/db-split.ts check | split | empty | reset | undo | single
+ *   DATABASE_URL=postgres://<the crawler's login>... npx tsx scripts/db-split.ts check | split | empty | reset | undo | single | count-old | add-old
  * empty makes the country tables without copying any jobs and switches at once; the old table stays as jobs_before_split.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { db, dbAddress, hasDb } from "../lib/db";
+import { fillFromOldTable } from "../lib/filljobs";
 import { Splitter } from "../lib/splitjobs";
 
 /** 5 places x 100 pages (4 MB): well under a second on a healthy database. */
@@ -18,9 +19,14 @@ const slowIsFine = process.env.GO_AHEAD_SLOW === "true";
 
 async function main() {
   const step = process.argv[2];
-  if (!["check", "split", "empty", "reset", "undo", "single"].includes(step)) throw new Error("Say which step: check, split, empty, reset, undo or single.");
+  if (!["check", "split", "empty", "reset", "undo", "single", "count-old", "add-old"].includes(step)) throw new Error("Say which step: check, split, empty, reset, undo, single, count-old or add-old.");
   if (!hasDb()) throw new Error("Set DATABASE_URL first.");
   const splitter = new Splitter(dbAddress(), { empty: step === "empty", maxMinutes: MAX_MINUTES, log: (m) => console.log(`${new Date().toISOString().slice(11, 19)} ${m}`) });
+  if (step === "count-old" || step === "add-old") {
+    const r = await fillFromOldTable({ add: step === "add-old", log: (m) => console.log(`${new Date().toISOString().slice(11, 19)} ${m}`) });
+    console.log(`${r.found} old jobs ${step === "add-old" ? "were added" : "could be added. Nothing was changed"}.`);
+    return console.table(Object.entries(r.countries).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([country, jobs]) => ({ country, jobs })));
+  }
   if (step === "reset") return void (await splitter.reset());
   const c = await db().connect();
   c.on("notice", (n) => console.log(`  ${n.message}`));

@@ -302,7 +302,7 @@ async function main() {
     // Log the size so we notice before the database (AWS RDS, 20 GB, shared with other apps) fills up.
     // Past dbMaxMb, drop the oldest jobs so the database shrinks back under it on the next clean-up.
     const mb = await dbSizeMb();
-    if (mb >= 0) console.log(`• Database size: ${mb} MB`);
+    if (mb >= 0) console.log(`• Database size: ${mb} MB (without the old jobs table)`);
     const maxMb: number = cfg.dbMaxMb ?? 4000;
     if (mb > maxMb) {
       const keep = Math.floor(((p.open + p.expired) * maxMb * 0.9) / mb);

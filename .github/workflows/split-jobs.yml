@@ -9,6 +9,8 @@ name: Split jobs by country
 #   undo:  goes back to the single table. Only before the next crawl.
 #   single: puts the single table from before the split back in use at any time. Only renames; the country tables stay
 #          as jobs_by_country.
+#   count-old: counts the jobs of the old table that the last crawl missed and that are probably still open. Only reads.
+#   add-old:   adds those jobs to the country tables, in small steps. Run "Save site counts" (recount) after it.
 # Shares a queue with the crawl, so the two never run together.
 on:
   workflow_dispatch:
@@ -16,7 +18,7 @@ on:
       step:
         description: What to do
         type: choice
-        options: [check, split, empty, reset, undo, single]
+        options: [check, split, empty, reset, undo, single, count-old, add-old]
         default: check
       go_ahead_slow:
         description: Go ahead even if the database is slow
