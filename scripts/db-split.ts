@@ -48,6 +48,10 @@ async function main() {
     from pg_class c join pg_roles r on r.oid = c.relowner where c.oid = to_regclass('public.jobs')`);
   if (!s) throw new Error("There is no jobs table in this database.");
   console.log(`Postgres ${s.version}, cache ${s.cache}, login ${s.me}, jobs table owned by ${s.owner}`);
+  // A recent restart, or many busy connections, explains lost connections and slow pages.
+  const [up] = await rows("select date_trunc('second', pg_postmaster_start_time())::text as since, date_trunc('second', now())::text as now, current_setting('max_connections') as max");
+  console.log(`Database running since ${up.since} (now ${up.now}), at most ${up.max} connections. Open now:`);
+  console.table(await rows("select usename as login, state, coalesce(wait_event_type || ':' || wait_event, '') as waiting, count(*)::int as n, max(round(extract(epoch from now() - query_start)))::int as longest_secs from pg_stat_activity where backend_type = 'client backend' group by 1, 2, 3 order by n desc limit 20"));
   if (s.split) {
     console.log("The jobs table is already split by country.");
     if (step !== "check") throw new Error("Nothing to do.");
