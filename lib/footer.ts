@@ -51,9 +51,5 @@ export const GUIDES = [
 
 /** The site's own social pages. Paste a page's full https:// link to show its icon; "" hides it. */
 export const SOCIAL: Record<Network, string> = {
-  facebook: "",
-  x: "",
-  linkedin: "",
-  youtube: "",
-  instagram: "",
+  linkedin: "https://www.linkedin.com/company/urjobhub",
 };
