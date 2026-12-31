@@ -19,6 +19,8 @@ export const boardKey = (b: { kind: string; id: string }) => `${b.kind}:${["work
 export function isJunkBoard(b: { kind: string; id: string }): boolean {
   if (b.kind !== "workday" && b.kind !== "oracle") return false;
   const site = (b.id.split("/")[1] || "").toLowerCase();
+  // Companies' own trial copies of their careers site ("eabc-test.fa...") hold made-up jobs.
+  if (b.kind === "oracle" && /^[^.]*-(test|dev|stage|uat)/i.test(b.id)) return true;
   return !site || ["robots", "sitemap", "favicon", "wday", "jobs", "job"].includes(site) || /^[a-z]{2}-[a-z]{2}$/.test(site);
 }
 
