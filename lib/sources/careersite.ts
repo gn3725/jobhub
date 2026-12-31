@@ -33,7 +33,8 @@ const SITE_BUDGET_MS = 6 * 60 * 1000;
 const UA = `${BOT_NAME}/0.1 (+https://${BRAND.domain}; lists openings and links back to the original posting)`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function get(url: string): Promise<{ status: number; body: string }> {
+/** One page, as our named bot. */
+export async function get(url: string): Promise<{ status: number; body: string }> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
@@ -79,6 +80,23 @@ export function findMicrodataJobPosting(html: string): Ld | null {
     const end = after.search(new RegExp(`</${m[1]}>`, "i"));
     return name === "description" ? after.slice(0, end < 0 ? 20000 : Math.min(end, 20000)) : htmlToText(after.slice(0, end < 0 ? 500 : Math.min(end, 2000)));
   };
+  // Everything inside each element with this name, nested tags included (SmartRecruiters has one block per section).
+  const blocks = (name: string): string => {
+    const out: string[] = [];
+    for (const m of scope.matchAll(new RegExp(`<([a-z0-9]+)[^>]*\\bitemprop=["']${name}["'][^>]*>`, "gi"))) {
+      if (/^(meta|link)$/i.test(m[1])) continue;
+      const from = m.index + m[0].length;
+      const tag = new RegExp(`<(/?)${m[1]}\\b[^>]*>`, "gi");
+      tag.lastIndex = from;
+      let depth = 1, end = Math.min(scope.length, from + 20000);
+      for (let t; depth && (t = tag.exec(scope)); ) {
+        depth += t[1] ? -1 : 1;
+        if (!depth) end = Math.min(end, t.index);
+      }
+      out.push(scope.slice(from, end));
+    }
+    return out.join("\n");
+  };
   const title = prop("title");
   if (!title) return null;
   return {
@@ -86,7 +104,10 @@ export function findMicrodataJobPosting(html: string): Ld | null {
     title,
     datePosted: prop("datePosted"),
     employmentType: prop("employmentType"),
-    description: prop("description"),
+    description: blocks("description") || prop("description"),
+    responsibilities: blocks("responsibilities"),
+    qualifications: blocks("qualifications"),
+    jobBenefits: blocks("incentives") || blocks("jobBenefits"),
     jobLocationType: prop("jobLocationType"),
     jobLocation: { address: { addressLocality: prop("addressLocality"), addressRegion: prop("addressRegion"), addressCountry: prop("addressCountry") } },
   };
@@ -136,7 +157,11 @@ export function mapJobPosting(p: Ld, url: string, company: string): Job | null {
   const country = place.country === "—" ? "" : place.country;
   const city = place.city === "—" || place.city === country ? "" : place.city;
   const hybrid = /hybrid/i.test(title + " " + str(p.description).slice(0, 2000));
-  const text = htmlToText(str(p.description));
+  // Some pages split the text into named parts; give each its heading back, so the key points land under the right one.
+  const part = (h: string, v: unknown) => (str(v) ? `<h3>${h}</h3>\n${str(v)}` : "");
+  const raw = [str(p.description), part("Responsibilities", p.responsibilities), part("Qualifications", p.qualifications), part("Benefits", p.jobBenefits)].filter(Boolean).join("\n");
+  // The part about the work says more than a description that only introduces the company.
+  const text = htmlToText(str(p.responsibilities) || str(p.description));
   const posted = Date.parse(str(p.datePosted));
   const salary = p.baseSalary as Ld | undefined;
   const sv = (salary?.value ?? {}) as Ld;
@@ -156,9 +181,9 @@ export function mapJobPosting(p: Ld, url: string, company: string): Job | null {
     postedAt: new Date(Number.isFinite(posted) ? posted : Date.now()).toISOString(),
     source: `${company} careers`,
     url,
-    skills: extractSkills(text),
+    skills: extractSkills(htmlToText(raw)),
     summary: summarize(text),
-  }, [str(p.description), str(p.responsibilities), str(p.qualifications), str(p.jobBenefits)].join("\n"));
+  }, raw);
 }
 
 export async function fetchCareerSite(site: CareerSite, log: (m: string) => void = () => {}): Promise<Job[]> {

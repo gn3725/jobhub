@@ -1,0 +1,32 @@
+name: Fill job details
+# Every night (1 AM India time): open the public page of jobs whose list had no description, and save real key points for
+# them (lib/filldetails.ts). Adds and removes no jobs. To pause it: Actions > Fill job details > ... > Disable workflow.
+on:
+  schedule:
+    - cron: "30 19 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to run, in minutes
+        default: "150"
+permissions:
+  contents: read
+# Never at the same time as the weekly crawl: it waits for the crawl to finish.
+concurrency: ingest
+jobs:
+  fill:
+    runs-on: [self-hosted, jobhub]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: nice -n 15 ionice -c 2 -n 7 npm run fill-details
+        env:
+          MINUTES: ${{ inputs.minutes || '150' }}
+          NODE_OPTIONS: --max-old-space-size=1024
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DB_QUERY_TIMEOUT_MS: "1200000"

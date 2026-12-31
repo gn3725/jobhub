@@ -706,14 +706,19 @@ function dbSitemapStarts(per: number) {
  * the website gets null and lists every job as before, rather than read the whole table without the index.
  */
 const RICH_WHERE = `${RICH_SQL} and (${SITEMAP_WHERE})`;
-const savedRichStarts = saved("richStarts", async () => {
-  if (isWebsite()) return null;
-  return (
+const countRichStarts = async () =>
+  (
     await q<{ p: string | Date; id: string }>(
       `select p, id from (select posted_at as p, id, row_number() over (order by posted_at desc, id) as rn from jobs where ${RICH_WHERE}) t where (rn - 1) % ${SITEMAP_PER_FILE} = 0 order by rn`,
     )
   ).map((r) => ({ p: new Date(r.p).toISOString(), id: r.id }));
-});
+const savedRichStarts = saved("richStarts", async () => (isWebsite() ? null : countRichStarts()));
+/** After job pages were filled between crawls: list the new ones too. Returns how many sitemap files there are. */
+export async function saveRichStarts(version: string): Promise<number> {
+  const v = await countRichStarts();
+  await q("insert into ingest_meta (key, value) values ('stats:richStarts', $1) on conflict (key) do update set value = excluded.value", [JSON.stringify({ ver: version, v })]);
+  return v.length;
+}
 // "Not saved yet" is not kept, so the shorter sitemap appears soon after the crawl.
 const richStarts = memo<{ p: string; id: string }[] | null>(DAY_MS, savedRichStarts, (v) => v !== null, dataVersion);
 
