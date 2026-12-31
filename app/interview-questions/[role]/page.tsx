@@ -41,7 +41,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!r) return { title: "Not found" };
   return pageMeta({
     title: `${r.title} interview questions and answers`,
-    description: `${r.questions.length} common ${r.title} interview questions with short sample answers, prep tips and open ${r.title} jobs. Free, no sign-up.`,
+    description: `${r.questions.length} ${r.title} interview questions, from common to hard, with sample answers, prep tips and open ${r.title} jobs. Free, no sign-up.`,
     path: interviewPath(r),
     type: "article",
     keywords: [`${r.title} interview questions`, `${r.title} interview questions and answers`, `${r.title} interview preparation`, `${r.title} interview tips`, `${r.query} jobs`],
@@ -73,6 +73,7 @@ export default async function InterviewRolePage({ params }: Props) {
   const demand = skillDemand(r.skills);
   const index = guideIndex();
   const popular = POPULAR_GUIDES.map((s) => index.find((d) => d.href === `${INTERVIEW_BASE}/${s}`)).filter((d): d is NonNullable<typeof d> => !!d && d.href !== path);
+  const hard = r.questions.filter((x) => x.hard).length;
   let n = 0;
 
   const ld = [
@@ -112,6 +113,9 @@ export default async function InterviewRolePage({ params }: Props) {
                 <a key={g.kind} className="chip" href={`#${g.kind.toLowerCase()}`}>{g.label} · {g.items.length}</a>
               ))}
             </nav>
+            {hard > 0 && (
+              <p className="iq-src">{r.questions.length} questions, {hard} of them marked “Harder question”. Those answers are examples of how a strong candidate might talk. Keep the shape, but tell your own real story.</p>
+            )}
             {groups.map((g) => (
               <div key={g.kind} id={g.kind.toLowerCase()} className="iq-group">
                 <h2 className="browse-h">{g.label}</h2>
@@ -122,7 +126,8 @@ export default async function InterviewRolePage({ params }: Props) {
                       <li key={x.q} className="iq-item">
                         <h3><span className="iq-n" aria-hidden="true">{n}</span>{x.q}</h3>
                         {x.reported && <span className="iq-real">Asked in real interviews</span>}
-                        <p><b>{x.reported ? "How you could answer: " : "Sample answer: "}</b>{x.a}</p>
+                        {x.hard && <span className="iq-hard">Harder question</span>}
+                        <p><b>{x.reported || x.hard ? "How you could answer: " : "Sample answer: "}</b>{x.a}</p>
                       </li>
                     );
                   })}

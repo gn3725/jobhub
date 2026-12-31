@@ -7,8 +7,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import stats from "@/data/skill-stats.json";
 import { skillReport, skillSlug, trends, type SkillStats } from "@/lib/skills";
-import { skillGuide } from "@/lib/skillguides";
-import { SkillIntro, SkillPath, SkillQuestions, SkillRoleGuides } from "@/components/SkillGuide";
+import { hardQuestions, skillGuide, skillTools } from "@/lib/skillguides";
+import { SkillIntro, SkillPath, SkillQuestions, SkillRoleGuides, SkillTools } from "@/components/SkillGuide";
 import { growthLabel, monthName, pct, usd } from "@/lib/skillfmt";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -27,12 +27,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!r) return { title: "Skill not found" };
   const g = skillGuide(r.name);
   return pageMeta({
-    title: g ? `${r.name}: what it is, how to learn it, interview questions` : `${r.name} jobs and demand, ${monthName(r.month)}`,
+    title: g ? `${r.name}: tools, how to learn it, interview questions` : `${r.name} jobs and demand, ${monthName(r.month)}`,
     description: g
-      ? `What ${r.name} is used for, a step-by-step learning path, ${g.qa.length} interview questions with answers, and who is hiring in ${r.jobs.toLocaleString("en")} open jobs.`
+      ? `What ${r.name} is, tools like ${skillTools(r.name).slice(0, 2).map((t) => t[0]).join(" and ")}, a learning path, ${g.qa.length + hardQuestions(r.name).length} interview questions with answers, and who is hiring in ${r.jobs.toLocaleString("en")} open jobs.`
       : `${r.name} is asked for in ${r.jobs.toLocaleString("en")} open jobs (${pct(r.share)}). See who is hiring, where, typical pay and free places to learn ${r.name}.`,
     path: `/skills/${skillSlug(r.name)}`,
-    keywords: [r.name, `${r.name} jobs`, `learn ${r.name}`, `${r.name} salary`, `${r.name} course free`, ...(g ? [`what is ${r.name}`, `${r.name} interview questions`, `${r.name} for beginners`] : [])],
+    keywords: [r.name, `${r.name} jobs`, `learn ${r.name}`, `${r.name} salary`, `${r.name} course free`, ...(g ? [`what is ${r.name}`, `${r.name} tools`, `${r.name} interview questions`, `${r.name} for beginners`] : [])],
   });
 }
 
@@ -50,6 +50,8 @@ export default async function SkillPage({ params }: Props) {
   if (!r) notFound();
   const d = r.detail;
   const g = skillGuide(r.name);
+  const tools = skillTools(r.name);
+  const hard = hardQuestions(r.name);
   // Skills without their own tagline get a generic one in lib/skills.ts; say what the page holds instead.
   const tagline = g && r.blurb.startsWith("Asked for in") ? `What ${r.name} is, how to learn it, what interviewers ask and who is hiring for it.` : r.blurb;
   const path = `/skills/${skillSlug(r.name)}`;
@@ -95,15 +97,17 @@ export default async function SkillPage({ params }: Props) {
         {g && (
           <nav className="chips" aria-label="Jump to a section">
             <a className="chip" href="#what-is-it">What is it?</a>
+            {tools.length > 0 && <a className="chip" href="#tools">Tools · {tools.length}</a>}
             <a className="chip" href="#hiring">Who&apos;s hiring</a>
             <a className="chip" href="#how-to-learn">How to learn it</a>
-            <a className="chip" href="#interview-questions">Interview questions · {g.qa.length}</a>
+            <a className="chip" href="#interview-questions">Interview questions · {g.qa.length + hard.length}</a>
           </nav>
         )}
 
         <div className="skd-grid">
           <div className="skd-main">
             {g && <SkillIntro name={r.name} guide={g} />}
+            {tools.length > 0 && <SkillTools name={r.name} tools={tools} />}
             <span id="hiring" className="sg-anchor" />
             {r.history.length > 1 && (
               <div className="panel">
@@ -160,6 +164,13 @@ export default async function SkillPage({ params }: Props) {
                 <div id="interview-questions" className="sg-qa">
                   <h2 className="browse-h">{r.name} interview questions and answers</h2>
                   <SkillQuestions qa={g.qa} />
+                  {hard.length > 0 && (
+                    <>
+                      <h3 className="sg-more">Harder {r.name} questions</h3>
+                      <p className="iq-src">Interviewers ask these to see if you have really done the work. The answers are examples of how a strong candidate might talk. Keep the shape, but tell your own real story.</p>
+                      <SkillQuestions qa={hard} from={g.qa.length} label="How you could answer" />
+                    </>
+                  )}
                   <SkillRoleGuides name={r.name} />
                 </div>
               </>
@@ -182,7 +193,7 @@ export default async function SkillPage({ params }: Props) {
       </div>
     </section>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd([{ name: "Trending skills", path: "/skills" }, { name: r.name, path }])) }} />
-    {g && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(faqLd(`${r.name} interview questions and answers`, path, [[`What is ${r.name}?`, g.what], ...g.qa])) }} />}
+    {g && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(faqLd(`${r.name} interview questions and answers`, path, [[`What is ${r.name}?`, g.what], ...(tools.length ? [[`Which ${r.name} tools are popular?`, `${tools.map(([t, u]) => `${t}: ${u}`).join("; ")}.`] as [string, string]] : []), ...g.qa, ...hard])) }} />}
     <div className="wrap"><AdSlot slot={AD_SLOTS.article} /></div>
     </>
   );
