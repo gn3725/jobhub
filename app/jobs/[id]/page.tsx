@@ -14,6 +14,7 @@ import { breadcrumbLd, countryPath, HEADINGS, jobPostingLd, ldJson, rolePath } f
 import { AD_SLOTS } from "@/lib/site";
 import { pageMeta } from "@/lib/meta";
 import { cleanSummary, jobDescription, jobTitle } from "@/lib/jobmeta";
+import { isRichJob } from "@/lib/quality";
 import AdSlot from "@/components/AdSlot";
 import ShareButtons from "@/components/ShareButtons";
 import { shareText } from "@/lib/share";
@@ -44,8 +45,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     type: "article",
     ownImage: true,
     keywords: [job.title, `${job.title} jobs`, job.company, `${job.company} careers`, `${job.role} jobs`, ...(job.country && job.country !== "—" ? [`jobs in ${job.country}`] : []), ...(job.mode === "Remote" ? ["remote"] : []), ...job.skills.slice(0, 6)],
-    // Closed jobs stay readable but drop out of search results.
-    noindex: !!job.expiredAt,
+    // Closed jobs, and jobs whose source gives no description, stay readable but out of search results.
+    noindex: !!job.expiredAt || !isRichJob(job),
   });
 }
 
@@ -72,6 +73,8 @@ export default async function JobPage({ params }: Props) {
 
   const path = `/jobs/${encodeURIComponent(job.id)}`;
   const share = shareText({ title: job.title, company: job.company, mode: job.mode, place: where(job) });
+  // No ads on closed jobs or on pages with only a line of text (AdSense policy).
+  const ads = !job.expiredAt && isRichJob(job);
   const about = cleanSummary(job.summary, job.company);
   return (
     <>
@@ -134,7 +137,7 @@ export default async function JobPage({ params }: Props) {
                 </>
               )}
             </article>
-            {!job.expiredAt && <AdSlot slot={AD_SLOTS.article} />}
+            {ads && <AdSlot slot={AD_SLOTS.article} />}
             {similar.length > 0 && (
               <>
                 <h2 className="sec-title">Similar openings</h2>
@@ -180,7 +183,7 @@ export default async function JobPage({ params }: Props) {
               <span>Upload it and get a clean new design in a minute. Free, no sign-up.</span>
               <Link href="/resume">Open resume builder →</Link>
             </div>
-            {!job.expiredAt && <AdSlot slot={AD_SLOTS.side} format="rectangle" className="ad-side" />}
+            {ads && <AdSlot slot={AD_SLOTS.side} format="rectangle" className="ad-side" />}
           </aside>
         </div>
       </section>

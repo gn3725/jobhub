@@ -45,3 +45,19 @@ test("findPay spots salary ranges, not years or counts", () => {
   assert.equal(findPay("CTC ₹12 - 18 LPA"), "₹12 - 18 LPA");
   assert.equal(findPay("Founded 2010 - 2015, 50 to 100 people"), null);
 });
+
+test("a long text without line breaks still gives key points, without recruiter contacts", () => {
+  const intro = "We run a large network of yards and offices and help customers every day with care and good service. ".repeat(6);
+  const d = extractDetails(
+    `${intro}What You'll Do Process vehicles as they enter the yard. Check documents and record any damage found. Required Skills & Experience: Two years of dispatch experience. A valid driver's license. Benefits Summary: · Medical and dental cover · Paid holidays Apply today by writing to jane@example.com.`,
+  );
+  assert.deepEqual(d.map((s) => s.kind), ["Responsibilities", "Requirements", "Benefits"]);
+  assert.deepEqual(d[0].items, ["Process vehicles as they enter the yard.", "Check documents and record any damage found."]);
+  assert.ok(!JSON.stringify(d).includes("@"));
+});
+
+test("German headings, lists without bullets, and nothing after the closing line", () => {
+  const d = extractDetails("Über uns\nDeine Rolle\nDu planst Touren.\nDu lieferst Proben aus.\nDu hilfst im Lager.\nWas du mitbringst\nFührerschein Klasse B.\nFreude am Fahren.\nGute Deutschkenntnisse.\nKlingt das nach dir?\nErika Muster");
+  assert.deepEqual(d.map((s) => [s.kind, s.items.length]), [["Responsibilities", 3], ["Requirements", 3]]);
+  assert.ok(!JSON.stringify(d).includes("Erika"));
+});

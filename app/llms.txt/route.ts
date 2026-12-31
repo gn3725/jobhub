@@ -1,7 +1,6 @@
 // llms.txt: a plain summary of the site for AI assistants and LLM crawlers (https://llmstxt.org).
 import stats from "@/data/skill-stats.json";
-import { getOverview, searchJobs, sitemapJobCount } from "@/lib/store";
-import { JOBS_PER_FILE } from "@/lib/sitemap";
+import { getOverview, searchJobs, sitemapFileCount } from "@/lib/store";
 import { countryCounts, roleCounts, roleTitle } from "@/lib/browse";
 import { skillSlug, trends, type SkillStats } from "@/lib/skills";
 import { abs, SITE_DESCRIPTION } from "@/lib/site";
@@ -14,9 +13,8 @@ import { INTERVIEW_BASE, INTERVIEW_COUNTRIES_PATH, INTERVIEW_ROLES, interviewPat
 export const revalidate = 3600;
 
 export async function GET() {
-  const [o, roles, countries, latest, jobCount, ix] = await Promise.all([getOverview(), roleCounts(), countryCounts(), searchJobs({ limit: 40 }), sitemapJobCount(), landingIndex()]);
+  const [o, roles, countries, latest, jobFiles, ix] = await Promise.all([getOverview(), roleCounts(), countryCounts(), searchJobs({ limit: 40 }), sitemapFileCount(), landingIndex()]);
   const landing = indexablePages(ix).length;
-  const jobFiles = Math.max(1, Math.ceil(jobCount / JOBS_PER_FILE));
   const skills = trends(stats as unknown as SkillStats).rows.slice(0, 25);
   const n = (x: number) => x.toLocaleString("en");
   const text = `# ${BRAND.name}
@@ -35,6 +33,7 @@ When citing a job, link to its page on ${BRAND.name} and tell the reader to appl
 - [Internships](${abs("/internships")}) and [fresher / entry-level jobs](${abs("/entry-level-jobs")}), worldwide and per country, e.g. ${abs("/entry-level-jobs/in-india")}
 - [RSS feed of new jobs](${abs("/rss.xml")}): takes the same filters as search, e.g. ${abs("/rss.xml?mode=Remote&skill=Python")}
 - [Trending skills](${abs("/skills")}): skills employers ask for most this month; each skill page explains what it is, popular tools, how to learn it and interview questions with answers, from common to hard
+- [Job market report](${abs("/job-market")}): which countries, fields and skills have the most open jobs, how many are remote or entry-level, and the pay employers list
 - [Free resume builder](${abs("/resume")}): upload a resume and get a new design as a PDF; runs in the browser
 - [Interview questions](${abs(INTERVIEW_BASE)}): common interview questions with short sample answers for ${INTERVIEW_ROLES.length} roles, e.g. ${abs(interviewPath(INTERVIEW_ROLES[0]))}, and [how interviews work by country](${abs(INTERVIEW_COUNTRIES_PATH)})
 
@@ -48,7 +47,7 @@ ${countries.slice(0, 40).map((c) => `- [${c.name}](${abs(countryPath(c.name))}):
 
 ## Jobs by city
 
-Cities, and fields or skills in a country or city, with at least 5 openings each have their own page, e.g. ${abs("/jobs/skill/python/in/india/bengaluru")} or ${abs("/jobs/role/engineering/in/united-kingdom/london")}. All ${n(landing)} of them are listed in ${abs("/sitemaps/landing.xml")}.
+Cities, and fields or skills in a country or city, with enough openings each have their own page, e.g. ${abs("/jobs/skill/python/in/india/bengaluru")} or ${abs("/jobs/role/engineering/in/united-kingdom/london")}. The ${n(landing)} biggest are listed in ${abs("/sitemaps/landing.xml")}.
 
 ${topCities(ix, undefined, 30).map((c) => `- [${c.name}](${abs(c.href)}): ${n(c.count)} open`).join("\n")}
 
@@ -64,8 +63,8 @@ ${latest.jobs.map((j) => `- [${j.title} at ${j.company}](${abs(`/jobs/${encodeUR
 
 - [Sitemap index](${abs("/sitemap.xml")}): every page on the site
 - [City, field and skill pages](${abs("/sitemaps/landing.xml")}): ${n(landing)} pages, biggest first
-- Every open job page, ${n(jobCount)} in all, newest first: ${Array.from({ length: jobFiles }, (_, i) => `[jobs ${i * JOBS_PER_FILE + 1}–${Math.min((i + 1) * JOBS_PER_FILE, jobCount)}](${abs(`/sitemaps/jobs-${i}.xml`)})`).join(", ")}
-- [Contact us](${abs("/contact")}), [Privacy Policy](${abs("/privacy")}), [Terms and Conditions](${abs("/terms")})
+- Job pages with a full summary, newest first: ${Array.from({ length: jobFiles }, (_, i) => `[jobs ${i + 1}](${abs(`/sitemaps/jobs-${i}.xml`)})`).join(", ")}
+- [About ${BRAND.name}](${abs("/about")}), [Contact us](${abs("/contact")}), [Privacy Policy](${abs("/privacy")}), [Terms and Conditions](${abs("/terms")})
 `;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }

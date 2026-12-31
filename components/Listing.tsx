@@ -4,6 +4,7 @@ import JobCard from "./JobCard";
 import AdSlot from "./AdSlot";
 import type { LiteJob } from "@/lib/lite";
 import { AD_SLOTS } from "@/lib/site";
+import { MIN_INDEX_JOBS } from "@/lib/landing";
 import { breadcrumbLd, ldJson } from "@/lib/seo";
 import { feedPath, feedTitle, type FeedFilters } from "@/lib/rss";
 
@@ -63,7 +64,7 @@ export default function Listing({ title, intro, crumbs, jobs, total, filterHref,
               </a>
             )}
           </div>
-          <AdSlot slot={AD_SLOTS.feed} />
+          {total >= MIN_INDEX_JOBS && <AdSlot slot={AD_SLOTS.feed} />}
           {extra}
           {related.map((r) =>
             r.links.length ? (

@@ -1,7 +1,7 @@
 // Sitemap pieces: one index at /sitemap.xml pointing at /sitemaps/pages.xml, /sitemaps/landing.xml and /sitemaps/jobs-N.xml.
 import stats from "@/data/skill-stats.json";
 import { skillSlug, trends, type SkillStats } from "./skills";
-import { getOverview, SITEMAP_PER_FILE, sitemapJobCount, sitemapJobs } from "./store";
+import { getOverview, sitemapFile, sitemapFileCount } from "./store";
 import { countryCounts, roleCounts } from "./browse";
 import { abs } from "./site";
 import { countryPath, rolePath } from "./seo";
@@ -9,10 +9,8 @@ import { indexablePages, landingIndex } from "./landing";
 import { remoteIndex, remoteIndexable, remotePath } from "./remote";
 import { levelIndex, levelIndexable } from "./levelpages";
 import { levelPath } from "./level";
+import { REPORT_PATH } from "./report";
 import { INTERVIEW_BASE, INTERVIEW_COUNTRIES_PATH, INTERVIEW_ROLES, interviewPath } from "./interview";
-
-/** Jobs per sitemap file (the limit is 50,000; smaller files are quicker to build and fetch). */
-export const JOBS_PER_FILE = SITEMAP_PER_FILE;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 type Entry = { loc: string; lastmod?: string; changefreq?: string; priority?: number };
@@ -35,8 +33,7 @@ async function lastCrawl(): Promise<string> {
 }
 
 export async function sitemapIndex(): Promise<string> {
-  const [count, now] = await Promise.all([sitemapJobCount(true), lastCrawl()]);
-  const files = Math.max(1, Math.ceil(count / JOBS_PER_FILE));
+  const [files, now] = await Promise.all([sitemapFileCount(), lastCrawl()]);
   const locs = [abs("/sitemaps/pages.xml"), abs("/sitemaps/landing.xml"), ...Array.from({ length: files }, (_, i) => abs(`/sitemaps/jobs-${i}.xml`))];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${locs.map((l) => `<sitemap><loc>${esc(l)}</loc><lastmod>${now}</lastmod></sitemap>`).join("\n")}\n</sitemapindex>\n`;
 }
@@ -57,6 +54,8 @@ export async function pagesSitemap(): Promise<string> {
     { loc: abs(INTERVIEW_BASE), changefreq: "monthly", priority: 0.7 },
     { loc: abs(INTERVIEW_COUNTRIES_PATH), changefreq: "monthly", priority: 0.6 },
     ...INTERVIEW_ROLES.map((r) => ({ loc: abs(interviewPath(r)), changefreq: "monthly", priority: 0.6 })),
+    { loc: abs(REPORT_PATH), lastmod: today, changefreq: "weekly", priority: 0.7 },
+    { loc: abs("/about"), changefreq: "yearly", priority: 0.4 },
     { loc: abs("/contact"), changefreq: "yearly", priority: 0.3 },
     { loc: abs("/privacy"), changefreq: "yearly", priority: 0.2 },
     { loc: abs("/terms"), changefreq: "yearly", priority: 0.2 },
@@ -76,6 +75,6 @@ export async function landingSitemap(): Promise<string> {
 }
 
 export async function jobsSitemap(n: number): Promise<string> {
-  const jobs = await sitemapJobs(n * JOBS_PER_FILE, JOBS_PER_FILE);
+  const jobs = await sitemapFile(n);
   return urlset(jobs.map((j) => ({ loc: abs(`/jobs/${encodeURIComponent(j.id)}`), lastmod: j.lastmod })));
 }

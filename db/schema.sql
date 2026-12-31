@@ -32,6 +32,9 @@ create index if not exists jobs_dkey on jobs (dkey);
 -- Sitemap files page through jobs by date; the extra columns let Postgres answer from the index alone.
 create index if not exists jobs_posted_id on jobs (posted_at desc, id) include (expired_at, last_seen);
 
+-- Job pages with a real description, for the sitemaps. The condition must match RICH_SQL in lib/quality.ts exactly.
+create index if not exists jobs_rich_posted on jobs (posted_at desc, id) include (expired_at, last_seen) where length(summary) + coalesce(length(details::text), 0) >= 700;
+
 -- Ids seen in the current crawl. The crawl saves jobs as each source finishes instead of holding them all in
 -- memory, then marks jobs missing from this list as expired. Unlogged: it is rebuilt every run.
 create unlogged table if not exists ingest_seen (id text primary key);

@@ -14,7 +14,7 @@ import { SkillBrief } from "./SkillGuide";
 import { remoteFor, remoteHeading, remoteIndex, remotePath } from "@/lib/remote";
 import {
   boardHref, byRegion, byWhat, byWhere, countOf, facetDescription, facetFaq, facetFilters, facetHeading, facetPath, facetTitle, facetWhat, facetWhere,
-  facetWhereLong, landingIndex, MIN_LANDING_JOBS, placeAt, regionOfCity, regionWord, skillFromSlug, topCities, topRegions, type Facet, type LinkRow,
+  facetWhereLong, landingIndex, MIN_INDEX_JOBS, MIN_LANDING_JOBS, placeAt, regionOfCity, regionWord, skillFromSlug, topCities, topRegions, type Facet, type LinkRow,
 } from "@/lib/landing";
 
 /** Turn URL slugs into a facet, or undefined when any part is unknown. */
@@ -63,7 +63,7 @@ export async function landingMetadata(f: Facet | undefined): Promise<Metadata> {
     description: facetDescription(f, count, stats),
     path: facetPath(f),
     keywords,
-    noindex: count < MIN_LANDING_JOBS,
+    noindex: count < MIN_INDEX_JOBS,
   });
 }
 
@@ -150,7 +150,7 @@ export default async function Landing({ facet: f }: { facet: Facet | undefined }
     });
 
   const intro = [
-    `${total.toLocaleString("en")} open ${what ? `${what} ` : ""}${total === 1 ? "job" : "jobs"}${where ? ` in ${facetWhereLong(f)}` : " worldwide"}, updated every day.`,
+    `${total.toLocaleString("en")} open ${what ? `${what} ` : ""}${total === 1 ? "job" : "jobs"}${where ? ` in ${facetWhereLong(f)}` : " worldwide"}, updated every week.`,
     stats.companies.length ? `${stats.companies.slice(0, 3).map((c) => c.name).join(", ")} ${stats.companies.length > 1 ? "are" : "is"} hiring the most.` : "",
     "Each one links to the employer's posting, so you apply directly.",
   ].filter(Boolean).join(" ");

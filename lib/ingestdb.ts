@@ -43,8 +43,11 @@ export async function saveSeen(jobs: Job[], now: string) {
   if (!list.length) return;
   const cols = Object.keys(toRow(list[0]));
   const keep = new Set(["id", "first_seen", "posted_at"]);
+  // Lists without descriptions would wipe what lib/filldetails.ts read from the job's own page since the last crawl.
+  const FILLED = new Set(["details", "summary", "skills", "pay"]);
+  const filled = "excluded.details is null and jobs.details is not null and jobs.title = excluded.title";
   const set = [
-    ...cols.filter((c) => !keep.has(c)).map((c) => `${c} = excluded.${c}`),
+    ...cols.filter((c) => !keep.has(c)).map((c) => `${c} = ${FILLED.has(c) ? `case when ${filled} then jobs.${c} else excluded.${c} end` : `excluded.${c}`}`),
     "first_seen = coalesce(jobs.first_seen, jobs.last_seen, excluded.first_seen)",
     "posted_at = least(jobs.posted_at, excluded.posted_at)",
   ].join(", ");

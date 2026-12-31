@@ -82,6 +82,7 @@ export default async function Home() {
             </>
           )}
           <p className="note"><Link href="/jobs">Browse every country, city, field and skill →</Link></p>
+          <p className="note"><Link href="/job-market">Job market report: where the jobs are, what is remote and which skills pay most →</Link></p>
         </div>
       </section>
     </>

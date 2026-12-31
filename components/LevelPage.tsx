@@ -7,7 +7,7 @@ import { facetStats, searchJobs, type Filters } from "@/lib/store";
 import { monthYear, pageMeta } from "@/lib/meta";
 import { abs } from "@/lib/site";
 import { countryPath } from "@/lib/seo";
-import { MIN_LANDING_JOBS } from "@/lib/landing";
+import { MIN_INDEX_JOBS } from "@/lib/landing";
 import { LEVEL_BASE, levelDescription, levelHeading, levelKeywords, levelPath, levelTitle, theCountry, type Level, type LevelPage as Page } from "@/lib/level";
 import { levelFind, levelIndex, levelLinks } from "@/lib/levelpages";
 
@@ -23,7 +23,7 @@ export async function levelMetadata(level: Level, slug = ""): Promise<Metadata> 
     description: levelDescription(level, page.count, stats.companies.map((c) => c.name), page.country),
     path: levelPath(page),
     keywords: [levelHeading(level, page.country), ...levelKeywords(level, page.country)],
-    noindex: page.count < MIN_LANDING_JOBS,
+    noindex: page.count < MIN_INDEX_JOBS,
   });
 }
 

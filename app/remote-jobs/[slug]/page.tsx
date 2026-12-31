@@ -8,7 +8,7 @@ import { monthYear, pageMeta } from "@/lib/meta";
 import { abs } from "@/lib/site";
 import { countryPath, rolePath } from "@/lib/seo";
 import { skillSlug } from "@/lib/skills";
-import { facetPath, MIN_LANDING_JOBS } from "@/lib/landing";
+import { facetPath, MIN_INDEX_JOBS } from "@/lib/landing";
 import { theCountry, REMOTE_BASE, remoteDescription, remoteFind, remoteHeading, remoteIndex, remoteLinks, remotePath, remoteTitle, type RemotePage } from "@/lib/remote";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -39,7 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: remoteDescription(page, page.count, stats.companies.map((c) => c.name)),
     path: remotePath(page),
     keywords: [remoteHeading(page), ...keywordsOf(page)],
-    noindex: page.count < MIN_LANDING_JOBS,
+    noindex: page.count < MIN_INDEX_JOBS,
   });
 }
 

@@ -58,10 +58,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Archivo:wght@500;700;800;900&family=Inter:wght@400;500;600;700&display=swap"
         />
-        {ADSENSE_CLIENT && (
-          // Google AdSense. Loads only when NEXT_PUBLIC_ADSENSE_CLIENT is set; units are placed by <AdSlot>, and Auto ads can be turned on in AdSense.
-          <script async src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`} crossOrigin="anonymous" />
-        )}
       </head>
       <body>
         {GTM_ID && (
