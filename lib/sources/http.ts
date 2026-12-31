@@ -14,6 +14,7 @@ const GATES: [RegExp, number][] = [
   [/\.recruitee\.com$/i, 4],
   [/\.oraclecloud\.com$/i, 4],
   [/^api\.rippling\.com$/i, 3],
+  [/\.keka\.com$/i, 3],
 ];
 /** The shortest time between two requests to a place, in ms. */
 const PACE: Record<string, number> = { [/^apply\.workable\.com$/i.source]: 700 };

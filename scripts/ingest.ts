@@ -36,13 +36,14 @@ import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
 import { fetchGetOnBoard, fetchWorkingNomads } from "../lib/sources/morefeeds";
 import { DEVIT_SITES, countCall, fetchDevIT, fetchIndianApi, indianApiDue, type ApiUsage, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
 import { isPartial, fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
-import { fetchOracle, fetchRippling } from "../lib/sources/bigats";
+import { fetchKeka, fetchOracle, fetchRippling } from "../lib/sources/bigats";
 import { discoveredBoards } from "../lib/sources/discover";
 import { addSkillMonth, recordSkillStats } from "../lib/skills";
 import { refreshSkills } from "../lib/normalize";
 import { saveSiteStats } from "../lib/store";
 import { addDiscovered, boardKey, cleanRegistry, pickBatch, recordResults, serializeBoards, type BoardEntry } from "../lib/boards";
 import { fetchJobTech } from "../lib/sources/jobtech";
+import { fetchEures } from "../lib/sources/eures";
 import { fetchArbeitsagentur } from "../lib/sources/arbeitsagentur";
 
 const root = path.resolve(__dirname, "..");
@@ -110,6 +111,7 @@ const BOARD_FETCH: Record<BoardKind, (id: string, company?: string, max?: number
   workday: (id, c, max) => fetchWorkday(id, c, max),
   oracle: (id, c, max) => fetchOracle(id, c, max),
   rippling: (id, c) => fetchRippling(id, c),
+  keka: (id, c) => fetchKeka(id, c),
 };
 
 /** A hash of the code that tidies places and skills: when it changes, jobs saved earlier are tidied again. */
@@ -154,7 +156,7 @@ async function main() {
   // 1. Portals, feeds and big-company career sites.
   const tasks: Promise<Outcome>[] = [];
   // A portal that stops answering is given up on after portalTimeoutMinutes instead of holding up the run.
-  const portalMs = (cfg.boardLimits?.portalTimeoutMinutes ?? 120) * 60000;
+  const portalMs = (cfg.boardLimits?.portalTimeoutMinutes ?? 160) * 60000;
   const go = (source: string, fn: (emit: Sink) => Promise<Batch> | AsyncIterable<Job[]>) =>
     tasks.push(withTimeout(run(source, fn, sink), portalMs, source).catch((e): Outcome => {
       const error = e instanceof Error ? e.message : String(e);
@@ -180,6 +182,10 @@ async function main() {
       await fetchArbeitsagentur(emit, { days: Math.min(maxAgeDays, ba.days ?? 60), maxJobs: ba.maxJobs, parallel: ba.parallel ?? 3, deadline: t0 + (ba.budgetMinutes ?? 150) * 60000, log: (m) => console.log(`  ${m}`) });
       return [];
     });
+  }
+  if (portals.eures) {
+    const eu = cfg.eures ?? {};
+    go("EURES", () => fetchEures({ countries: eu.countries ?? [], deadline: t0 + (eu.budgetMinutes ?? 140) * 60000, log: (m) => console.log(`  ${m}`) }));
   }
   if (portals.jobtech) go("Arbetsförmedlingen", () => fetchJobTech(Math.min(maxAgeDays, cfg.jobtechDays ?? 60)));
   // IndianAPI's free plan allows 10 calls a month: call at most 8 times, 3+ days apart, and record every call.

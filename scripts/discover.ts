@@ -20,7 +20,11 @@ import { UA } from "../lib/sources/http";
 
 const root = path.resolve(__dirname, "..");
 const INDEX = "https://index.commoncrawl.org";
+// Newest additions first: the run stops at its time budget. Keka is mostly India; Oracle is common in the Gulf, India and South East Asia.
 const PATTERNS = [
+  "*.keka.com",
+  "*.oraclecloud.com",
+  "ats.rippling.com/*",
   "boards.greenhouse.io/*",
   "job-boards.greenhouse.io/*",
   "jobs.lever.co/*",
@@ -38,6 +42,8 @@ const PATTERNS = [
   "*.pinpointhq.com",
   "*.myworkdayjobs.com",
 ];
+/** Only these addresses are job boards on a host that serves much else. */
+const ONLY: Record<string, string> = { "*.oraclecloud.com": ".*hcmUI/CandidateExperience.*", "*.keka.com": ".*/careers.*" };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function get(url: string, tries = 5): Promise<string> {
@@ -70,7 +76,7 @@ async function main() {
 
   outer: for (const c of colls) {
     for (const pattern of PATTERNS) {
-      const base = `${c["cdx-api"]}?url=${encodeURIComponent(pattern)}&output=json&fl=url&filter=status:200`;
+      const base = `${c["cdx-api"]}?url=${encodeURIComponent(pattern)}&output=json&fl=url&filter=status:200${ONLY[pattern] ? `&filter=${encodeURIComponent(`~url:${ONLY[pattern]}`)}` : ""}`;
       let pages = 0;
       try {
         pages = (JSON.parse((await get(`${base}&showNumPages=true`)) || '{"pages":0}') as { pages: number }).pages;

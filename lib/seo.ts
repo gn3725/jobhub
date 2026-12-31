@@ -96,7 +96,8 @@ export function jobPostingLd(job: Job) {
     ...(job.expiredAt ? { validThrough: job.expiredAt } : {}),
     ...(type ? { employmentType: type } : {}),
     ...(baseSalary(job.pay) ? { baseSalary: baseSalary(job.pay) } : {}),
-    hiringOrganization: { "@type": "Organization", name: job.company },
+    // Google asks for the word "confidential" when the employer is not named.
+    hiringOrganization: { "@type": "Organization", name: job.company === "Confidential employer" ? "confidential" : job.company },
     ...(job.mode === "Remote"
       ? { jobLocationType: "TELECOMMUTE", ...(known ? { applicantLocationRequirements: place(job.country) } : {}) }
       : { jobLocation: { "@type": "Place", address } }),
