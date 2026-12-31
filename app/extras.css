@@ -150,7 +150,8 @@
 .iq-demand .bar i{display:block;height:100%;border-radius:999px;background:var(--grad)}
 @media(max-width:600px){.gs-row .search-btn span{display:none}.gs-row .search-btn{padding:0 16px}}
 .iq-real{display:inline-block;margin:0 0 8px 40px;padding:3px 10px;border-radius:999px;background:var(--panel);color:var(--accink,#2343B8);font-size:12px;font-weight:800}
-@media(max-width:600px){.iq-real{margin-left:0}}
+.iq-hard{display:inline-block;margin:0 0 8px 40px;padding:3px 10px;border-radius:999px;border:1px solid var(--line,#dfe7f5);color:var(--ink,#0b1a3a);font-size:12px;font-weight:800}
+@media(max-width:600px){.iq-real,.iq-hard{margin-left:0}}
 .iq-src{margin:0 0 28px;font-size:13px;color:var(--muted,#4b5a78)}
 .feed-link{display:inline-flex;align-items:center;gap:6px}.feed-link::before{content:"";width:8px;height:8px;border-radius:50%;background:#f26522}
 /* Learning content on skill pages */
@@ -168,3 +169,8 @@
 .sg-qa .iq-list{margin-bottom:20px}
 .sg-brief{margin:0 0 28px}
 .sg-anchor{scroll-margin-top:90px;margin-bottom:-16px}
+.sg-tools{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px}
+.sg-tools li{display:grid;gap:2px;align-content:start;padding:12px 14px;border-radius:12px;background:var(--panel)}
+.sg-tools b,.sg-tools a{font-weight:700;color:var(--ink,#0b1a3a)}
+.sg-tools a{text-decoration:underline;text-underline-offset:3px}
+.sg-tools span{font-size:14px;line-height:1.45;color:var(--muted,#4b5a78)}

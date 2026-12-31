@@ -10,6 +10,8 @@ export interface InterviewQuestion {
   kind: QuestionKind;
   /** Candidates report being asked this in real interviews; the answer is written in the first person. */
   reported?: boolean;
+  /** A harder question with a first-person example answer. */
+  hard?: boolean;
 }
 
 export interface InterviewRole {

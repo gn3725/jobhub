@@ -4,6 +4,9 @@ import { ALL_SKILLS, skillSlug } from "../skills";
 import { BUSINESS } from "./business";
 import { DATA } from "./data";
 import { ENGINEERING } from "./engineering";
+import { HARD_BUSINESS_ROLES } from "./hard-business";
+import { HARD_SERVICES } from "./hard-services";
+import { HARD_TECH, type Hard } from "./hard-tech";
 import { INDUSTRIES, MORE_TECH } from "./industries";
 import { MORE } from "./more";
 import { REPORTED } from "./reported";
@@ -15,8 +18,12 @@ import { POPULAR_OTHER, POPULAR_TECH } from "./popular";
 
 export { COUNTRY_GUIDES, type CountryGuide } from "./countries";
 
+/** Harder questions by role slug. */
+export const HARD_BY_ROLE: Record<string, Hard[]> = { ...HARD_TECH, ...HARD_BUSINESS_ROLES, ...HARD_SERVICES };
+const hardFor = (slug: string): InterviewQuestion[] => (HARD_BY_ROLE[slug] ?? []).map(([kind, q, a]) => ({ kind, q, a, hard: true }));
+
 /** A role with its extra practice questions merged in. */
-const withMore = (r: InterviewRole): InterviewRole => ({ ...r, questions: [...r.questions, ...(MORE[r.slug] ?? []), ...(REPORTED[r.slug] ?? [])] });
+const withMore = (r: InterviewRole): InterviewRole => ({ ...r, questions: [...r.questions, ...(MORE[r.slug] ?? []), ...(REPORTED[r.slug] ?? []), ...hardFor(r.slug)] });
 const TECH = [...ENGINEERING, ...MORE_TECH.filter((r) => r.field === "Engineering"), ...POPULAR_TECH].map(withMore);
 const DATA_AI = [...DATA, ...MORE_TECH.filter((r) => r.field === "Data & AI")].map(withMore);
 const BUSINESS_ROLES = BUSINESS.map(withMore);

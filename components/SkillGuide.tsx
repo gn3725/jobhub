@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { SkillGuide } from "@/lib/skillguides";
 import { interviewPath, rolesForSkill } from "@/lib/interview";
-import { skillSlug } from "@/lib/skills";
+import { ALL_SKILLS, skillSlug } from "@/lib/skills";
 
 /** What the skill is and what people do with it. */
 export function SkillIntro({ name, guide }: { name: string; guide: SkillGuide }) {
@@ -12,6 +12,24 @@ export function SkillIntro({ name, guide }: { name: string; guide: SkillGuide })
       <p>{guide.what}</p>
       <h3>What it is used for</h3>
       <ul className="sg-uses">{guide.uses.map((u) => <li key={u}>{u}</li>)}</ul>
+    </div>
+  );
+}
+
+/** The products and tools people use for the skill; tools with a page of their own link to it. */
+export function SkillTools({ name, tools }: { name: string; tools: [string, string][] }) {
+  return (
+    <div className="panel sg" id="tools">
+      <h2>Popular {name} tools</h2>
+      <p>The names you will see in job ads and hear in interviews. You don&apos;t need all of them; know one or two well and what the others are for.</p>
+      <ul className="sg-tools">
+        {tools.map(([tool, use]) => (
+          <li key={tool}>
+            {tool !== name && ALL_SKILLS.includes(tool) ? <Link href={`/skills/${skillSlug(tool)}`}>{tool}</Link> : <b>{tool}</b>}
+            <span>{use}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -35,13 +53,13 @@ export function SkillPath({ name, guide, children }: { name: string; guide: Skil
   );
 }
 
-export function SkillQuestions({ qa }: { qa: SkillGuide["qa"] }) {
+export function SkillQuestions({ qa, from = 0, label = "Sample answer" }: { qa: SkillGuide["qa"]; from?: number; label?: string }) {
   return (
-    <ol className="iq-list">
+    <ol className="iq-list" start={from + 1}>
       {qa.map(([q, a], i) => (
         <li key={q} className="iq-item">
-          <h3><span className="iq-n" aria-hidden="true">{i + 1}</span>{q}</h3>
-          <p><b>Sample answer: </b>{a}</p>
+          <h3><span className="iq-n" aria-hidden="true">{from + i + 1}</span>{q}</h3>
+          <p><b>{label}: </b>{a}</p>
         </li>
       ))}
     </ol>

@@ -328,7 +328,7 @@ export const DATA_GUIDES: Record<string, SkillGuide> = {
     ],
   },
   Looker: {
-    what: "Looker is Google Cloud's business intelligence platform. A team defines its metrics once in a modelling language called LookML, and everyone then builds reports from the same definitions. It is a different product from the free Looker Studio.",
+    what: "Looker is Google Cloud's business intelligence platform. A team defines its metrics once in a modelling language called LookML, and everyone then builds reports from the same definitions. It is a different product from the free Data Studio.",
     uses: ["One agreed definition of company metrics", "Self-service reports for business teams", "Dashboards on BigQuery, Snowflake and other warehouses", "Putting analytics inside another product"],
     path: [["Explore data", "Fields, filters, pivots, Looks and dashboards."], ["SQL", "Needed to understand what Looker creates."], ["LookML basics", "Views, dimensions, measures and explores."], ["Better models", "Joins, derived tables, sets and drill fields."], ["Operations", "Git, testing, caching, permissions and performance."]],
     project: "Model a sample shop in LookML with orders and customers, and build a dashboard for repeat purchases.",
@@ -336,7 +336,7 @@ export const DATA_GUIDES: Record<string, SkillGuide> = {
       ["What problem does LookML solve?", "Each metric is defined once and stored in Git. Two teams then cannot report different revenue numbers because of different SQL."],
       ["What is an explore?", "The starting point for a user's questions. It names a base view and the joins users are allowed to use."],
       ["What is a derived table?", "A table created from a query inside LookML. A persistent one is stored in the warehouse, which makes heavy queries faster."],
-      ["How is Looker different from Looker Studio?", "Looker is a paid platform with a central model and strict control. Looker Studio is a lighter tool for quick reports from many sources."],
+      ["How is Looker different from Data Studio?", "Looker is a paid platform with a central model and strict control. Data Studio is a lighter tool for quick reports from many sources."],
       ["Why can a join make totals too high?", "A one-to-many join repeats rows, so sums count twice. Set the right join relationship and primary keys, and Looker uses symmetric aggregates to correct it."],
     ],
   },

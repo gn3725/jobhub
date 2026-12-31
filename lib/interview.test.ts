@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COMMON_QUESTIONS, COUNTRY_GUIDES, INTERVIEW_COUNTRIES_PATH, INTERVIEW_GROUPS, INTERVIEW_ROLES, interviewPath, interviewRole, questionsByKind, relatedRoles, skillLinks } from "./interview";
+import { COMMON_QUESTIONS, COUNTRY_GUIDES, HARD_BY_ROLE, INTERVIEW_COUNTRIES_PATH, INTERVIEW_GROUPS, INTERVIEW_ROLES, interviewPath, interviewRole, questionsByKind, relatedRoles, skillLinks } from "./interview";
 import { pagesSitemap } from "./sitemap";
 
 test("every interview role has a unique, URL-safe slug and resolves by it", () => {
@@ -28,6 +28,11 @@ test("each role has enough real content to be worth a page", () => {
   }
   assert.ok(COMMON_QUESTIONS.length >= 12);
   assert.ok(INTERVIEW_ROLES.length >= 30);
+});
+
+test("every role has ten harder questions, and none is written for an unknown role", () => {
+  assert.deepEqual(Object.keys(HARD_BY_ROLE).filter((s) => !interviewRole(s)), []);
+  for (const r of INTERVIEW_ROLES) assert.equal(r.questions.filter((x) => x.hard).length, 10, r.slug);
 });
 
 test("groups cover every role once, and related guides never include the role itself", () => {

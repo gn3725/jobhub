@@ -200,7 +200,7 @@ export const BUSINESS_GUIDES: Record<string, SkillGuide> = {
   "Google Analytics": {
     what: "Google Analytics shows how people find and use a website or app. The current version, GA4, records events such as page views, clicks and purchases. The standard version is free and used by millions of sites.",
     uses: ["Seeing which channels bring visitors", "Finding pages where people leave", "Tracking sales and leads", "Measuring campaigns"],
-    path: [["Setup", "Property, data stream, tag and consent."], ["Reports", "Acquisition, engagement, pages and real time."], ["Events", "Recommended and custom events, and key events."], ["Exploring", "Funnels, paths, segments and comparisons."], ["Going further", "Tag Manager, UTM links, Looker Studio and BigQuery."]],
+    path: [["Setup", "Property, data stream, tag and consent."], ["Reports", "Acquisition, engagement, pages and real time."], ["Events", "Recommended and custom events, and key events."], ["Exploring", "Funnels, paths, segments and comparisons."], ["Going further", "Tag Manager, UTM links, Data Studio and BigQuery."]],
     project: "Set up GA4 on a demo site with three key events and write a one-page monthly report.",
     qa: [
       ["How is GA4 different from Universal Analytics?", "GA4 is based on events and covers web and app together. Universal Analytics was based on sessions and page views, and it no longer collects data."],
