@@ -10,6 +10,7 @@ import { memo, memoKeyed } from "./memo";
 import { isLevel, LEVEL_SQL, LEVELS, type Level } from "./level";
 import { buildCounts, savedCount, savedPlaces, shareWithReaders, sumBy, tallyJobs, type Tally } from "./counts";
 import { cache } from "react";
+import { isRichJob, RICH_SQL } from "./quality";
 
 /** The database when it's configured; otherwise data/jobs.json (a local copy without a database). */
 function dbOn() {
@@ -699,6 +700,60 @@ function dbSitemapStarts(per: number) {
   return sitemapStarts.get(per)!();
 }
 
+/**
+ * Where each file of the rich-jobs sitemap starts. Only jobs with a real description (lib/quality.ts) are listed, because
+ * the other job pages ask not to be. The crawl saves this after making the index jobs_rich_posted; until its first run
+ * the website gets null and lists every job as before, rather than read the whole table without the index.
+ */
+const RICH_WHERE = `${RICH_SQL} and (${SITEMAP_WHERE})`;
+const savedRichStarts = saved("richStarts", async () => {
+  if (isWebsite()) return null;
+  return (
+    await q<{ p: string | Date; id: string }>(
+      `select p, id from (select posted_at as p, id, row_number() over (order by posted_at desc, id) as rn from jobs where ${RICH_WHERE}) t where (rn - 1) % ${SITEMAP_PER_FILE} = 0 order by rn`,
+    )
+  ).map((r) => ({ p: new Date(r.p).toISOString(), id: r.id }));
+});
+// "Not saved yet" is not kept, so the shorter sitemap appears soon after the crawl.
+const richStarts = memo<{ p: string; id: string }[] | null>(DAY_MS, savedRichStarts, (v) => v !== null, dataVersion);
+
+/** How many job sitemap files there are. Fails rather than count the backup file when the database is down. */
+export async function sitemapFileCount(): Promise<number> {
+  if (!hasDb()) return Math.max(1, Math.ceil(getJobData().jobs.filter((j) => inSitemap(j) && isRichJob(j)).length / SITEMAP_PER_FILE));
+  let starts: { p: string; id: string }[] | null = null;
+  try {
+    starts = await richStarts();
+  } catch (e) {
+    strictFail(e);
+  }
+  return Math.max(1, starts ? starts.length : Math.ceil((await sitemapJobCount(true)) / SITEMAP_PER_FILE));
+}
+
+/** The jobs in the n-th sitemap file (0 is the newest). */
+export async function sitemapFile(n: number): Promise<SitemapJob[]> {
+  if (!hasDb()) {
+    return getJobData()
+      .jobs.filter((j) => inSitemap(j) && isRichJob(j))
+      .slice(n * SITEMAP_PER_FILE, (n + 1) * SITEMAP_PER_FILE)
+      .map((j) => ({ id: j.id, lastmod: lastmodOf(j) }));
+  }
+  try {
+    const starts = await richStarts();
+    if (starts) {
+      const start = starts[n];
+      if (!start) return [];
+      const rows = await q<{ id: string; lastmod: string | Date }>(
+        `select id, coalesce(expired_at, last_seen, posted_at) as lastmod from jobs where ${RICH_WHERE} and posted_at <= $1 and (posted_at < $1 or id >= $2) order by posted_at desc, id limit $3`,
+        [start.p, start.id, SITEMAP_PER_FILE],
+      );
+      return rows.map((r) => ({ id: r.id, lastmod: new Date(r.lastmod).toISOString() }));
+    }
+  } catch (e) {
+    strictFail(e);
+  }
+  return sitemapJobs(n * SITEMAP_PER_FILE, SITEMAP_PER_FILE);
+}
+
 export async function sitemapJobs(offset: number, limit: number): Promise<SitemapJob[]> {
   if (hasDb()) {
     try {
@@ -873,14 +928,14 @@ export interface ChangedJob {
 export async function changedJobs(since: Date, limit: number): Promise<ChangedJob[]> {
   if (dbOn()) {
     const rows = await q<ChangedJob>(
-      "select id, expired_at is not null as closed from jobs where first_seen >= $1 or expired_at >= $1 order by coalesce(expired_at, first_seen) desc limit $2",
+      `select id, expired_at is not null as closed from jobs where (first_seen >= $1 or expired_at >= $1) and ${RICH_SQL} order by coalesce(expired_at, first_seen) desc limit $2`,
       [since.toISOString(), limit],
     );
     return rows;
   }
   const t = since.getTime();
   return getJobData()
-    .jobs.filter((j) => (j.firstSeen && Date.parse(j.firstSeen) >= t) || (j.expiredAt && Date.parse(j.expiredAt) >= t))
+    .jobs.filter((j) => isRichJob(j) && ((j.firstSeen && Date.parse(j.firstSeen) >= t) || (j.expiredAt && Date.parse(j.expiredAt) >= t)))
     .slice(0, limit)
     .map((j) => ({ id: j.id, closed: !!j.expiredAt }));
 }

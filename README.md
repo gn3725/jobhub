@@ -71,6 +71,8 @@ Any other Next.js host works too. With Vercel, import the repo; every push (incl
 
 ## Ads and search engines
 
+**Which pages carry ads and go in Google.** AdSense rejects sites with many near-empty pages, so `lib/quality.ts` decides which job pages have a real description; the others stay on the site but are `noindex`, left out of the sitemaps and load no ad code. Landing pages need 20 open jobs (`MIN_INDEX_JOBS`). The AdSense script comes from `<AdSlot>`, so a page without one has no ads.
+
 **Google AdSense and Tag Manager.** The publisher id (`ca-pub-8540238221594550`) and GTM container (`GTM-W8DZ2ZTW`) are built in (`lib/site.ts`); env vars `NEXT_PUBLIC_ADSENSE_CLIENT` / `NEXT_PUBLIC_GTM_ID` override them. Set these in Vercel (Project → Settings → Environment Variables), then redeploy:
 
 | Variable | What |

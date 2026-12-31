@@ -12,6 +12,7 @@ export interface FooterColumn {
 export const ABOUT: FooterColumn = {
   title: "About us",
   links: [
+    { label: "About UrJobHub", href: "/about" },
     { label: "Contact us", href: "/contact" },
     { label: "Privacy Policy", href: "/privacy" },
     { label: "Terms and Conditions", href: "/terms" },
@@ -27,6 +28,7 @@ export const JOB_SEEKERS: FooterColumn = {
     { label: "Fresher jobs", href: "/entry-level-jobs" },
     { label: "Resume builder", href: "/resume" },
     { label: "Trending skills", href: "/skills" },
+    { label: "Job market report", href: "/job-market" },
     { label: "Interview questions", href: "/interview-questions" },
   ],
 };

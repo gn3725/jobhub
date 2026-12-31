@@ -1,6 +1,6 @@
 // Landing pages for a city or a state/province, and for a field or skill in a country, state or city ("Python jobs in Bengaluru").
-// Only combinations with at least MIN_LANDING_JOBS open jobs are linked, indexed and listed in the sitemap,
-// so search engines never see thin or empty pages. Smaller ones still open (marked noindex); empty ones 404.
+// Only combinations with at least MIN_LANDING_JOBS open jobs are linked, and only those with MIN_INDEX_JOBS are listed in
+// the sitemap and carry ads, so search engines don't see thin pages. Smaller ones still open (marked noindex); empty ones 404.
 import { dataVersion, placeRows, type Filters, type PlaceRow } from "./store";
 import { memo } from "./memo";
 import { monthYear } from "./meta";
@@ -8,8 +8,10 @@ import { AREAS, COUNTRIES } from "./places";
 import { ALL_SKILLS, skillSlug } from "./skills";
 import { slugify } from "./seo";
 
-/** A landing page needs at least this many open jobs to be linked, indexed and put in the sitemap. */
+/** A landing page needs at least this many open jobs to be linked from other pages. */
 export const MIN_LANDING_JOBS = 5;
+/** Search engines are asked to list a landing page only from this many open jobs: smaller ones repeat what the bigger page says. */
+export const MIN_INDEX_JOBS = 20;
 /** At most this many landing pages go in the sitemap (biggest first). */
 export const MAX_LANDING_URLS = 45000;
 
@@ -305,10 +307,10 @@ export function facetFaq(f: Facet, count: number, s: FacetSummary): { q: string;
 export type LinkRow = { name: string; href: string; count: number };
 
 /** Every landing page with enough jobs, biggest first (for the sitemap). */
-export function indexablePages(ix: LandingIndex): { path: string; count: number }[] {
+export function indexablePages(ix: LandingIndex, min = MIN_INDEX_JOBS): { path: string; count: number }[] {
   const out: { path: string; count: number }[] = [];
   for (const [k, n] of ix.counts) {
-    if (n < MIN_LANDING_JOBS) continue;
+    if (n < min) continue;
     const m = /^(r|s|c):([^|]*)\|([^|]*)\|(.*)$/.exec(k);
     if (!m) continue;
     const [, kind, key, country, slugPart] = m;
@@ -394,7 +396,7 @@ export const regionOfCity = (ix: LandingIndex, city: City): Region | undefined =
 /**
  * Links from one job's page to the landing pages it belongs to ("Engineering jobs in Bengaluru", "Jobs in Bengaluru",
  * "Python jobs in India"...), so search engines reach those pages, and the jobs on them, from every job page.
- * Only pages with enough jobs to be indexed are linked.
+ * Only pages with enough jobs are linked.
  */
 export function jobLinks(ix: LandingIndex, job: { role: string; skills: string[]; city: string; country: string; region?: string | null }, n = 8): LinkRow[] {
   const country = COUNTRIES.has(job.country) ? job.country : undefined;

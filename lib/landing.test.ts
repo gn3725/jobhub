@@ -59,7 +59,7 @@ test("combination counts", () => {
 });
 
 test("only pages with enough jobs are indexable", () => {
-  const paths = indexablePages(ix).map((p) => p.path);
+  const paths = indexablePages(ix, MIN_LANDING_JOBS).map((p) => p.path);
   assert.ok(paths.includes("/jobs/in/india/bengaluru"));
   assert.ok(paths.includes("/jobs/role/engineering/in/india/bengaluru"));
   assert.ok(paths.includes("/jobs/role/data-ai/in/india/bengaluru"));
@@ -70,7 +70,7 @@ test("only pages with enough jobs are indexable", () => {
   assert.ok(!paths.includes("/jobs/skill/python/in/germany/munich"), "4 jobs");
   assert.ok(!paths.includes("/jobs/in/india"), "plain country pages are already in pages.xml");
   assert.ok(!paths.includes("/jobs/role/engineering"), "plain field pages are already in pages.xml");
-  for (const p of indexablePages(ix)) assert.ok(p.count >= MIN_LANDING_JOBS);
+  for (const p of indexablePages(ix, MIN_LANDING_JOBS)) assert.ok(p.count >= MIN_LANDING_JOBS);
 });
 
 test("links between pages", () => {
@@ -130,7 +130,7 @@ test("states get pages next to cities, without clashing with city names", () => 
   assert.equal(placeAt(ix, "India", "bengaluru")!.city!.name, "Bengaluru");
   assert.equal(regionOfCity(ix, ix.cityBy.get("india/bengaluru")!), ka);
   assert.deepEqual(topRegions(ix, "India").map((l) => l.href), ["/jobs/in/india/karnataka", "/jobs/in/germany/bavaria"].slice(0, 1));
-  const paths = indexablePages(ix).map((p) => p.path);
+  const paths = indexablePages(ix, MIN_LANDING_JOBS).map((p) => p.path);
   assert.ok(paths.includes("/jobs/in/india/karnataka"));
   assert.ok(paths.includes("/jobs/role/engineering/in/india/karnataka"));
   assert.ok(paths.includes("/jobs/skill/python/in/india/karnataka"));
