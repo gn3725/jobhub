@@ -3,6 +3,7 @@ import type { Job } from "../types";
 import { classifyRole, splitLocation } from "../normalize";
 import { tidyCountry } from "../countries";
 import { getJSON } from "./http";
+import { markPartial } from "./ats";
 
 interface SRPosting {
   id: string;
@@ -38,12 +39,27 @@ export function mapSmartRecruiters(p: SRPosting, board: string): Job {
   };
 }
 
-export async function fetchSmartRecruiters(identifier: string, company: string, max = 200): Promise<Job[]> {
-  const out: Job[] = [];
-  for (let offset = 0; offset < max; offset += 100) {
-    const data = await getJSON<{ content: SRPosting[]; totalFound: number }>(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(identifier)}/postings?limit=100&offset=${offset}`);
-    out.push(...data.content.map((p) => mapSmartRecruiters(p, company)));
-    if (offset + 100 >= data.totalFound) break;
-  }
-  return out;
+/**
+ * A company's openings, newest first, up to `max`. When it has more than that, the rest would be cut off whatever the
+ * country, so the openings in `countries` (ISO codes of the places the site has few jobs for) are read as well.
+ */
+export async function fetchSmartRecruiters(identifier: string, company: string, max = 200, countries: string[] = []): Promise<Job[]> {
+  const read = async (limit: number, country = "", all = Infinity) => {
+    const out: Job[] = [];
+    let total = 0;
+    for (let offset = 0; offset < limit; offset += 100) {
+      const data = await getJSON<{ content: SRPosting[]; totalFound: number }>(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(identifier)}/postings?limit=100&offset=${offset}${country ? `&country=${country}` : ""}`);
+      total = data.totalFound;
+      // The same total as without a country means the filter was ignored: nothing new to read.
+      if (total >= all) break;
+      out.push(...data.content.map((p) => mapSmartRecruiters(p, company)));
+      if (offset + 100 >= total) break;
+    }
+    return { out, total };
+  };
+  const { out, total } = await read(max);
+  if (total <= max || !countries.length) return out;
+  const byId = new Map(out.map((j) => [j.id, j]));
+  for (const c of countries) for (const j of (await read(1000, c.toLowerCase(), total)).out) byId.set(j.id, j);
+  return markPartial([...byId.values()]);
 }

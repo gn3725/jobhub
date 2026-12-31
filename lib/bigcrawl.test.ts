@@ -72,3 +72,55 @@ test("Germany's job search is split into smaller searches and paged through", as
   assert.equal(j.region, "Bavaria");
   assert.equal(j.url, "https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1-S");
 });
+
+test("a board that only answered 'too many requests' is kept, however often it happens", () => {
+  const reg: BoardEntry[] = [{ kind: "workable", id: "acme", discoveredAt: "x", failures: 2, lastCount: 12 }];
+  const [b] = recordResults(reg, [{ key: "workable:acme", ok: false, count: 0, busy: true }], "2026-12-31T00:00:00Z");
+  assert.equal(b.failures, 2);
+  assert.equal(b.lastCount, 12);
+});
+
+test("SmartRecruiters: a company with more jobs than the limit is topped up with the countries we have few jobs for", async () => {
+  const { fetchSmartRecruiters } = await import("./sources/smartrecruiters");
+  const { isPartial } = await import("./sources/ats");
+  const real = globalThis.fetch;
+  const all = Array.from({ length: 450 }, (_, i) => ({ id: `${i}`, name: `Job ${i}`, releasedDate: "2026-12-01T00:00:00Z", company: { name: "Acme", identifier: "Acme" }, location: { city: "X", country: i >= 440 ? "in" : "de" } }));
+  let ignore = false;
+  globalThis.fetch = (async (url: string) => {
+    const p = new URL(url).searchParams;
+    const list = p.get("country") && !ignore ? all.filter((j) => j.location.country === p.get("country")) : all;
+    return new Response(JSON.stringify({ totalFound: list.length, content: list.slice(Number(p.get("offset")), Number(p.get("offset")) + 100) }));
+  }) as unknown as typeof fetch;
+  try {
+    const got = await fetchSmartRecruiters("Acme", "Acme", 200, ["in", "es"]);
+    assert.equal(got.length, 210);
+    assert.equal(got.filter((j) => j.country === "India").length, 10);
+    assert.ok(isPartial(got), "not read in full, so its other jobs are not closed");
+    ignore = true;
+    assert.equal((await fetchSmartRecruiters("Acme", "Acme", 200, ["in"])).length, 200);
+    const small = await fetchSmartRecruiters("Acme", "Acme", 1000, ["in"]);
+    assert.equal(small.length, 450);
+    assert.ok(!isPartial(small));
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("after 'too many requests', Workable is not asked again until the wait is over", async () => {
+  const { politeFetch } = await import("./sources/http");
+  const real = globalThis.fetch;
+  const at: number[] = [];
+  globalThis.fetch = (async () => {
+    at.push(Date.now());
+    return at.length === 1 ? new Response("", { status: 429, headers: { "retry-after": "2" } }) : new Response("{}");
+  }) as unknown as typeof fetch;
+  try {
+    const first = politeFetch("https://apply.workable.com/a");
+    const second = politeFetch("https://apply.workable.com/b");
+    assert.ok((await first).ok && (await second).ok);
+    assert.equal(at.length, 3);
+    assert.ok(at[1] - at[0] >= 1900 && at[2] - at[1] >= 600, String(at.map((t) => t - at[0])));
+  } finally {
+    globalThis.fetch = real;
+  }
+});

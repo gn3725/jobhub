@@ -12,8 +12,8 @@ export interface BoardEntry {
   failures?: number;
 }
 
-/** Workday and Oracle site names are not case-sensitive, so "x.wd5/External" and "x.wd5/external" are one board. */
-export const boardKey = (b: { kind: string; id: string }) => `${b.kind}:${b.kind === "workday" || b.kind === "oracle" ? b.id.toLowerCase() : b.id}`;
+/** Workday, Oracle and SmartRecruiters names are not case-sensitive, so "x.wd5/External" and "x.wd5/external" are one board. */
+export const boardKey = (b: { kind: string; id: string }) => `${b.kind}:${["workday", "oracle", "smartrecruiters"].includes(b.kind) ? b.id.toLowerCase() : b.id}`;
 
 /** Ids that were picked up from links but are not boards (robots.txt, a language code in place of the site name). */
 export function isJunkBoard(b: { kind: string; id: string }): boolean {
@@ -72,8 +72,11 @@ export function recordResult(reg: BoardEntry[], key: string, ok: boolean, count:
   return next.failures >= 3 ? [...reg.slice(0, i), ...reg.slice(i + 1)] : Object.assign([...reg], { [i]: next });
 }
 
-/** Record many fetches at once (one pass, so a big registry stays quick). Same rules as recordResult. */
-export function recordResults(reg: BoardEntry[], results: { key: string; ok: boolean; count: number }[], now: string): BoardEntry[] {
+/**
+ * Record many fetches at once (one pass, so a big registry stays quick). Same rules as recordResult, except that a
+ * board that only answered "too many requests" (`busy`) is still a real board: it is never dropped for that.
+ */
+export function recordResults(reg: BoardEntry[], results: { key: string; ok: boolean; count: number; busy?: boolean }[], now: string): BoardEntry[] {
   const by = new Map(results.map((r) => [r.key, r]));
   const out: BoardEntry[] = [];
   for (const b of reg) {
@@ -82,8 +85,8 @@ export function recordResults(reg: BoardEntry[], results: { key: string; ok: boo
       out.push(b);
       continue;
     }
-    const next = { ...b, lastFetched: now, lastCount: r.ok ? r.count : b.lastCount, failures: r.ok ? 0 : (b.failures ?? 0) + 1 };
-    if (next.failures < 3) out.push(next);
+    const next = { ...b, lastFetched: now, lastCount: r.ok ? r.count : b.lastCount, failures: r.ok ? 0 : r.busy ? b.failures ?? 0 : (b.failures ?? 0) + 1 };
+    if (r.busy || next.failures < 3) out.push(next);
   }
   return out;
 }

@@ -119,9 +119,10 @@ export async function retidy(version: string, fix: (j: Job) => Job) {
 /**
  * Tidy-up after a crawl, all inside Postgres: drop open jobs older than `maxAgeDays` and closed ones older than
  * `keepExpiredDays`, keep one copy of an opening listed on several sources (an open copy beats a closed one, then the
- * newest), and keep at most `max` jobs (open ones first, newest first).
+ * newest), and keep at most `max` jobs (open ones first, newest first). The newest `protect` jobs of each country go
+ * last, so when room runs out it is Germany and the United States that give way, not a country with 2,000 jobs.
  */
-export async function prune(now: string, o: { maxAgeDays: number; keepExpiredDays: number; max: number }) {
+export async function prune(now: string, o: { maxAgeDays: number; keepExpiredDays: number; max: number; protect?: number }) {
   const t = Date.parse(now);
   const count = async (sql: string, p: unknown[] = []) => (await q<{ n: number }>(`with d as (${sql} returning 1) select count(*)::int as n from d`, p))[0].n;
   const old = await count("delete from jobs where expired_at is null and posted_at < $1", [new Date(t - o.maxAgeDays * DAY).toISOString()]);
@@ -134,11 +135,15 @@ export async function prune(now: string, o: { maxAgeDays: number; keepExpiredDay
        ) x where rn > 1
      ) d where j.id = d.id and j.country = d.country`,
   );
-  const overCap = await count(
-    `delete from jobs where id in (
-       select id from jobs order by (expired_at is not null), (case when expired_at is null then posted_at else expired_at end) desc, id offset $1
-     )`,
-    [o.max],
+  const newest = "(case when expired_at is null then posted_at else expired_at end) desc, id";
+  const [{ n: stored }] = await q<{ n: number }>("select count(*)::int as n from jobs");
+  const overCap = stored <= o.max ? 0 : await count(
+    `delete from jobs j using (
+       select id, country from (
+         select id, country, expired_at, posted_at, row_number() over (partition by country, (expired_at is not null) order by ${newest}) as rn from jobs
+       ) x order by (expired_at is not null), (rn > $2), ${newest} offset $1
+     ) d where j.id = d.id and j.country = d.country`,
+    [o.max, o.protect ?? 0],
   );
   const [s] = await q<{ open: number; expired: number; fresh: number }>(
     "select count(*) filter (where expired_at is null)::int as open, count(*) filter (where expired_at is not null)::int as expired, count(*) filter (where first_seen = $1)::int as fresh from jobs",

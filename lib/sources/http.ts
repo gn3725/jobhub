@@ -9,13 +9,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 const GATES: [RegExp, number][] = [
   [/\.myworkdayjobs\.com$/i, 4],
-  [/^apply\.workable\.com$/i, 3],
+  [/^apply\.workable\.com$/i, 1], // 3 at a time got "429 Too Many Requests" on about half of the boards
   [/\.jobs\.personio\.(de|com)$/i, 4],
   [/\.recruitee\.com$/i, 4],
   [/\.oraclecloud\.com$/i, 4],
   [/^api\.rippling\.com$/i, 3],
 ];
-const gates = new Map<string, { busy: number; waiting: (() => void)[] }>();
+/** The shortest time between two requests to a place, in ms. */
+const PACE: Record<string, number> = { [/^apply\.workable\.com$/i.source]: 700 };
+const gates = new Map<string, { busy: number; waiting: (() => void)[]; next?: number }>();
 function gateFor(host: string): { key: string; n: number } | null {
   for (const [re, n] of GATES) if (re.test(host)) return { key: re.source, n };
   return null;
@@ -29,11 +31,21 @@ export async function gated<T>(url: string, fn: () => Promise<T>): Promise<T> {
   while (st.busy >= g.n) await new Promise<void>((r) => st.waiting.push(r));
   st.busy++;
   try {
+    // Slow down for places with a pace, and hold everyone back while the place has asked us to wait (see pause()).
+    for (let wait; (wait = (st.next ?? 0) - Date.now()) > 0; ) await sleep(wait);
+    if (PACE[g.key]) st.next = Date.now() + PACE[g.key];
     return await fn();
   } finally {
     st.busy--;
     st.waiting.shift()?.();
   }
+}
+
+/** A place answered "too many requests": no request goes to it until the wait it asked for is over. */
+function pause(url: string, ms: number) {
+  const g = gateFor(new URL(url).hostname);
+  const st = g && PACE[g.key] ? gates.get(g.key) : undefined;
+  if (st) st.next = Math.max(st.next ?? 0, Date.now() + ms);
 }
 
 /** How long to wait before retrying: the site's Retry-After (capped at 60 s), else 3 s, 6 s, 12 s. */
@@ -49,7 +61,9 @@ export async function politeFetch(url: string, init: RequestInit & { timeoutMs?:
     const res = await gated(url, () => fetch(url, { ...rest, signal: AbortSignal.timeout(timeoutMs) }));
     if (i >= tries || ![429, 502, 503, 504].includes(res.status)) return res;
     await res.body?.cancel().catch(() => {});
-    await sleep(retryDelay(res, i));
+    const ms = retryDelay(res, i);
+    if (res.status === 429) pause(url, ms);
+    await sleep(ms);
   }
 }
 

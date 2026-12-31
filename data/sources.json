@@ -775,11 +775,12 @@
   },
   "boardLimits": {
     "jobsPerBoard": 2000,
-    "discoveredPerRun": 9000,
+    "discoveredPerRun": 20000,
     "jobsPerSeed": 2000,
     "parallel": 12,
     "refreshDays": 1,
-    "budgetMinutes": 150
+    "budgetMinutes": 150,
+    "focusCountries": ["in", "au", "es", "br", "ch", "sg", "ph", "my", "ae", "it", "sa", "qa", "kw", "om", "bh", "eg", "ma", "za", "ng", "ke", "pl", "pt", "be", "ie", "no", "dk", "fi", "cz", "ro", "hu", "gr", "bg", "tr", "mx", "ar", "co", "cl", "pe", "jp", "kr", "hk", "tw", "id", "th", "vn", "nz", "il", "pk", "bd", "lk"]
   },
   "maxJobs": 12000,
   "maxAgeDays": 90,
@@ -793,7 +794,9 @@
     "maxBoards": 100000
   },
   "dbMaxJobs": 700000,
-  "dbMaxMb": 4000,
+  "dbMaxMb": 5500,
+  "protectPerCountry": 30000,
+  "_comment_protect": "When dbMaxJobs or dbMaxMb is reached, the newest protectPerCountry jobs of each country are kept first, so big countries give way before small ones (Dec 31 2026: gopi wants more jobs in the low-count countries).",
   "jobtechDays": 60,
   "_comment_limits": "boardLimits: each company board is read in full up to jobsPerBoard (Workday stops at 2,000). dbMaxJobs caps stored jobs (gopi chose 700k on Dec 5 2026; about 3 KB each in Postgres, so about 2.1 GB); dbMaxMb trims the oldest jobs if the database, not counting the old jobs_before_split table, grows past it (RDS is 20 GB and shared).",
   "arbeitsagentur": {
