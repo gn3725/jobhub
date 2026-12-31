@@ -21,7 +21,7 @@ export default function AboutPage() {
 
       <h2>How job listings work</h2>
       <ul>
-        <li>We collect openings that employers and job sites publish openly, and follow the rules those sites set for automated visits.</li>
+        <li>We collect openings that employers and job sites publish openly.</li>
         <li>We don&apos;t copy the whole advert. Each page gives the main facts and, when the post has them, short key points, then links to the original.</li>
         <li>Openings are checked every week. When one is taken down, we mark it closed.</li>
         <li>If the same opening appears in several places, we aim to show it once.</li>
