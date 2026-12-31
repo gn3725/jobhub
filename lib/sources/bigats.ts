@@ -1,8 +1,9 @@
-// Two more job systems with public job lists, used by large employers (Oracle Recruiting Cloud: banks, telecoms,
-// hospitals, governments) and by fast-growing small companies (Rippling). No keys; every job links to the
+// Three more job systems with public job lists, used by large employers (Oracle Recruiting Cloud: banks, telecoms,
+// hospitals, governments) by fast-growing small companies (Rippling) and by Indian companies (Keka). No keys; every job links to the
 // company's own careers page, which is what the system's own careers site reads.
 import type { Job, WorkMode } from "../types";
 import { classifyRole, detectMode, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
+import { withDetails } from "../details";
 import { tidyCountry } from "../countries";
 import { getJSON } from "./http";
 
@@ -85,4 +86,32 @@ export async function fetchRippling(slug: string, company?: string): Promise<Job
   const list = Array.isArray(d) ? d : d.items ?? d.results ?? [];
   const name = company || titleCase(slug);
   return list.map((r) => mapRippling(r, slug, name)).filter((j): j is Job => !!j);
+}
+
+/* Keka (used by thousands of companies in India): the list behind https://<company>.keka.com/careers, which its
+   robots.txt leaves open. */
+export interface KekaJob { id: number; title?: string; description?: string; departmentName?: string; jobLocations?: { name?: string; city?: string; state?: string; countryName?: string; countryCode?: string }[]; jobType?: number; experience?: string; salaryRange?: { minimum?: number; maximum?: number; currency?: string }; publishedOn?: string; skillNames?: string[] }
+export function mapKeka(k: KekaJob, sub: string, company: string): Job | null {
+  const title = (k.title || "").trim();
+  if (!k.id || !title) return null;
+  const l = k.jobLocations?.[0];
+  const loc = l ? [l.city || l.name, l.countryName].filter(Boolean).join(", ") : "";
+  const text = htmlToText(k.description || "");
+  const mode = detectMode(title, l?.name, text.slice(0, 200));
+  const { city, country, region } = splitLocation(loc, mode);
+  const s = k.salaryRange;
+  return withDetails({
+    id: `keka-${sub}-${k.id}`, title, company, city, ...(region ? { region } : {}), country, mode, role: classifyRole(title, k.departmentName), type: "Full Time",
+    pay: s?.minimum && s.maximum ? `${s.currency || ""} ${s.minimum.toLocaleString("en")}–${s.maximum.toLocaleString("en")}`.trim() : null,
+    postedAt: new Date(Date.parse(k.publishedOn || "") || Date.now()).toISOString(), source: `${company} careers (Keka)`,
+    url: `https://${sub}.keka.com/careers/jobdetails/${k.id}`, skills: extractSkills(`${title} ${text}`, k.skillNames ?? []),
+    summary: text ? summarize(text) : `${company} is hiring a ${title}${loc ? ` in ${loc}` : ""}.`,
+  }, k.description);
+}
+export async function fetchKeka(sub: string, company?: string): Promise<Job[]> {
+  const base = `https://${encodeURIComponent(sub)}.keka.com/careers/api`;
+  const jobs = await getJSON<KekaJob[]>(`${base}/jobs/default/active`);
+  if (!Array.isArray(jobs) || !jobs.length) return [];
+  const name = company || (await getJSON<{ name?: string }>(`${base}/organization/default/careerportalinfo`).catch(() => null))?.name?.trim() || titleCase(sub);
+  return jobs.map((j) => mapKeka(j, sub, name)).filter((j): j is Job => !!j);
 }

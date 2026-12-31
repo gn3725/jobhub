@@ -36,13 +36,14 @@ import { fetchSmartRecruiters } from "../lib/sources/smartrecruiters";
 import { fetchGetOnBoard, fetchWorkingNomads } from "../lib/sources/morefeeds";
 import { DEVIT_SITES, countCall, fetchDevIT, fetchIndianApi, indianApiDue, type ApiUsage, fetchHimalayas, fetchJobicy, fetchMuse, fetchRemoteOK, fetchWWR } from "../lib/sources/portals";
 import { isPartial, fetchAshby, fetchBamboo, fetchBreezy, fetchPinpoint, fetchTeamtailor, fetchWorkday, fetchPersonio, fetchRecruitee, fetchWorkable, type BoardKind } from "../lib/sources/ats";
-import { fetchOracle, fetchRippling } from "../lib/sources/bigats";
+import { fetchKeka, fetchOracle, fetchRippling } from "../lib/sources/bigats";
 import { discoveredBoards } from "../lib/sources/discover";
 import { addSkillMonth, recordSkillStats } from "../lib/skills";
 import { refreshSkills } from "../lib/normalize";
 import { saveSiteStats } from "../lib/store";
 import { addDiscovered, boardKey, cleanRegistry, pickBatch, recordResults, serializeBoards, type BoardEntry } from "../lib/boards";
 import { fetchJobTech } from "../lib/sources/jobtech";
+import { fetchEures } from "../lib/sources/eures";
 import { fetchArbeitsagentur } from "../lib/sources/arbeitsagentur";
 
 const root = path.resolve(__dirname, "..");
@@ -92,13 +93,16 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Prom
   return out;
 }
 
+/** Countries with few jobs on the site (boardLimits.focusCountries): read in full even on companies with 2,000+ openings. */
+let focusCountries: string[] = [];
+
 const BOARD_FETCH: Record<BoardKind, (id: string, company?: string, max?: number) => Promise<Job[]>> = {
   greenhouse: (id, c) => fetchGreenhouse(id, c),
   lever: (id, c) => fetchLever(id, c),
   ashby: (id, c) => fetchAshby(id, c),
   workable: (id, c) => fetchWorkable(id, c),
   recruitee: (id, c) => fetchRecruitee(id, c),
-  smartrecruiters: (id, c, max) => fetchSmartRecruiters(id, c || id, max ?? 2000),
+  smartrecruiters: (id, c, max) => fetchSmartRecruiters(id, c || id, max ?? 2000, focusCountries),
   personio: (id, c) => fetchPersonio(id, c),
   breezy: (id, c) => fetchBreezy(id, c),
   bamboohr: (id, c) => fetchBamboo(id, c),
@@ -107,6 +111,7 @@ const BOARD_FETCH: Record<BoardKind, (id: string, company?: string, max?: number
   workday: (id, c, max) => fetchWorkday(id, c, max),
   oracle: (id, c, max) => fetchOracle(id, c, max),
   rippling: (id, c) => fetchRippling(id, c),
+  keka: (id, c) => fetchKeka(id, c),
 };
 
 /** A hash of the code that tidies places and skills: when it changes, jobs saved earlier are tidied again. */
@@ -118,6 +123,7 @@ async function tidyVersion() {
 
 async function main() {
   const cfg = JSON.parse(await readFile(path.join(root, "data/sources.json"), "utf8"));
+  focusCountries = cfg.boardLimits?.focusCountries ?? [];
   const maxAgeDays: number = cfg.maxAgeDays ?? 90;
   const staleDays: number = cfg.staleDays ?? 21;
   const keepExpiredDays: number = cfg.keepExpiredDays ?? 30;
@@ -150,7 +156,7 @@ async function main() {
   // 1. Portals, feeds and big-company career sites.
   const tasks: Promise<Outcome>[] = [];
   // A portal that stops answering is given up on after portalTimeoutMinutes instead of holding up the run.
-  const portalMs = (cfg.boardLimits?.portalTimeoutMinutes ?? 120) * 60000;
+  const portalMs = (cfg.boardLimits?.portalTimeoutMinutes ?? 160) * 60000;
   const go = (source: string, fn: (emit: Sink) => Promise<Batch> | AsyncIterable<Job[]>) =>
     tasks.push(withTimeout(run(source, fn, sink), portalMs, source).catch((e): Outcome => {
       const error = e instanceof Error ? e.message : String(e);
@@ -177,6 +183,10 @@ async function main() {
       return [];
     });
   }
+  if (portals.eures) {
+    const eu = cfg.eures ?? {};
+    go("EURES", () => fetchEures({ countries: eu.countries ?? [], deadline: t0 + (eu.budgetMinutes ?? 140) * 60000, log: (m) => console.log(`  ${m}`) }));
+  }
   if (portals.jobtech) go("Arbetsförmedlingen", () => fetchJobTech(Math.min(maxAgeDays, cfg.jobtechDays ?? 60)));
   // IndianAPI's free plan allows 10 calls a month: call at most 8 times, 3+ days apart, and record every call.
   const inKey = process.env.INDIANAPI_KEY;
@@ -191,7 +201,8 @@ async function main() {
   for (const c of (cfg.careerSites ?? []) as CareerSite[]) go(`Site:${c.company}`, () => fetchCareerSite(c, (m) => console.log(`  ${m}`)));
   const { ADZUNA_APP_ID: aid, ADZUNA_APP_KEY: akey } = process.env;
   if (aid && akey && cfg.adzuna) for (const cc of cfg.adzuna.countries) go(`Adzuna:${cc}`, () => fetchAdzuna(cc, cfg.adzuna.what, aid, akey, cfg.adzuna.results));
-  const results = await Promise.all(tasks);
+  // The portals keep going while the company boards are read below: waiting for Germany's search alone took an hour.
+  const portalsDone = Promise.all(tasks);
 
   // 2. Company job boards: every seed in sources.json, plus a rotating batch of discovered boards.
   const seeds: { kind: BoardKind; id: string; company?: string }[] = [
@@ -202,7 +213,7 @@ async function main() {
     ...Object.entries((cfg.boards ?? {}) as Record<string, (string | { id: string; company?: string })[]>).flatMap(([kind, ids]) =>
       kind.startsWith("_") ? [] : ids.map((e) => (typeof e === "string" ? { kind: kind as BoardKind, id: e } : { kind: kind as BoardKind, id: e.id, company: e.company }))),
   ];
-  // Boards found in links today, plus the web-wide list from the weekly company search.
+  // The web-wide list from the weekly company search, plus boards found in links (the ones found later in this run are added at the end).
   const discoveredFile = path.join(root, "data/discovered.json");
   const webWide: { kind: BoardKind; id: string }[] = existsSync(discoveredFile) ? JSON.parse(await readFile(discoveredFile, "utf8")).boards ?? [] : [];
   const found = [...discoveredBoards(), ...webWide];
@@ -222,7 +233,10 @@ async function main() {
   let boardJobs = 0, boardsWithJobs = 0, skippedForTime = 0;
   // A board read in full lets us mark its missing jobs as expired straight away.
   const feeds = new Map<string, FeedStatus>();
-  const boardLog: { key: string; ok: boolean; count: number }[] = [];
+  const boardLog: { key: string; ok: boolean; count: number; busy?: boolean }[] = [];
+  /** Workday data centre ("wd5") → "too many requests" answers in a row. */
+  const refused = new Map<string, number>();
+  let skippedRefused = 0;
   // One board may take at most this long; a site that stops answering is skipped and retried next run.
   const boardMs = (lim.boardTimeoutMinutes ?? 5) * 60000;
   let boardsDone = 0;
@@ -231,29 +245,45 @@ async function main() {
     console.log(`… ${Math.round((Date.now() - t0) / 60000)} min: ${boardsDone} of ${toFetch.length} boards done, ${fetched} jobs saved so far`);
   }, 5 * 60000);
   heartbeat.unref();
-  const boardResults = await pool(toFetch, lim.parallel ?? 12, async (b) => {
+  // Workable only takes one request at a time, so its boards get their own line instead of holding up everyone else's.
+  const slow = toFetch.filter((b) => b.kind === "workable"), rest = toFetch.filter((b) => b.kind !== "workable");
+  const readBoard = async (b: (typeof toFetch)[number]): Promise<Outcome> => {
     if (Date.now() > deadline) {
       skippedForTime++;
       return { source: `${b.kind}:${b.id}`, count: 0 };
     }
     const limit = b.seed ? perSeed : perBoard;
+    // A Workday data centre that keeps refusing us is left alone for the rest of this run.
+    const dc = b.kind === "workday" ? b.id.split("/")[0].split(".")[1] : "";
+    if (dc && (refused.get(dc) ?? 0) >= 15) {
+      skippedRefused++;
+      return { source: `${b.kind}:${b.id}`, count: 0 };
+    }
     let listed = 0;
     const r = await run(`${b.kind}:${b.id}`, async () => {
       const jobs = await withTimeout(BOARD_FETCH[b.kind](b.id, b.company, limit + 1), boardMs, `${b.kind}:${b.id}`);
       // A list the system says is only partial counts as more than the limit: never read in full.
       listed = isPartial(jobs) ? limit + 1 : jobs.length;
-      return [...jobs].sort((x, y) => y.postedAt.localeCompare(x.postedAt)).slice(0, limit);
+      return isPartial(jobs) ? jobs : [...jobs].sort((x, y) => y.postedAt.localeCompare(x.postedAt)).slice(0, limit);
     }, sink, !b.seed);
     feeds.set(r.source, { ok: !r.error, complete: !r.error && listed <= limit });
-    if (!b.seed) boardLog.push({ key: boardKey(b), ok: !r.error, count: r.count });
+    const busy = !!r.error?.startsWith("429 ");
+    if (dc) refused.set(dc, busy ? (refused.get(dc) ?? 0) + 1 : 0);
+    if (!b.seed) boardLog.push({ key: boardKey(b), ok: !r.error, count: r.count, busy });
     boardJobs += r.count;
     if (r.count) boardsWithJobs++;
     boardsDone++;
     return r;
-  });
+  };
+  const boardResults = (await Promise.all([pool(rest, lim.parallel ?? 12, readBoard), pool(slow, 2, readBoard)])).flat();
+  const results = await portalsDone;
   clearInterval(heartbeat);
   registry = recordResults(registry, boardLog, now);
-  console.log(`• Company boards: ${boardJobs} jobs from ${boardsWithJobs} of ${toFetch.length} boards${skippedForTime ? ` (${skippedForTime} left for the next run: time budget reached)` : ""}`);
+  registry = addDiscovered(registry, discoveredBoards().filter((b) => !seedKeys.has(boardKey(b))), now, cfg.discovery?.maxBoards ?? 100000).reg;
+  console.log(`• Company boards: ${boardJobs} jobs from ${boardsWithJobs} of ${toFetch.length} boards${skippedForTime ? ` (${skippedForTime} left for the next run: time budget reached)` : ""}${skippedRefused ? ` (${skippedRefused} Workday boards skipped: ${[...refused].filter(([, n]) => n >= 15).map(([d]) => d).join(", ")} kept answering "too many requests")` : ""}`);
+  const busyBy = new Map<string, number>();
+  for (const r of boardResults) if (r.error?.startsWith("429 ")) busyBy.set(r.source.split(":")[0], (busyBy.get(r.source.split(":")[0]) ?? 0) + 1);
+  if (busyBy.size) console.log(`• Too many requests: ${[...busyBy].map(([k, n]) => `${k} ${n}`).join(", ")} boards`);
   results.push(...boardResults);
   // Get on Board is read in full, and its terms ask us to drop a job within 24 hours of it leaving their list.
   for (const r of results) if (r.source === "Get on Board") feeds.set(r.source, { ok: !r.error, complete: !r.error && r.count > 0 });
@@ -294,7 +324,8 @@ async function main() {
     // One clean country / state / city and fresh skills for jobs saved earlier, but only after those rules changed.
     const t = await retidy(await tidyVersion(), (j) => ({ ...tidyPlace(j), skills: refreshSkills(j) }));
     if (!t.skipped) console.log(`• Re-tidied places and skills: ${t.changed} of ${t.checked} older jobs changed`);
-    const p = await prune(now, { maxAgeDays, keepExpiredDays, max: cfg.dbMaxJobs ?? 700000 });
+    const protect: number = cfg.protectPerCountry ?? 30000;
+    const p = await prune(now, { maxAgeDays, keepExpiredDays, max: cfg.dbMaxJobs ?? 700000, protect });
     console.log(`• Removed: ${p.old} older than ${maxAgeDays} days, ${p.closed} closed more than ${keepExpiredDays} days ago, ${p.repeats} repeats${p.overCap ? `, ${p.overCap} over the ${cfg.dbMaxJobs} cap` : ""}`);
     console.log(`• Open: ${p.open} (${p.fresh} new today), expired: ${p.expired}`);
     await q("vacuum (analyze) jobs").catch((e) => console.warn(`  vacuum skipped: ${e instanceof Error ? e.message : e}`));
@@ -306,7 +337,7 @@ async function main() {
     const maxMb: number = cfg.dbMaxMb ?? 4000;
     if (mb > maxMb) {
       const keep = Math.floor(((p.open + p.expired) * maxMb * 0.9) / mb);
-      const t = await prune(now, { maxAgeDays, keepExpiredDays, max: keep });
+      const t = await prune(now, { maxAgeDays, keepExpiredDays, max: keep, protect });
       console.warn(`! Database is over ${maxMb} MB: kept the newest ${keep} jobs (removed ${t.overCap}). Raise dbMaxMb only if RDS has room.`);
       await q("vacuum (analyze) jobs").catch(() => {});
     }

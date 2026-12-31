@@ -211,7 +211,7 @@ export const markPartial = <T extends object>(list: T[]): T[] => Object.assign(l
 export const isPartial = (list: unknown): boolean => !!(list as { partial?: boolean })?.partial;
 
 /* Finding boards: links to these systems inside any job URL or description. */
-export type BoardKind = "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "smartrecruiters" | "personio" | "breezy" | "bamboohr" | "teamtailor" | "pinpoint" | "workday" | "oracle" | "rippling";
+export type BoardKind = "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "smartrecruiters" | "personio" | "breezy" | "bamboohr" | "teamtailor" | "pinpoint" | "workday" | "oracle" | "rippling" | "keka";
 const BOARD_PATTERNS: [BoardKind, RegExp][] = [
   ["greenhouse", /(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io\/(?:embed\/job_board\?for=)?([a-z0-9_-]+)/gi],
   ["lever", /jobs\.(?:eu\.)?lever\.co\/([a-z0-9_.-]+)/gi],
@@ -226,9 +226,10 @@ const BOARD_PATTERNS: [BoardKind, RegExp][] = [
   ["pinpoint", /([a-z0-9-]+)\.pinpointhq\.com/gi],
   ["workday", /([a-z0-9-]+\.wd\d{1,3})\.myworkdayjobs\.com\/(?:[a-z]{2}-[a-z]{2}\/)?([A-Za-z0-9_-]+)(?![A-Za-z0-9_.-])/gi],
   ["oracle", /([a-z0-9-]+\.fa(?:\.[a-z0-9-]+)?\.oraclecloud\.com)\/hcmUI\/CandidateExperience\/[a-z]{2}(?:-[a-z]{2})?\/sites\/([A-Za-z0-9_-]+)/gi],
+  ["keka", /([a-z0-9-]+)\.keka\.com\/careers/gi],
   ["rippling", /ats\.rippling\.com\/(?:[a-z]{2}-[a-z]{2}\/)?([a-z0-9_-]+)\/jobs/gi],
 ];
-const NOT_BOARDS = new Set(["embed", "api", "v1", "j", "jobs", "careers", "www", "static", "assets", "oneclick-ui", "app", "help", "support", "docs", "wday", "career", "status", "blog", "marketplace", "partners", "go", "info", "robots", "sitemap", "favicon"]);
+const NOT_BOARDS = new Set(["embed", "api", "v1", "j", "jobs", "careers", "www", "static", "assets", "oneclick-ui", "app", "help", "support", "docs", "wday", "career", "status", "blog", "marketplace", "partners", "go", "info", "robots", "sitemap", "favicon", "cdn", "login", "developers"]);
 
 export function findBoards(text: string): { kind: BoardKind; id: string }[] {
   const out = new Map<string, { kind: BoardKind; id: string }>();

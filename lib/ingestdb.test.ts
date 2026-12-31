@@ -54,6 +54,12 @@ test("crawl in the database: save, close missing, reopen, drop repeats, cap, ski
   assert.equal(capped.overCap, 1);
   assert.equal(capped.open, 2);
 
+  // With protect, the big country gives way first, even though the small country's jobs are older.
+  await saveSeen([job("m1", { country: "Malta", city: "Valletta", postedAt: "2026-11-20T00:00:00.000Z" }), job("g1"), job("g2")], day3);
+  assert.equal((await prune(day3, { maxAgeDays: 90, keepExpiredDays: 30, max: 3, protect: 1 })).overCap, 2);
+  assert.equal((await q("select 1 from jobs where id = 'm1'")).length, 1);
+  await q("delete from jobs where id = 'm1'");
+
   // Re-tidy only runs when the rules' version changes.
   const fixed = await retidy("v1", (j) => ({ ...j, skills: [...j.skills, "Docker"] }));
   assert.equal(fixed.skipped, false);
