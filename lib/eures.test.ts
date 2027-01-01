@@ -63,3 +63,17 @@ test("Keka careers pages are found in links and map to jobs", () => {
   assert.ok(j.skills.includes("Python"));
   assert.equal(j.url, "https://spyneai.keka.com/careers/jobdetails/168551");
 });
+
+test("Oracle careers sites show the employer's real name, never the code in the address", async () => {
+  const { oracleSiteName } = await import("./sources/bigats");
+  const { isJunkBoard } = await import("./boards");
+  const page = (n: string) => `<meta property="og:site_name" content="${n}"/>`;
+  assert.equal(oracleSiteName(page("CIMB Group Malaysia")), "CIMB Group Malaysia");
+  assert.equal(oracleSiteName(page("Careers at Findex -")), "Findex");
+  assert.equal(oracleSiteName(page("CIMIC Careers")), "CIMIC");
+  assert.equal(oracleSiteName(page("Marks &amp; Spencer - Career Site")), "Marks & Spencer");
+  assert.equal(oracleSiteName(page("Careers")), undefined);
+  assert.equal(oracleSiteName("<html></html>"), undefined);
+  assert.ok(isJunkBoard({ kind: "oracle", id: "eabc-test.fa.em2.oraclecloud.com/CX_1" }));
+  assert.ok(!isJunkBoard({ kind: "oracle", id: "ejox.fa.ap1.oraclecloud.com/CX_1" }));
+});

@@ -5,7 +5,7 @@ import type { Job, WorkMode } from "../types";
 import { classifyRole, detectMode, extractSkills, htmlToText, splitLocation, summarize } from "../normalize";
 import { withDetails } from "../details";
 import { tidyCountry } from "../countries";
-import { getJSON } from "./http";
+import { getJSON, getText } from "./http";
 
 const titleCase = (s: string) => s.replace(/[_-]+/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).trim();
 
@@ -41,10 +41,23 @@ export function mapOracle(r: OracleReq, board: string, company: string): Job | n
     summary: text ? summarize(text) : `${company} is hiring a ${title}${loc ? ` in ${loc}` : ""}. See the full description on the company's careers site.`,
   };
 }
+/**
+ * The employer's name from its careers page ("Careers at Findex -" -> "Findex"). An Oracle address only has a code
+ * ("ejox" is CIMB Group), which must never be shown as a company name.
+ */
+export function oracleSiteName(html: string): string | undefined {
+  const raw = html.match(/<meta[^>]*property="og:site_name"[^>]*content="([^"]*)"/i)?.[1] ?? html.match(/<title>([^<]*)/i)?.[1] ?? "";
+  const words = "careers?|jobs?|job search|career site|careers site|career portal|recruitment|external|candidate experience|site";
+  const name = htmlToText(raw).replace(/\s+/g, " ").trim()
+    .replace(/^(careers?|jobs?|work|working) (at|with|in) /i, "")
+    .replace(new RegExp(`(\\s*[-–|:]?\\s*\\b(${words})\\b)+[\\s\\-–|:]*$`, "i"), "")
+    .replace(/^[\s\-–|:]+|[\s\-–|:]+$/g, "");
+  return name.length > 1 && name.length <= 80 && !new RegExp(`^(${words}|oracle.*|home|welcome.*|untitled)$`, "i").test(name) ? name : undefined;
+}
 export async function fetchOracle(board: string, company?: string, max = 2000): Promise<Job[]> {
   const [host, site] = board.split("/");
   if (!host || !site) throw new Error(`bad Oracle board ${board}`);
-  const name = company || titleCase(host.split(".")[0]);
+  let name = company;
   const out: Job[] = [];
   const size = 25;
   for (let offset = 0; offset < max; ) {
@@ -53,8 +66,12 @@ export async function fetchOracle(board: string, company?: string, max = 2000): 
       `https://${host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList&finder=${finder}`, 30000);
     const item = d.items?.[0];
     const page = item?.requisitionList ?? [];
+    if (page.length && !name) {
+      name = oracleSiteName(await getText(`https://${host}/hcmUI/CandidateExperience/en/sites/${encodeURIComponent(site)}/jobs`, 30000, "text/html"));
+      if (!name) throw new Error(`no company name on Oracle board ${board}`);
+    }
     for (const r of page) {
-      const j = mapOracle(r, board, name);
+      const j = mapOracle(r, board, name!);
       if (j) out.push(j);
     }
     offset += page.length;
