@@ -43,6 +43,10 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 // Brand colours from lib/brand.ts become CSS variables, so changing them there restyles every gradient.
 const brandVars = { "--g1": BRAND.colors.g1, "--g2": BRAND.colors.g2, "--g3": BRAND.colors.g3 } as React.CSSProperties;
 
+// Impact affiliate site verification. Impact's tag uses value= where metadata.other would write content=,
+// so it is written straight into <head>.
+const impactVerification = { name: "impact-site-verification", value: "658dc33e-75fa-4d80-8bba-dd0fed9465b8" };
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Only the backup file can be sample data. With a database, don't make every page wait for the site totals
   // (after a restart they take a while to count, and every page in the meantime waited for them).
@@ -50,6 +54,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" style={brandVars}>
       <head>
+        <meta {...impactVerification} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         {/* Only the site's own typefaces load on every page; the resume designs' extra ones load on /resume. */}
