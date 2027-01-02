@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchEures, mapEures, nutsPlace, type EuresJob } from "./sources/eures";
+import { euresPlan, fetchEures, mapEures, nutsPlace, type EuresJob } from "./sources/eures";
 import { mapKeka } from "./sources/bigats";
 import { findBoards } from "./sources/ats";
 import { tidyPlace } from "./places";
+import sources from "../data/sources.json";
 
 const ad = (over: Partial<EuresJob> = {}): EuresJob => ({
   id: "NzQ1MjQ3MiAxMDI", title: "CAMIONERO", description: "Conducci&oacute;n de cami&oacute;n. Excel.", creationDate: Date.parse("2026-12-05"), locationMap: { ES: ["ES620"] },
@@ -49,6 +50,16 @@ test("EURES is read page by page per country, once per job, and stops at the tim
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("EURES: the countries missed on Jan 1 2027 go first on Jan 8, and the groups take turns", () => {
+  const cfg = sources.eures as unknown as Parameters<typeof euresPlan>[0];
+  const order = (d: string) => euresPlan(cfg, Date.parse(d)).map(([c]) => c);
+  assert.deepEqual(order("2027-01-08T14:30:00Z").slice(0, 14), ["cz", "fi", "bg", "hr", "lt", "sk", "lu", "lv", "ee", "si", "nl", "ch", "it", "es"]);
+  assert.deepEqual(order("2027-01-15T14:30:00Z").slice(0, 12), ["pt", "ie", "el", "dk", "hu", "be", "pl", "no", "ro", "ch", "it", "es"]);
+  assert.deepEqual(order("2027-01-22T14:30:00Z"), order("2027-01-08T14:30:00Z"));
+  assert.equal(new Set(order("2027-01-08T14:30:00Z")).size, 23);
+  assert.deepEqual(euresPlan({ countries: [["ch", 5]] }, 0), [["ch", 5]]);
 });
 
 test("Keka careers pages are found in links and map to jobs", () => {

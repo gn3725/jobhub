@@ -3,7 +3,7 @@
 // source, and robots.txt asks for 10 seconds between requests, which the pace below keeps to. Every job links to its EURES page.
 //
 // One page holds at most 50 jobs, so a crawl reads only so many: the plan in data/sources.json ("eures.countries") says
-// how many of the newest to take per country, in order, until the time is up.
+// how many of the newest to take per country until the time is up, and euresPlan below which countries go first.
 import type { Job } from "../types";
 import { classifyRole, detectMode, extractSkills, htmlToText, summarize } from "../normalize";
 import { withDetails } from "../details";
@@ -63,6 +63,17 @@ export function mapEures(e: EuresJob, cc: string): Job | null {
     url: `https://europa.eu/eures/portal/jv-se/jv-details/${encodeURIComponent(e.id)}?lang=en`,
     skills: extractSkills(`${title} ${text}`), summary: text ? summarize(text) : `${company} is hiring: ${title} in ${place}.`,
   }, e.description);
+}
+
+type Plan = [string, number][];
+/**
+ * The order to read countries in this week. They don't all fit in one crawl, so the `alternate` groups take turns
+ * to go first (by calendar week), then come the countries read every week, then the groups whose turn it isn't.
+ */
+export function euresPlan(c: { countries?: Plan; alternate?: Plan[] }, now: number): Plan {
+  const groups = c.alternate ?? [];
+  const turn = groups.length ? Math.floor(now / (7 * 86400000)) % groups.length : 0;
+  return [...(groups[turn] ?? []), ...(c.countries ?? []), ...groups.filter((_, i) => i !== turn).flat()];
 }
 
 export interface EuresOptions {

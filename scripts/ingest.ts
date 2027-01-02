@@ -43,7 +43,7 @@ import { refreshSkills } from "../lib/normalize";
 import { saveSiteStats } from "../lib/store";
 import { addDiscovered, boardKey, cleanRegistry, pickBatch, recordResults, serializeBoards, type BoardEntry } from "../lib/boards";
 import { fetchJobTech } from "../lib/sources/jobtech";
-import { fetchEures } from "../lib/sources/eures";
+import { euresPlan, fetchEures } from "../lib/sources/eures";
 import { fetchArbeitsagentur } from "../lib/sources/arbeitsagentur";
 
 const root = path.resolve(__dirname, "..");
@@ -185,7 +185,7 @@ async function main() {
   }
   if (portals.eures) {
     const eu = cfg.eures ?? {};
-    go("EURES", () => fetchEures({ countries: eu.countries ?? [], deadline: t0 + (eu.budgetMinutes ?? 140) * 60000, log: (m) => console.log(`  ${m}`) }));
+    go("EURES", () => fetchEures({ countries: euresPlan(eu, Date.parse(now)), deadline: t0 + (eu.budgetMinutes ?? 148) * 60000, log: (m) => console.log(`  ${m}`) }));
   }
   if (portals.jobtech) go("Arbetsförmedlingen", () => fetchJobTech(Math.min(maxAgeDays, cfg.jobtechDays ?? 60)));
   // IndianAPI's free plan allows 10 calls a month: call at most 8 times, 3+ days apart, and record every call.
