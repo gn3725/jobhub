@@ -794,12 +794,12 @@
     "budgetMinutes": 150,
     "maxBoards": 100000
   },
-  "dbMaxJobs": 700000,
+  "dbMaxJobs": 850000,
   "dbMaxMb": 5500,
   "protectPerCountry": 30000,
   "_comment_protect": "When dbMaxJobs or dbMaxMb is reached, the newest protectPerCountry jobs of each country are kept first, so big countries give way before small ones (Dec 31 2026: gopi wants more jobs in the low-count countries).",
   "jobtechDays": 60,
-  "_comment_limits": "boardLimits: each company board is read in full up to jobsPerBoard (Workday stops at 2,000). dbMaxJobs caps stored jobs (gopi chose 700k on Dec 5 2026; about 3 KB each in Postgres, so about 2.1 GB); dbMaxMb trims the oldest jobs if the database, not counting the old jobs_before_split table, grows past it (RDS is 20 GB and shared).",
+  "_comment_limits": "boardLimits: each company board is read in full up to jobsPerBoard (Workday stops at 2,000). dbMaxJobs caps stored jobs (gopi chose 850k on Jan 2 2027, was 700k; about 3.4 KB each in Postgres, so about 2.9 GB); dbMaxMb trims the oldest jobs if the database, not counting the old jobs_before_split table, grows past it (RDS is 20 GB and shared).",
   "eures": {
     "_comment": "The EU's job portal, free to re-use with the European Labour Authority named as source. Its robots.txt asks for 10 seconds between requests, 50 jobs each, so about 40,000 jobs fit in budgetMinutes. countries: [code, newest jobs to read], most wanted first ('el' is Greece). Germany, Austria, France and Sweden are left out: other sources cover them.",
     "budgetMinutes": 140,
